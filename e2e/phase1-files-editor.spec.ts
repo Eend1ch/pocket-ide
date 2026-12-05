@@ -149,6 +149,11 @@ test.describe('Phase 1: Ephemeral / Private Browsing Fallback', () => {
   }) => {
     await page.goto('/');
     await expect(page.locator('.app-root')).toHaveAttribute(
+      'data-coi-isolated',
+      'true',
+      { timeout: 15_000 },
+    );
+    await expect(page.locator('.app-root')).toHaveAttribute(
       'data-ready',
       'true',
       { timeout: 15_000 },

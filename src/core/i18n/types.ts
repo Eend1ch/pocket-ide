@@ -210,6 +210,39 @@ export interface TranslationDict {
   'settings.accessoryMode.never': string;
   'settings.storageTitle': string;
   'settings.storageComingSoon': string;
+
+  'preview.refresh': string;
+  'preview.fullscreen': string;
+  'preview.exitFullscreen': string;
+  'preview.loading': string;
+  'preview.empty': string;
+  'preview.consoleForwarded': string;
+
+  'console.title': string;
+  'console.clear': string;
+  'console.running': string;
+  'console.idle': string;
+  'console.exitCode': string;
+  'console.stopped': string;
+  'console.empty': string;
+  'console.stdinToggle': string;
+  'console.stdinPresets': string;
+  'console.stdinBufferLabel': string;
+  'console.stdinBufferPlaceholder': string;
+  'console.stdinPromptPlaceholder': string;
+  'console.stdinSend': string;
+  'console.stdinEof': string;
+  'console.stdinWaiting': string;
+  'console.diagnosticsCount': string;
+
+  'engine.downloading': string;
+  'engine.progressMb': string;
+  'engine.installing': string;
+  'engine.ready': string;
+  'engine.web.name': string;
+  'engine.typescript.name': string;
+  'engine.python.name': string;
+  'engine.cpp.name': string;
 }
 
 export type TranslationKey = keyof TranslationDict;

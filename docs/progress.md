@@ -47,3 +47,28 @@
 - `npm test`: 13 test files, 126/126 unit tests passed.
 - `npm run size`: Core bundle **317.40 KB gzip** (954.98 KB raw; limit 500.00 KB gzip).
 - `npm run test:e2e`: 3/3 WebKit iPhone 15 tests passed (`phase0-pwa-coi.spec.ts` + `phase1-files-editor.spec.ts` covering OPFS reload persistence, path traversal rejection, Private Browsing IDB fallback, and EN/RU/UK switching).
+
+## Phase 2 — Live Web Preview (Service Worker OPFS) & TypeScript (`esbuild-wasm`)
+
+### Summary of What Was Built
+- Extended Service Worker (`src/sw.ts`, `src/sw.helpers.ts`) with full `/preview/<projectId>/<relPath...>` handling:
+  - Serves HTML, CSS, JS, SVG, PNG, and font assets directly from OPFS `/workspace/projects/<projectId>/` with accurate MIME types, `Cache-Control: no-store`, and COOP/COEP/CORP isolation headers.
+  - Falls back seamlessly via `MessageChannel` (`src/core/preview/sw-bridge.ts`) when OPFS is unavailable in SW context (e.g., Private Browsing `IdbWorkspace`).
+  - Injects a compact console/error forwarding bridge into `.html` responses so `console.log`/`warn`/`error`, `window.onerror`, and `unhandledrejection` stream to the IDE Console.
+- Built `PreviewPane.svelte` (`src/ui/preview/`) with toolbar, debounced auto-refresh via `workspace.watch`, fullscreen overlay, and `WebAdapter` (`src/adapters/web/adapter.ts`).
+- Implemented engine manifest & Cache API streaming downloader (`src/core/engines/{types,manifest,cache}.ts`), `SharedArrayBuffer` + `Atomics` synchronous `StdinHost`/`StdinWorkerClient` (`src/core/runner/stdin-channel.ts`), and unified diagnostic parser (`src/core/runner/diagnostics.ts`).
+- Installed `esbuild-wasm@^0.28.2`, updated `scripts/copy-engines.mjs` to copy `browser.min.js` + `esbuild.wasm` into `dist/engines/typescript-0.28.2/`, and implemented `TypeScriptAdapter` (`src/adapters/typescript/{adapter,worker,run-worker}.ts`) with virtual-FS multi-file bundling and worker-isolated execution + Stop termination.
+- Built `ConsoleView.svelte` (`src/ui/console/`) with streaming stdout/stderr, clickable `file:line` diagnostic links, MB engine download progress bar, preset/buffer Stdin drawer, and inline interactive stdin prompt bar.
+- Expanded `en`/`ru`/`uk` dictionaries for all Phase 2 Preview, Console, and Engine UI strings.
+
+### Decisions & Gotchas
+- **WebKit COEP Dedicated Worker Requirement**: WebKit strictly blocks `new Worker(..., { type: 'module' })` under `COEP: require-corp` unless the worker script response itself includes `Cross-Origin-Embedder-Policy: require-corp` and `Cross-Origin-Opener-Policy: same-origin` (which our SW `withIsolationHeaders` attaches). Also used `esbuild.initialize({ wasmURL, worker: false })` inside the dedicated module worker and bundled TS user code as `iife` inside `run-worker.ts` to avoid `blob:` URL restrictions under COEP.
+- **AccessoryBar Positioning**: Changed `AccessoryBar.svelte` to sit `position: relative` in-flow above the bottom tab bar when the software keyboard is closed (`bottomOffset <= 20`) and switch to `position: fixed` only when `bottomOffset > 20` above the iOS keyboard, preventing it from overlapping the Run button and bottom tabs.
+- **Svelte 5 `$state.raw` & Keyed WebKit Iframe**: Changed `workspace` and `metaStore` in `src/App.svelte` to `$state.raw` so `ProjectMeta` updates during autosave do not re-trigger downstream `PreviewPane` watcher effects and cancel debounce timers; keyed `<iframe>` by `revision` in `PreviewPane.svelte` so WebKit always navigates cleanly after hidden-tab edits.
+- **WebKit `Ctrl+A` Emacs Keybinding**: On WebKit iPhone emulation, `Control+a` moves to line start while `document.execCommand('selectAll')` selects all reliably; updated `e2e/fixtures.ts` (`replaceCodeEditorContent`) accordingly and added `switchTab` save flushing on tab switches.
+
+### Verification
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 18 test files, 164/164 unit tests passed.
+- `npm run size`: Core bundle **338.84 KB gzip** (1026.94 KB raw; limit 500.00 KB gzip).
+- `npm run test:e2e`: 5/5 WebKit iPhone 15 tests passed (`phase0-pwa-coi.spec.ts`, `phase1-files-editor.spec.ts`, `phase2-web-typescript.spec.ts`).

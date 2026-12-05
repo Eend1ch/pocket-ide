@@ -1,4 +1,6 @@
 import {
+  getMimeTypeForPath,
+  injectPreviewConsoleBridge,
   parseEngineCacheName,
   parsePreviewPath,
   shouldSkipFetch,
@@ -141,6 +143,274 @@ async function handleShellRequest(
   }
 }
 
+const previewTextDecoder = new TextDecoder();
+const PREVIEW_BRIDGE_TIMEOUT_MS = 4000;
+
+function isErrorWithName(err: unknown, name: string): boolean {
+  return (
+    err !== null &&
+    typeof err === 'object' &&
+    'name' in err &&
+    (err as { name?: unknown }).name === name
+  );
+}
+
+type OpfsPreviewReadResult =
+  | { kind: 'ok'; bytes: Uint8Array }
+  | { kind: 'missing' }
+  | { kind: 'fallback' };
+
+async function readPreviewFromOpfs(
+  projectId: string,
+  relPath: string,
+): Promise<OpfsPreviewReadResult> {
+  if (
+    typeof navigator === 'undefined' ||
+    typeof navigator.storage?.getDirectory !== 'function'
+  ) {
+    return { kind: 'fallback' };
+  }
+
+  let opfsRoot: FileSystemDirectoryHandle;
+  try {
+    opfsRoot = await navigator.storage.getDirectory();
+  } catch {
+    return { kind: 'fallback' };
+  }
+
+  let workspaceDir: FileSystemDirectoryHandle;
+  try {
+    workspaceDir = await opfsRoot.getDirectoryHandle('workspace', {
+      create: false,
+    });
+  } catch (err) {
+    if (isErrorWithName(err, 'TypeMismatchError')) {
+      return { kind: 'missing' };
+    }
+    return { kind: 'fallback' };
+  }
+
+  try {
+    const projectsDir = await workspaceDir.getDirectoryHandle('projects', {
+      create: false,
+    });
+    let currentDir = await projectsDir.getDirectoryHandle(projectId, {
+      create: false,
+    });
+
+    const segments = relPath.split('/');
+    const fileName = segments.pop();
+    if (!fileName) {
+      return { kind: 'missing' };
+    }
+
+    for (const seg of segments) {
+      currentDir = await currentDir.getDirectoryHandle(seg, { create: false });
+    }
+
+    const fileHandle = await currentDir.getFileHandle(fileName, {
+      create: false,
+    });
+    const file = await fileHandle.getFile();
+    return { kind: 'ok', bytes: new Uint8Array(await file.arrayBuffer()) };
+  } catch (err) {
+    if (
+      isErrorWithName(err, 'NotFoundError') ||
+      isErrorWithName(err, 'TypeMismatchError')
+    ) {
+      return { kind: 'missing' };
+    }
+    return { kind: 'fallback' };
+  }
+}
+
+type ClientPreviewReadResult =
+  | { status: 'ok'; data: Uint8Array }
+  | { status: 'not_found' }
+  | { status: 'error' };
+
+function requestPreviewReadFromClient(
+  client: Client,
+  projectId: string,
+  relPath: string,
+): Promise<ClientPreviewReadResult> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const channel = new MessageChannel();
+
+    const finish = (result: ClientPreviewReadResult) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      channel.port1.onmessage = null;
+      channel.port1.onmessageerror = null;
+      try {
+        channel.port1.close();
+      } catch {
+        // Ignore port cleanup errors.
+      }
+      resolve(result);
+    };
+
+    const timer = setTimeout(() => {
+      finish({ status: 'error' });
+    }, PREVIEW_BRIDGE_TIMEOUT_MS);
+
+    channel.port1.onmessage = (event: MessageEvent<unknown>) => {
+      const msg = event.data as
+        | { ok?: unknown; data?: unknown; notFound?: unknown }
+        | null
+        | undefined;
+      if (!msg || typeof msg !== 'object') {
+        finish({ status: 'error' });
+        return;
+      }
+
+      if (msg.ok === true) {
+        if (msg.data instanceof Uint8Array) {
+          finish({ status: 'ok', data: msg.data });
+          return;
+        }
+        if (msg.data instanceof ArrayBuffer) {
+          finish({ status: 'ok', data: new Uint8Array(msg.data) });
+          return;
+        }
+        if (ArrayBuffer.isView(msg.data)) {
+          finish({
+            status: 'ok',
+            data: new Uint8Array(
+              msg.data.buffer,
+              msg.data.byteOffset,
+              msg.data.byteLength,
+            ),
+          });
+          return;
+        }
+        finish({ status: 'ok', data: new Uint8Array(0) });
+        return;
+      }
+
+      if (msg.notFound === true) {
+        finish({ status: 'not_found' });
+        return;
+      }
+
+      finish({ status: 'error' });
+    };
+
+    channel.port1.onmessageerror = () => {
+      finish({ status: 'error' });
+    };
+
+    try {
+      client.postMessage(
+        {
+          type: 'pocket-ide:preview-read',
+          projectId,
+          relPath,
+        },
+        [channel.port2],
+      );
+    } catch {
+      finish({ status: 'error' });
+    }
+  });
+}
+
+async function readPreviewViaClient(
+  projectId: string,
+  relPath: string,
+  previewUrlPrefix: string,
+): Promise<Uint8Array | null> {
+  const windowClients = await self.clients.matchAll({
+    type: 'window',
+    includeUncontrolled: false,
+  });
+
+  const bridgeCandidates = windowClients
+    .filter(
+      (client) =>
+        typeof client.url !== 'string' || !client.url.startsWith(previewUrlPrefix),
+    )
+    .sort((a, b) => {
+      if (a.focused !== b.focused) return a.focused ? -1 : 1;
+      if (a.visibilityState !== b.visibilityState) {
+        return a.visibilityState === 'visible' ? -1 : 1;
+      }
+      return 0;
+    });
+
+  for (const client of bridgeCandidates) {
+    const result = await requestPreviewReadFromClient(client, projectId, relPath);
+    if (result.status === 'ok') {
+      return result.data;
+    }
+    if (result.status === 'not_found') {
+      return null;
+    }
+  }
+
+  return null;
+}
+
+async function handlePreviewRequest(
+  request: Request,
+  pathname: string,
+  scopeUrl: URL,
+  scopePathname: string,
+): Promise<Response> {
+  const parsed = parsePreviewPath(pathname, scopePathname);
+  if (parsed === null) {
+    return withIsolationHeaders(
+      new Response('Invalid preview path', { status: 400 }),
+    );
+  }
+
+  let bytes: Uint8Array | null = null;
+  const opfsResult = await readPreviewFromOpfs(parsed.projectId, parsed.relPath);
+  if (opfsResult.kind === 'ok') {
+    bytes = opfsResult.bytes;
+  } else if (opfsResult.kind === 'fallback') {
+    const previewUrlPrefix = `${scopeUrl.origin}${scopePathname}preview/`;
+    bytes = await readPreviewViaClient(
+      parsed.projectId,
+      parsed.relPath,
+      previewUrlPrefix,
+    );
+  }
+
+  if (bytes === null) {
+    return withIsolationHeaders(new Response('Not Found', { status: 404 }));
+  }
+
+  const isHead = request.method.toUpperCase() === 'HEAD';
+  const lowerPath = parsed.relPath.toLowerCase();
+  if (lowerPath.endsWith('.html') || lowerPath.endsWith('.htm')) {
+    const html = previewTextDecoder.decode(bytes);
+    const injected = injectPreviewConsoleBridge(html);
+    return withIsolationHeaders(
+      new Response(isHead ? null : injected, {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store',
+        },
+      }),
+    );
+  }
+
+  const mimeType = getMimeTypeForPath(parsed.relPath);
+  return withIsolationHeaders(
+    new Response(isHead ? null : new Uint8Array(bytes), {
+      status: 200,
+      headers: {
+        'Content-Type': mimeType,
+        'Cache-Control': 'no-store',
+      },
+    }),
+  );
+}
+
 self.addEventListener('install', (event: ExtendableEvent) => {
   event.waitUntil(
     (async () => {
@@ -178,13 +448,13 @@ self.addEventListener('fetch', (event: FetchEvent) => {
     return;
   }
 
-  if (parsePreviewPath(url.pathname, scopePathname) !== null) {
+  const previewPrefix = `${scopePathname}preview/`;
+  if (
+    url.pathname === `${scopePathname}preview` ||
+    url.pathname.startsWith(previewPrefix)
+  ) {
     event.respondWith(
-      Promise.resolve(
-        withIsolationHeaders(
-          new Response('Preview handler ready in Phase 2', { status: 404 }),
-        ),
-      ),
+      handlePreviewRequest(request, url.pathname, scopeUrl, scopePathname),
     );
     return;
   }

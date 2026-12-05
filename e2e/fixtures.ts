@@ -34,4 +34,21 @@ export const persistentTest = base.extend<PersistentFixtures>({
   },
 });
 
+export async function replaceCodeEditorContent(
+  page: Page,
+  nextText: string,
+): Promise<void> {
+  const cm = page.locator('.cm-content');
+  await cm.click();
+  await page.evaluate(() => {
+    document.execCommand('selectAll');
+  });
+  await page.waitForTimeout(60);
+  await page.keyboard.press('Backspace');
+  await page.waitForTimeout(40);
+  await page.keyboard.insertText(nextText);
+  await page.keyboard.press('Control+s');
+  await page.keyboard.press('Meta+s');
+}
+
 export { expect } from '@playwright/test';

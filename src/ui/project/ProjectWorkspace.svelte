@@ -1,5 +1,11 @@
 <script lang="ts">
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
+  import type {
+    Diagnostic,
+    EngineInstallProgress,
+    LanguageAdapter,
+    RunHandle,
+  } from '../../core/engines/types';
   import { t } from '../../core/i18n';
   import type { MetaStore } from '../../core/meta/store';
   import type { AppSettings, ProjectMeta } from '../../core/meta/types';
@@ -13,21 +19,26 @@
     readProjectConfig,
     updateProjectFileCount,
   } from '../../core/projects/manager';
-  import type { ProjectConfig } from '../../core/projects/types';
-  import { resolveProjectPath } from '../../core/workspace/path';
+  import type { ProjectConfig, ProjectLang } from '../../core/projects/types';
+  import { parseDiagnosticsFromText } from '../../core/runner/diagnostics';
+  import { StdinHost } from '../../core/runner/stdin-channel';
+  import { normalizeWorkspacePath, resolveProjectPath } from '../../core/workspace/path';
   import type { Workspace } from '../../core/workspace/types';
   import AccessoryBar from '../accessory-bar/AccessoryBar.svelte';
+  import ConsoleView, { type ConsoleLine } from '../console/ConsoleView.svelte';
   import CodeEditor from '../editor/CodeEditor.svelte';
   import type { SnippetKind } from '../editor/snippets';
   import FileTreeDrawer from '../files/FileTreeDrawer.svelte';
   import QuickOpenModal from '../files/QuickOpenModal.svelte';
   import type { FileTreeEntry } from '../files/tree';
+  import PreviewPane, { type PreviewConsoleEntry } from '../preview/PreviewPane.svelte';
 
   type WorkspaceTab = 'code' | 'output' | 'preview' | 'memory';
 
   interface Props {
     workspace: Workspace;
     metaStore: MetaStore;
+    adapters?: Partial<Record<ProjectLang, LanguageAdapter>>;
     project: ProjectMeta;
     settings: AppSettings;
     resolvedTheme: 'dark' | 'light';
@@ -40,6 +51,7 @@
   let {
     workspace,
     metaStore,
+    adapters = {},
     project,
     settings,
     resolvedTheme,
@@ -85,10 +97,29 @@
   let hardwareKeyboardDetected = $state(false);
   let loadedProjectId = $state<string | null>(null);
 
+  // Phase 2 runner, console, and preview state
+  let consoleLines = $state<ConsoleLine[]>([]);
+  let consoleDiagnostics = $state<Diagnostic[]>([]);
+  let running = $state(false);
+  let waitingForStdin = $state(false);
+  let stdinBuffer = $state('');
+  let installProgress = $state<EngineInstallProgress | null>(null);
+  let previewMounted = $state(false);
+  let previewReloadSignal = $state(0);
+
   let editorRef = $state<CodeEditor | null>(null);
   let saveTimer: ReturnType<typeof setTimeout> | null = null;
   let dirtyFilePath: string | null = null;
   let dirtyText: string | null = null;
+
+  let nextConsoleLineId = 1;
+  let partialLineIds: { stdout: number | null; stderr: number | null } = {
+    stdout: null,
+    stderr: null,
+  };
+  let activeRunHandle: RunHandle | null = null;
+  let activeStdinHost: StdinHost | null = null;
+  let runSeq = 0;
 
   const accessoryVisible = $derived(
     activeTab === 'code' &&
@@ -118,6 +149,97 @@
     if (saveTimer !== null) {
       clearTimeout(saveTimer);
       saveTimer = null;
+    }
+  }
+
+  function appendConsoleLine(
+    stream: 'stdout' | 'stderr' | 'info',
+    text: string,
+    diagnostic?: Diagnostic,
+  ): void {
+    const parsedDiag =
+      diagnostic ??
+      (stream === 'stderr' ? parseDiagnosticsFromText(text)[0] : undefined);
+    consoleLines = [
+      ...consoleLines,
+      {
+        id: nextConsoleLineId++,
+        stream,
+        text,
+        ...(parsedDiag ? { diagnostic: parsedDiag } : {}),
+      },
+    ];
+  }
+
+  function appendStreamChunk(stream: 'stdout' | 'stderr', rawChunk: string): void {
+    if (!rawChunk) return;
+    const normalized = rawChunk.replace(/\r\n/g, '\n');
+    const parts = normalized.split('\n');
+
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i] ?? '';
+      const isLast = i === parts.length - 1;
+      const openId = partialLineIds[stream];
+
+      if (openId !== null) {
+        const nextLines = [...consoleLines];
+        const idx = nextLines.findIndex((item) => item.id === openId);
+        if (idx !== -1) {
+          const prev = nextLines[idx]!;
+          const mergedText = prev.text + part;
+          const diag =
+            stream === 'stderr'
+              ? parseDiagnosticsFromText(mergedText)[0]
+              : undefined;
+          nextLines[idx] = {
+            ...prev,
+            text: mergedText,
+            ...(diag ? { diagnostic: diag } : {}),
+          };
+          consoleLines = nextLines;
+        }
+        if (!isLast) {
+          partialLineIds[stream] = null;
+        }
+      } else {
+        if (isLast && part.length === 0) {
+          continue;
+        }
+        const diag =
+          stream === 'stderr' ? parseDiagnosticsFromText(part)[0] : undefined;
+        const id = nextConsoleLineId++;
+        consoleLines = [
+          ...consoleLines,
+          {
+            id,
+            stream,
+            text: part,
+            ...(diag ? { diagnostic: diag } : {}),
+          },
+        ];
+        if (isLast) {
+          partialLineIds[stream] = id;
+        }
+      }
+    }
+  }
+
+  function resetConsoleOutput(): void {
+    consoleLines = [];
+    consoleDiagnostics = [];
+    partialLineIds = { stdout: null, stderr: null };
+  }
+
+  function recordDiagnostic(diag: Diagnostic): void {
+    const exists = consoleDiagnostics.some(
+      (d) =>
+        d.file === diag.file &&
+        d.line === diag.line &&
+        d.column === diag.column &&
+        d.message === diag.message,
+    );
+    if (!exists) {
+      consoleDiagnostics = [...consoleDiagnostics, diag];
     }
   }
 
@@ -191,7 +313,9 @@
       activeFile = relPath;
       isBinaryFile = binary;
       binaryByteLength = bytes.length;
-      fileContent = binary ? '\0'.repeat(Math.min(bytes.length, 16)) : textDecoder.decode(bytes);
+      fileContent = binary
+        ? '\0'.repeat(Math.min(bytes.length, 16))
+        : textDecoder.decode(bytes);
       saveState = 'saved';
       drawerOpen = false;
       activeTab = 'code';
@@ -201,11 +325,29 @@
     }
   }
 
+  function stopActiveRun(): void {
+    runSeq += 1;
+    if (activeStdinHost) {
+      activeStdinHost.abort();
+      activeStdinHost = null;
+    }
+    if (activeRunHandle) {
+      activeRunHandle.stop();
+      activeRunHandle = null;
+    }
+    installProgress = null;
+    waitingForStdin = false;
+    running = false;
+  }
+
   async function loadProjectState(): Promise<void> {
+    stopActiveRun();
     clearSaveTimer();
     dirtyFilePath = null;
     dirtyText = null;
     errorBanner = null;
+    resetConsoleOutput();
+    previewMounted = false;
     busy = true;
 
     try {
@@ -214,6 +356,8 @@
       } catch {
         projectConfig = null;
       }
+
+      stdinBuffer = projectConfig?.stdinPresets?.[0] ?? '';
 
       const listed = await refreshEntriesOnly();
       const fileEntries = listed.filter((item) => item.kind === 'file');
@@ -258,6 +402,12 @@
     }
   });
 
+  $effect(() => {
+    if (activeTab === 'preview' || project.lang === 'web') {
+      previewMounted = true;
+    }
+  });
+
   function handleEditorChange(nextValue: string): void {
     if (!activeFile || isBinaryFile) return;
     fileContent = nextValue;
@@ -275,14 +425,214 @@
     await flushPendingSave();
   }
 
+  async function switchTab(next: WorkspaceTab): Promise<void> {
+    if (activeTab === next) return;
+    if (activeTab === 'code') {
+      await flushPendingSave();
+    }
+    if (next === 'preview') {
+      previewMounted = true;
+    }
+    activeTab = next;
+  }
+
   async function handleBack(): Promise<void> {
+    stopActiveRun();
     await flushPendingSave();
     await onBackHome();
   }
 
   async function handleRun(): Promise<void> {
+    if (running) {
+      stopActiveRun();
+      return;
+    }
+
     await flushPendingSave();
-    activeTab = project.lang === 'web' ? 'preview' : 'output';
+    errorBanner = null;
+    resetConsoleOutput();
+
+    try {
+      projectConfig = await readProjectConfig(workspace, project.id);
+    } catch {
+      // Keep existing config fallback.
+    }
+
+    const effectiveConfig: ProjectConfig = projectConfig ?? {
+      name: project.name,
+      lang: project.lang,
+      entry: activeFile ?? 'index.html',
+    };
+
+    if (project.lang === 'web') {
+      previewMounted = true;
+      activeTab = 'preview';
+      previewReloadSignal += 1;
+    } else {
+      activeTab = 'output';
+    }
+
+    const adapter = adapters[project.lang];
+    if (!adapter) {
+      appendConsoleLine('info', $t('workspace.placeholderOutput'));
+      return;
+    }
+
+    const currentRun = ++runSeq;
+    running = true;
+    waitingForStdin = false;
+
+    try {
+      if (!(await adapter.isInstalled())) {
+        await adapter.install((progress) => {
+          if (currentRun === runSeq) {
+            installProgress = progress;
+          }
+        });
+      }
+      if (currentRun !== runSeq) {
+        return;
+      }
+      installProgress = null;
+
+      let stdinChannel: StdinHost | undefined;
+      if (typeof SharedArrayBuffer !== 'undefined') {
+        stdinChannel = new StdinHost();
+        if (stdinBuffer.length > 0) {
+          stdinChannel.pushText(stdinBuffer);
+        }
+        activeStdinHost = stdinChannel;
+      }
+
+      const handle = adapter.run(
+        {
+          ...effectiveConfig,
+          id: project.id,
+          config: effectiveConfig,
+        },
+        workspace,
+        {
+          onStdout(chunk) {
+            if (currentRun !== runSeq) return;
+            appendStreamChunk('stdout', chunk);
+          },
+          onStderr(chunk) {
+            if (currentRun !== runSeq) return;
+            appendStreamChunk('stderr', chunk);
+          },
+          onDiagnostic(diag) {
+            if (currentRun !== runSeq) return;
+            recordDiagnostic(diag);
+          },
+          onWaitingForStdin(waiting) {
+            if (currentRun !== runSeq) return;
+            waitingForStdin = waiting;
+          },
+          ...(stdinBuffer.length > 0 ? { initialStdin: stdinBuffer } : {}),
+          ...(stdinChannel ? { stdinChannel } : {}),
+        },
+      );
+
+      activeRunHandle = handle;
+      const outcome = await handle.result;
+
+      if (currentRun !== runSeq) {
+        return;
+      }
+
+      activeRunHandle = null;
+      activeStdinHost = null;
+      waitingForStdin = false;
+      running = false;
+      partialLineIds = { stdout: null, stderr: null };
+
+      if (project.lang !== 'web' || outcome.exitCode !== 0 || outcome.stopped) {
+        appendConsoleLine(
+          'info',
+          outcome.stopped
+            ? $t('console.stopped')
+            : $t('console.exitCode', { code: outcome.exitCode }),
+        );
+      }
+
+      await refreshEntriesOnly();
+    } catch (err) {
+      if (currentRun !== runSeq) {
+        return;
+      }
+      installProgress = null;
+      activeRunHandle = null;
+      activeStdinHost = null;
+      waitingForStdin = false;
+      running = false;
+      const msg = err instanceof Error ? err.message : String(err);
+      appendConsoleLine('stderr', msg);
+    }
+  }
+
+  function handleStop(): void {
+    if (!running) return;
+    stopActiveRun();
+    appendConsoleLine('info', $t('console.stopped'));
+  }
+
+  function handlePreviewConsole(entry: PreviewConsoleEntry): void {
+    const stream =
+      entry.level === 'error' || entry.level === 'warn' ? 'stderr' : 'stdout';
+    let diag: Diagnostic | undefined;
+    if (entry.file && entry.line) {
+      diag = {
+        file: entry.file,
+        line: entry.line,
+        severity: entry.level === 'error' ? 'error' : 'warning',
+        message: entry.text,
+      };
+      if (entry.level === 'error') {
+        recordDiagnostic(diag);
+      }
+    }
+    appendConsoleLine(
+      stream,
+      `${$t('preview.consoleForwarded')} ${entry.text}`,
+      diag,
+    );
+  }
+
+  async function handleSelectDiagnostic(diag: Diagnostic): Promise<void> {
+    let cleanFile = diag.file.trim().replace(/^\/+/, '');
+    if (cleanFile.startsWith('project/')) {
+      cleanFile = cleanFile.slice('project/'.length);
+    }
+    if (!cleanFile) return;
+
+    try {
+      const normalized = normalizeWorkspacePath(cleanFile);
+      const exists = entries.some(
+        (entry) => entry.kind === 'file' && entry.path === normalized,
+      );
+      if (exists) {
+        await openFile(normalized);
+        await tick();
+        editorRef?.jumpToLine(diag.line, diag.column);
+      }
+    } catch {
+      // Ignore unresolvable external paths.
+    }
+  }
+
+  function handleSubmitStdinLine(line: string): void {
+    appendConsoleLine('info', `> ${line}`);
+    if (activeStdinHost) {
+      activeStdinHost.pushLine(line);
+    } else {
+      stdinBuffer = stdinBuffer ? `${stdinBuffer}\n${line}` : line;
+    }
+  }
+
+  function handleSendEof(): void {
+    if (activeStdinHost) {
+      activeStdinHost.sendEof();
+    }
   }
 
   async function handleCreateFile(relPath: string): Promise<void> {
@@ -317,7 +667,10 @@
     }
   }
 
-  async function handleRenameOrMove(oldPath: string, newPath: string): Promise<void> {
+  async function handleRenameOrMove(
+    oldPath: string,
+    newPath: string,
+  ): Promise<void> {
     busy = true;
     errorBanner = null;
     try {
@@ -451,6 +804,7 @@
   });
 
   onDestroy(() => {
+    stopActiveRun();
     void flushPendingSave();
   });
 
@@ -613,7 +967,7 @@
   {/if}
 
   <main class="ws-stage">
-    {#if activeTab === 'code'}
+    <div class="stage-pane" class:is-hidden={activeTab !== 'code'}>
       {#if activeFile}
         {#if isBinaryFile}
           <div class="stage-empty" data-testid="binary-file-notice">
@@ -665,15 +1019,47 @@
           </button>
         </div>
       {/if}
-    {:else if activeTab === 'output'}
-      <div class="stage-placeholder" data-testid="tab-panel-output">
-        <p>{$t('workspace.placeholderOutput')}</p>
+    </div>
+
+    {#if activeTab === 'output'}
+      <div class="stage-pane" data-testid="tab-panel-output">
+        <ConsoleView
+          lines={consoleLines}
+          diagnostics={consoleDiagnostics}
+          {running}
+          {waitingForStdin}
+          {stdinBuffer}
+          stdinPresets={projectConfig?.stdinPresets ?? []}
+          {installProgress}
+          onClear={resetConsoleOutput}
+          onStop={handleStop}
+          onSelectDiagnostic={handleSelectDiagnostic}
+          onChangeStdinBuffer={(next) => {
+            stdinBuffer = next;
+          }}
+          onSubmitStdinLine={handleSubmitStdinLine}
+          onSendEof={handleSendEof}
+        />
       </div>
-    {:else if activeTab === 'preview'}
-      <div class="stage-placeholder" data-testid="tab-panel-preview">
-        <p>{$t('workspace.placeholderPreview')}</p>
+    {/if}
+
+    {#if previewMounted}
+      <div
+        class="stage-pane"
+        class:is-hidden={activeTab !== 'preview'}
+        data-testid="tab-panel-preview"
+      >
+        <PreviewPane
+          {workspace}
+          projectId={project.id}
+          entryPath={project.lang === 'web' ? projectConfig?.entry || 'index.html' : 'index.html'}
+          reloadSignal={previewReloadSignal}
+          onConsoleMessage={handlePreviewConsole}
+        />
       </div>
-    {:else}
+    {/if}
+
+    {#if activeTab === 'memory'}
       <div class="stage-placeholder" data-testid="tab-panel-memory">
         <p>{$t('workspace.placeholderMemory')}</p>
       </div>
@@ -701,9 +1087,7 @@
         class:is-active={activeTab === 'code'}
         aria-selected={activeTab === 'code'}
         data-testid="tab-code"
-        onclick={() => {
-          activeTab = 'code';
-        }}
+        onclick={() => void switchTab('code')}
       >
         {$t('workspace.tabs.code')}
       </button>
@@ -714,9 +1098,7 @@
         class:is-active={activeTab === 'output'}
         aria-selected={activeTab === 'output'}
         data-testid="tab-output"
-        onclick={() => {
-          activeTab = 'output';
-        }}
+        onclick={() => void switchTab('output')}
       >
         {$t('workspace.tabs.output')}
       </button>
@@ -727,9 +1109,7 @@
         class:is-active={activeTab === 'preview'}
         aria-selected={activeTab === 'preview'}
         data-testid="tab-preview"
-        onclick={() => {
-          activeTab = 'preview';
-        }}
+        onclick={() => void switchTab('preview')}
       >
         {$t('workspace.tabs.preview')}
       </button>
@@ -740,31 +1120,49 @@
         class:is-active={activeTab === 'memory'}
         aria-selected={activeTab === 'memory'}
         data-testid="tab-memory"
-        onclick={() => {
-          activeTab = 'memory';
-        }}
+        onclick={() => void switchTab('memory')}
       >
         {$t('workspace.tabs.memory')}
       </button>
     </div>
 
-    <button
-      type="button"
-      class="run-fab touch-target"
-      data-testid="run-btn"
-      onclick={handleRun}
-    >
-      <svg
-        width="16"
-        height="16"
-        viewBox="0 0 24 24"
-        fill="currentColor"
-        aria-hidden="true"
+    {#if running}
+      <button
+        type="button"
+        class="run-fab is-stop touch-target"
+        data-testid="stop-btn"
+        onclick={handleStop}
       >
-        <polygon points="6 4 20 12 6 20 6 4" />
-      </svg>
-      <span>{$t('workspace.run')}</span>
-    </button>
+        <svg
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="currentColor"
+          aria-hidden="true"
+        >
+          <rect x="5" y="5" width="14" height="14" rx="2" />
+        </svg>
+        <span>{$t('workspace.stop')}</span>
+      </button>
+    {:else}
+      <button
+        type="button"
+        class="run-fab touch-target"
+        data-testid="run-btn"
+        onclick={handleRun}
+      >
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="currentColor"
+          aria-hidden="true"
+        >
+          <polygon points="6 4 20 12 6 20 6 4" />
+        </svg>
+        <span>{$t('workspace.run')}</span>
+      </button>
+    {/if}
   </nav>
 </div>
 
@@ -935,6 +1333,20 @@
     position: relative;
   }
 
+  .stage-pane {
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .stage-pane.is-hidden {
+    display: none;
+  }
+
   .stage-empty,
   .stage-placeholder {
     flex: 1 1 auto;
@@ -1014,6 +1426,11 @@
     justify-content: center;
     gap: 6px;
     box-shadow: var(--shadow-card);
+  }
+
+  .run-fab.is-stop {
+    background-color: var(--color-crimson);
+    color: #ffffff;
   }
 
   .run-fab:hover {

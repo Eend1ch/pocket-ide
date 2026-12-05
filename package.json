@@ -26,6 +26,7 @@
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.2",
     "@lezer/highlight": "^1.2.5",
+    "esbuild-wasm": "^0.28.2",
     "fflate": "^0.8.3",
     "idb": "^8.0.4",
     "svelte": "^5.60.0"

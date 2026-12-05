@@ -1,9 +1,13 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { TypeScriptAdapter } from './adapters/typescript/adapter';
+  import { WebAdapter } from './adapters/web/adapter';
   import { getCoiStatus, initCoi, type CoiStatus } from './core/coi';
+  import type { LanguageAdapter } from './core/engines/types';
   import { setLocale, t } from './core/i18n';
   import { MetaStore } from './core/meta/store';
   import { DEFAULT_APP_SETTINGS, type AppSettings, type ProjectMeta } from './core/meta/types';
+  import { registerPreviewBridge } from './core/preview/sw-bridge';
   import {
     exportAllProjectsZip,
     exportProjectZip,
@@ -16,7 +20,7 @@
     openProject,
     renameProject,
   } from './core/projects/manager';
-  import type { TemplateId } from './core/projects/types';
+  import type { ProjectLang, TemplateId } from './core/projects/types';
   import { createWorkspace } from './core/workspace/opfs';
   import {
     WorkspacePathError,
@@ -29,8 +33,8 @@
   import ProjectWorkspace from './ui/project/ProjectWorkspace.svelte';
   import SettingsSheet from './ui/settings/SettingsSheet.svelte';
 
-  let workspace = $state<Workspace | null>(null);
-  let metaStore = $state<MetaStore | null>(null);
+  let workspace = $state.raw<Workspace | null>(null);
+  let metaStore = $state.raw<MetaStore | null>(null);
   let projects = $state<ProjectMeta[]>([]);
   let activeProject = $state<ProjectMeta | null>(null);
   let settings = $state<AppSettings>({ ...DEFAULT_APP_SETTINGS });
@@ -43,6 +47,11 @@
   let settingsOpen = $state(false);
   let statusMessage = $state<string | null>(null);
   let errorMessage = $state<string | null>(null);
+
+  const adapters: Partial<Record<ProjectLang, LanguageAdapter>> = {
+    web: new WebAdapter(),
+    typescript: new TypeScriptAdapter(),
+  };
 
   const resolvedTheme = $derived<'dark' | 'light'>(
     settings.theme === 'system'
@@ -69,6 +78,7 @@
     ).__pocketIde = {
       workspace: ws,
       metaStore: store,
+      adapters,
       normalizeWorkspacePath,
       resolveProjectPath,
       WorkspacePathError,
@@ -200,7 +210,6 @@
           const created = await importZipAsNewProject(workspace, metaStore, file);
           importedCount += created.fileCount ?? 1;
         } else {
-          // Wrap standalone non-zip file imports into a clean project.
           const baseName = file.name.replace(/\.[^.]+$/, '') || 'Imported';
           const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
           const templateId: TemplateId =
@@ -252,6 +261,7 @@
 
   onMount(() => {
     let active = true;
+    let unregisterPreviewBridge: (() => void) | null = null;
 
     const media =
       typeof window !== 'undefined' && typeof window.matchMedia === 'function'
@@ -278,11 +288,11 @@
     void (async () => {
       try {
         const ws = await createWorkspace();
+        unregisterPreviewBridge = registerPreviewBridge(ws);
         const store = new MetaStore();
         await store.open();
 
         const loadedSettings = await store.getSettings();
-        // Honor explicit user locale selection already saved in localStorage if MetaStore had default.
         let effectiveLocale = loadedSettings.locale;
         if (typeof localStorage !== 'undefined') {
           const savedLocal = localStorage.getItem('pocket-ide:locale');
@@ -297,7 +307,10 @@
         setLocale(syncedSettings.locale);
 
         const loadedProjects = await listProjects(store);
-        if (!active) return;
+        if (!active) {
+          unregisterPreviewBridge();
+          return;
+        }
 
         workspace = ws;
         metaStore = store;
@@ -317,6 +330,7 @@
 
     return () => {
       active = false;
+      unregisterPreviewBridge?.();
     };
   });
 </script>
@@ -332,6 +346,7 @@
     <ProjectWorkspace
       {workspace}
       {metaStore}
+      {adapters}
       project={activeProject}
       {settings}
       {resolvedTheme}

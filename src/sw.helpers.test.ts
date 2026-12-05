@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
+  getMimeTypeForPath,
+  injectPreviewConsoleBridge,
   parseEngineCacheName,
   parsePreviewPath,
   shouldSkipFetch,
@@ -269,3 +271,211 @@ describe('parsePreviewPath', () => {
     }
   });
 });
+
+describe('getMimeTypeForPath', () => {
+  it('maps all supported web preview extensions case-insensitively', () => {
+    expect(getMimeTypeForPath('index.html')).toBe('text/html; charset=utf-8');
+    expect(getMimeTypeForPath('pages/ABOUT.HTM')).toBe('text/html; charset=utf-8');
+    expect(getMimeTypeForPath('styles/main.css')).toBe('text/css; charset=utf-8');
+    expect(getMimeTypeForPath('app.js')).toBe('application/javascript; charset=utf-8');
+    expect(getMimeTypeForPath('lib/worker.mjs')).toBe(
+      'application/javascript; charset=utf-8',
+    );
+    expect(getMimeTypeForPath('data.json')).toBe('application/json; charset=utf-8');
+    expect(getMimeTypeForPath('logo.svg')).toBe('image/svg+xml');
+    expect(getMimeTypeForPath('img/icon.png')).toBe('image/png');
+    expect(getMimeTypeForPath('img/photo.jpg')).toBe('image/jpeg');
+    expect(getMimeTypeForPath('img/photo.JPEG')).toBe('image/jpeg');
+    expect(getMimeTypeForPath('img/anim.gif')).toBe('image/gif');
+    expect(getMimeTypeForPath('img/hero.webp')).toBe('image/webp');
+    expect(getMimeTypeForPath('favicon.ico')).toBe('image/x-icon');
+    expect(getMimeTypeForPath('module.wasm')).toBe('application/wasm');
+    expect(getMimeTypeForPath('notes.txt')).toBe('text/plain; charset=utf-8');
+    expect(getMimeTypeForPath('README.md')).toBe('text/markdown; charset=utf-8');
+    expect(getMimeTypeForPath('fonts/inter.woff2')).toBe('font/woff2');
+    expect(getMimeTypeForPath('fonts/inter.woff')).toBe('font/woff');
+    expect(getMimeTypeForPath('fonts/mono.ttf')).toBe('font/ttf');
+  });
+
+  it('ignores query/hash suffixes and directory dots and defaults unknown files to application/octet-stream', () => {
+    expect(getMimeTypeForPath('app.js?t=123#main')).toBe(
+      'application/javascript; charset=utf-8',
+    );
+    expect(getMimeTypeForPath('v1.0/readme')).toBe('application/octet-stream');
+    expect(getMimeTypeForPath('archive.bin')).toBe('application/octet-stream');
+    expect(getMimeTypeForPath('Makefile')).toBe('application/octet-stream');
+  });
+});
+
+describe('injectPreviewConsoleBridge', () => {
+  it('places the inline bridge right after <head> when present', () => {
+    const html =
+      '<!doctype html>\n<html lang="en">\n  <head data-test="1">\n    <title>Demo</title>\n  </head>\n  <body></body>\n</html>';
+    const injected = injectPreviewConsoleBridge(html);
+    const headEnd = injected.indexOf('<head data-test="1">') + '<head data-test="1">'.length;
+    expect(injected.slice(headEnd).startsWith('<script>')).toBe(true);
+    expect(injected).toContain('<title>Demo</title>');
+    expect(injected).toContain('pocket-ide:preview-console');
+  });
+
+  it('places the inline bridge after <!doctype ...> when <head> is absent and ignores <header>', () => {
+    const html = '<!DOCTYPE html>\n<header>Banner</header><main>Hi</main>';
+    const injected = injectPreviewConsoleBridge(html);
+    const doctypeEnd = '<!DOCTYPE html>'.length;
+    expect(injected.slice(doctypeEnd).startsWith('<script>')).toBe(true);
+    expect(injected).toContain('<header>Banner</header>');
+  });
+
+  it('prepends at the start of HTML when neither <head> nor <!doctype> exists', () => {
+    const html = '<div>Fragment</div>';
+    const injected = injectPreviewConsoleBridge(html);
+    expect(injected.startsWith('<script>')).toBe(true);
+    expect(injected.endsWith('<div>Fragment</div>')).toBe(true);
+  });
+
+  it('executes in DOM and forwards console levels, primitives, Errors, circular objects, window.onerror, and unhandledrejection', async () => {
+    interface JsdomWindowLike {
+      console: Console;
+      onerror: ((...args: unknown[]) => unknown) | null;
+      Event: typeof Event;
+      ErrorEvent: typeof ErrorEvent;
+      dispatchEvent: (ev: Event) => boolean;
+      close: () => void;
+    }
+    interface JsdomModule {
+      VirtualConsole: new () => unknown;
+      JSDOM: new (
+        html: string,
+        opts: {
+          url: string;
+          runScripts: 'dangerously';
+          virtualConsole: unknown;
+          beforeParse: (win: JsdomWindowLike) => void;
+        },
+      ) => { window: JsdomWindowLike };
+    }
+
+    const jsdomSpec = 'jsdom';
+    const { JSDOM, VirtualConsole } = (await import(
+      /* @vite-ignore */ jsdomSpec
+    )) as JsdomModule;
+
+    const html = injectPreviewConsoleBridge(
+      '<!doctype html><html><head></head><body></body></html>',
+    );
+    const scriptStart = html.indexOf('<script>') + '<script>'.length;
+    const scriptEnd = html.indexOf('</script>');
+    expect(scriptStart).toBeGreaterThan('<script>'.length);
+    expect(scriptEnd).toBeGreaterThan(scriptStart);
+    expect(html.slice(scriptStart, scriptEnd).toLowerCase()).not.toContain('</script');
+
+    const posted: Array<{ payload: Record<string, unknown>; targetOrigin: string }> = [];
+    const virtualConsole = new VirtualConsole();
+
+    const dom = new JSDOM(html, {
+      url: 'https://pocket.example/preview/demo/index.html',
+      runScripts: 'dangerously',
+      virtualConsole,
+      beforeParse(win: JsdomWindowLike) {
+        const fakeParent = {
+          postMessage(payload: Record<string, unknown>, targetOrigin: string) {
+            posted.push({ payload, targetOrigin });
+          },
+        };
+        Object.defineProperty(win, 'parent', {
+          value: fakeParent,
+          configurable: true,
+        });
+      },
+    });
+
+    const win = dom.window;
+
+    win.console.log('hello', 42, true, null, undefined, 9n, Symbol('sym'));
+    win.console.info('info msg');
+    win.console.warn('warn msg');
+
+    const shared = { ok: true };
+    const circular: Record<string, unknown> = { name: 'node', sharedA: shared, sharedB: shared };
+    circular.self = circular;
+    const circArr: unknown[] = [1];
+    circArr.push(circArr);
+    const nullProto = Object.create(null) as Record<string, unknown>;
+    nullProto.k = 'v';
+    const err = new TypeError('bad value');
+    const webkitErr = new RangeError('out of bounds');
+    webkitErr.stack = 'global code@https://pocket.example/preview/demo/app.js:4:1';
+    win.console.error(err, circular, circArr, nullProto, webkitErr);
+
+    expect(posted.length).toBe(4);
+    expect(posted[0]).toEqual({
+      targetOrigin: 'https://pocket.example',
+      payload: {
+        type: 'pocket-ide:preview-console',
+        level: 'log',
+        args: ['hello', '42', 'true', 'null', 'undefined', '9n', 'Symbol(sym)'],
+        file: undefined,
+        line: undefined,
+      },
+    });
+    expect(posted[1]?.payload.level).toBe('info');
+    expect(posted[1]?.payload.args).toEqual(['info msg']);
+    expect(posted[2]?.payload.level).toBe('warn');
+    expect(posted[2]?.payload.args).toEqual(['warn msg']);
+
+    expect(posted[3]?.payload.level).toBe('error');
+    const errorArgs = posted[3]?.payload.args as string[];
+    expect(errorArgs[0]).toContain('TypeError: bad value');
+    expect(errorArgs[1]).toContain('"self":"[Circular]"');
+    expect(errorArgs[1]).toContain('"sharedA":{"ok":true}');
+    expect(errorArgs[1]).toContain('"sharedB":{"ok":true}');
+    expect(errorArgs[2]).toBe('[1,"[Circular]"]');
+    expect(errorArgs[3]).toBe('{"k":"v"}');
+    expect(errorArgs[4]).toContain('RangeError: out of bounds');
+    expect(errorArgs[4]).toContain('global code@');
+
+    // Trigger window.onerror directly (5-arg browser signature)
+    const runtimeErr = new ReferenceError('x is not defined');
+    win.onerror?.('Uncaught ReferenceError: x is not defined', 'app.js', 17, 3, runtimeErr);
+    expect(posted[4]?.payload.level).toBe('error');
+    expect((posted[4]?.payload.args as string[])[0]).toContain(
+      'ReferenceError: x is not defined',
+    );
+    expect(posted[4]?.payload.file).toBe('app.js');
+    expect(posted[4]?.payload.line).toBe(17);
+
+    // Trigger unhandledrejection
+    const rejectionEvent = new win.Event('unhandledrejection') as Event & {
+      reason?: unknown;
+    };
+    Object.defineProperty(rejectionEvent, 'reason', {
+      value: new Error('async failure'),
+    });
+    win.dispatchEvent(rejectionEvent);
+
+    expect(posted[5]?.payload.level).toBe('error');
+    expect((posted[5]?.payload.args as string[])[0]).toContain('Error: async failure');
+    expect(posted[5]?.targetOrigin).toBe('https://pocket.example');
+
+    // Also verify ErrorEvent dispatch unpacking via window.onerror
+    const errEvent = new win.ErrorEvent('error', {
+      message: 'Syntax boom',
+      filename: 'broken.js',
+      lineno: 4,
+      colno: 2,
+      error: new SyntaxError('Unexpected token'),
+    });
+    const spyOnError = vi.spyOn(win, 'onerror' as never);
+    win.onerror?.(errEvent);
+    expect(spyOnError).toHaveBeenCalledTimes(1);
+    expect(posted[6]?.payload.level).toBe('error');
+    expect((posted[6]?.payload.args as string[])[0]).toContain(
+      'SyntaxError: Unexpected token',
+    );
+    expect(posted[6]?.payload.file).toBe('broken.js');
+    expect(posted[6]?.payload.line).toBe(4);
+
+    dom.window.close();
+  });
+});
+

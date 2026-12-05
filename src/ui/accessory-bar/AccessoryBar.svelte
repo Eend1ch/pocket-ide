@@ -267,7 +267,7 @@
     role="toolbar"
     aria-label={$t('workspace.tabs.code')}
     data-testid="accessory-bar"
-    style:bottom="{bottomOffset}px"
+    style:bottom={bottomOffset > 20 ? `${bottomOffset}px` : undefined}
   >
     {#if snippetMenuOpen}
       <div
@@ -440,23 +440,25 @@
 
 <style>
   .accessory-bar {
-    position: fixed;
-    left: 0;
-    right: 0;
-    z-index: 60;
+    position: relative;
+    flex: 0 0 auto;
+    z-index: 25;
     width: 100%;
     max-width: 100vw;
     background-color: var(--bg-header);
     backdrop-filter: blur(20px);
     -webkit-backdrop-filter: blur(20px);
     border-top: 1px solid var(--border-hairline);
-    padding: 5px calc(6px + env(safe-area-inset-right, 0px))
-      calc(5px + env(safe-area-inset-bottom, 0px))
+    padding: 5px calc(6px + env(safe-area-inset-right, 0px)) 5px
       calc(6px + env(safe-area-inset-left, 0px));
     transition: bottom var(--duration-fast) var(--ease-ios);
   }
 
   .accessory-bar.is-docked-above-keyboard {
+    position: fixed;
+    left: 0;
+    right: 0;
+    z-index: 60;
     padding-bottom: 5px;
   }
 

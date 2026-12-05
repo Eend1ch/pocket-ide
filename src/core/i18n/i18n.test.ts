@@ -152,6 +152,39 @@ const REQUIRED_PHASE1_KEYS: readonly TranslationKey[] = [
   'settings.storageComingSoon',
 ];
 
+const REQUIRED_PHASE2_KEYS: readonly TranslationKey[] = [
+  'preview.refresh',
+  'preview.fullscreen',
+  'preview.exitFullscreen',
+  'preview.loading',
+  'preview.empty',
+  'preview.consoleForwarded',
+  'console.title',
+  'console.clear',
+  'console.running',
+  'console.idle',
+  'console.exitCode',
+  'console.stopped',
+  'console.empty',
+  'console.stdinToggle',
+  'console.stdinPresets',
+  'console.stdinBufferLabel',
+  'console.stdinBufferPlaceholder',
+  'console.stdinPromptPlaceholder',
+  'console.stdinSend',
+  'console.stdinEof',
+  'console.stdinWaiting',
+  'console.diagnosticsCount',
+  'engine.downloading',
+  'engine.progressMb',
+  'engine.installing',
+  'engine.ready',
+  'engine.web.name',
+  'engine.typescript.name',
+  'engine.python.name',
+  'engine.cpp.name',
+];
+
 afterEach(() => {
   vi.unstubAllGlobals();
   localeStore.set('en');
@@ -173,8 +206,8 @@ describe('i18n translation dictionaries', () => {
     expect(ukKeys).toEqual(enKeys);
   });
 
-  it('contains all required Phase 1 keys across en, ru, and uk', () => {
-    for (const key of REQUIRED_PHASE1_KEYS) {
+  it('contains all required Phase 1 and Phase 2 keys across en, ru, and uk', () => {
+    for (const key of [...REQUIRED_PHASE1_KEYS, ...REQUIRED_PHASE2_KEYS]) {
       expect(Object.prototype.hasOwnProperty.call(en, key), `en missing ${key}`).toBe(true);
       expect(Object.prototype.hasOwnProperty.call(ru, key), `ru missing ${key}`).toBe(true);
       expect(Object.prototype.hasOwnProperty.call(uk, key), `uk missing ${key}`).toBe(true);
@@ -231,6 +264,16 @@ describe('translate & derived t store', () => {
     );
     expect(translate('en', 'editor.fontSizeLabel', { size: 15 })).toContain('15');
     expect(translate('uk', 'editor.binaryNotice', { size: '12 KB' })).toContain('12 KB');
+
+    expect(translate('en', 'console.exitCode', { code: 0 })).toContain('0');
+    expect(translate('ru', 'console.diagnosticsCount', { count: 3 })).toContain('3');
+    expect(translate('uk', 'engine.downloading', { name: 'TypeScript (esbuild)' })).toContain(
+      'TypeScript (esbuild)',
+    );
+    expect(translate('en', 'engine.progressMb', { loaded: '4.2', total: '13.4' })).toBe(
+      '4.2 / 13.4 MB',
+    );
+    expect(translate('ru', 'engine.ready', { name: 'Python' })).toContain('Python');
   });
 
   it('preserves unmatched placeholders safely without throwing', () => {
