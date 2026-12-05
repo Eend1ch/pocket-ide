@@ -5,6 +5,7 @@
   import { TypeScriptAdapter } from './adapters/typescript/adapter';
   import { WebAdapter } from './adapters/web/adapter';
   import { getCoiStatus, initCoi, type CoiStatus } from './core/coi';
+  import { EngineManager } from './core/engines/manager';
   import type { LanguageAdapter } from './core/engines/types';
   import { setLocale, t } from './core/i18n';
   import { MetaStore } from './core/meta/store';
@@ -37,6 +38,7 @@
 
   let workspace = $state.raw<Workspace | null>(null);
   let metaStore = $state.raw<MetaStore | null>(null);
+  let engineManager = $state.raw<EngineManager | null>(null);
   let projects = $state<ProjectMeta[]>([]);
   let activeProject = $state<ProjectMeta | null>(null);
   let settings = $state<AppSettings>({ ...DEFAULT_APP_SETTINGS });
@@ -75,7 +77,11 @@
     }
   });
 
-  function exposeDebugHook(ws: Workspace, store: MetaStore): void {
+  function exposeDebugHook(
+    ws: Workspace,
+    store: MetaStore,
+    manager: EngineManager,
+  ): void {
     if (typeof window === 'undefined') return;
     (
       window as unknown as Record<string, unknown>
@@ -83,6 +89,8 @@
       workspace: ws,
       metaStore: store,
       adapters,
+      engineManager: manager,
+      getActiveHeavyEngine: () => manager.getActiveHeavyEngineId(),
       normalizeWorkspacePath,
       resolveProjectPath,
       WorkspacePathError,
@@ -263,6 +271,18 @@
     await reloadProjects();
   }
 
+  async function handleAfterDeleteAll(): Promise<void> {
+    activeProject = null;
+    projects = [];
+    const defaults: AppSettings = { ...DEFAULT_APP_SETTINGS };
+    settings = defaults;
+    setLocale(defaults.locale);
+    statusMessage = null;
+    errorMessage = null;
+    settingsOpen = false;
+    await reloadProjects();
+  }
+
   onMount(() => {
     let active = true;
     let unregisterPreviewBridge: (() => void) | null = null;
@@ -295,6 +315,10 @@
         unregisterPreviewBridge = registerPreviewBridge(ws);
         const store = new MetaStore();
         await store.open();
+        const manager = new EngineManager({
+          adapters,
+          metaStore: store,
+        });
 
         const loadedSettings = await store.getSettings();
         let effectiveLocale = loadedSettings.locale;
@@ -318,9 +342,10 @@
 
         workspace = ws;
         metaStore = store;
+        engineManager = manager;
         settings = syncedSettings;
         projects = loadedProjects;
-        exposeDebugHook(ws, store);
+        exposeDebugHook(ws, store, manager);
       } catch (err) {
         if (active) {
           errorMessage = err instanceof Error ? err.message : String(err);
@@ -351,6 +376,7 @@
       {workspace}
       {metaStore}
       {adapters}
+      {engineManager}
       project={activeProject}
       {settings}
       {resolvedTheme}
@@ -399,6 +425,10 @@
   <SettingsSheet
     open={settingsOpen}
     {settings}
+    {engineManager}
+    {workspace}
+    onExportAll={handleExportAll}
+    onAfterDeleteAll={handleAfterDeleteAll}
     onClose={() => {
       settingsOpen = false;
     }}

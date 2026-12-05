@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import type { EngineManager } from '../../core/engines/manager';
   import {
     SUPPORTED_LOCALES,
     localeStore,
@@ -12,7 +13,9 @@
     AppSettings,
     ThemeMode,
   } from '../../core/meta/types';
+  import type { Workspace } from '../../core/workspace/types';
   import ModalDialog from '../common/ModalDialog.svelte';
+  import StorageView from './StorageView.svelte';
 
   interface Props {
     open: boolean;
@@ -20,6 +23,10 @@
     onClose: () => void;
     onUpdateSettings: (next: AppSettings) => void | Promise<void>;
     storageSlot?: Snippet;
+    engineManager?: EngineManager | null;
+    workspace?: Workspace | null;
+    onExportAll?: () => void | Promise<void>;
+    onAfterDeleteAll?: () => void | Promise<void>;
   }
 
   let {
@@ -28,6 +35,10 @@
     onClose,
     onUpdateSettings,
     storageSlot,
+    engineManager = null,
+    workspace = null,
+    onExportAll,
+    onAfterDeleteAll,
   }: Props = $props();
 
   const THEME_MODES = ['system', 'dark', 'light'] as const satisfies readonly ThemeMode[];
@@ -240,6 +251,14 @@
       <div class="tab-panel" role="tabpanel" data-testid="settings-panel-storage">
         {#if storageSlot}
           {@render storageSlot()}
+        {:else if engineManager}
+          <StorageView
+            {engineManager}
+            {workspace}
+            open={open && activeTab === 'storage'}
+            onExportAll={onExportAll ?? (() => {})}
+            {onAfterDeleteAll}
+          />
         {:else}
           <div class="storage-placeholder" data-testid="settings-storage-coming-soon">
             <span class="storage-icon" aria-hidden="true">
@@ -286,12 +305,16 @@
   }
 
   .tab-btn {
+    min-width: 0;
     min-height: var(--touch-target);
     padding: 0 var(--space-3);
     border-radius: 9px;
     font-size: 0.875rem;
     font-weight: 600;
     color: var(--text-secondary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .tab-btn:hover {

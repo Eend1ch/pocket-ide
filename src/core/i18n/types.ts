@@ -246,6 +246,47 @@ export interface TranslationDict {
   'engine.typescript.name': string;
   'engine.python.name': string;
   'engine.cpp.name': string;
+
+  'storage.summaryTitle': string;
+  'storage.usedOfQuota': string;
+  'storage.usedTotal': string;
+  'storage.enginesLabel': string;
+  'storage.buildCacheLabel': string;
+  'storage.projectsLabel': string;
+  'storage.enginesTitle': string;
+  'storage.status.installed': string;
+  'storage.status.notInstalled': string;
+  'storage.status.updateAvailable': string;
+  'storage.activeWorkerBadge': string;
+  'storage.versionLabel': string;
+  'storage.estimatedSize': string;
+  'storage.installBtn': string;
+  'storage.updateBtn': string;
+  'storage.removeBtn': string;
+  'storage.installing': string;
+  'storage.offlineTitle': string;
+  'storage.offlineDesc': string;
+  'storage.offlineDownloadBtn': string;
+  'storage.offlineAllInstalled': string;
+  'storage.cleanupTitle': string;
+  'storage.clearBuildCacheBtn': string;
+  'storage.clearBuildCacheConfirm': string;
+  'storage.removeAllEnginesBtn': string;
+  'storage.removeAllEnginesConfirm': string;
+  'storage.deleteAllBtn': string;
+  'storage.dangerTitle': string;
+  'storage.dangerStep1Desc': string;
+  'storage.dangerExportFirstBtn': string;
+  'storage.dangerExportedNotice': string;
+  'storage.dangerContinueBtn': string;
+  'storage.dangerStep2Desc': string;
+  'storage.dangerConfirmWord': string;
+  'storage.dangerInputPlaceholder': string;
+  'storage.dangerDeleteConfirmBtn': string;
+  'storage.doneClearBuildCache': string;
+  'storage.doneRemoveAllEngines': string;
+  'storage.doneRemoveEngine': string;
+  'storage.doneInstallBundle': string;
 }
 
 export type TranslationKey = keyof TranslationDict;

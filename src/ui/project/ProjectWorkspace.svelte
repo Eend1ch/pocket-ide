@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount, tick } from 'svelte';
+  import type { EngineManager } from '../../core/engines/manager';
   import type {
     Diagnostic,
     EngineInstallProgress,
@@ -39,6 +40,7 @@
     workspace: Workspace;
     metaStore: MetaStore;
     adapters?: Partial<Record<ProjectLang, LanguageAdapter>>;
+    engineManager?: EngineManager | null;
     project: ProjectMeta;
     settings: AppSettings;
     resolvedTheme: 'dark' | 'light';
@@ -52,6 +54,7 @@
     workspace,
     metaStore,
     adapters = {},
+    engineManager = null,
     project,
     settings,
     resolvedTheme,
@@ -483,12 +486,22 @@
     waitingForStdin = false;
 
     try {
+      await engineManager?.prepareAdapterForRun(adapter.id);
+      if (currentRun !== runSeq) {
+        return;
+      }
+
       if (!(await adapter.isInstalled())) {
-        await adapter.install((progress) => {
+        const onProgress = (progress: EngineInstallProgress) => {
           if (currentRun === runSeq) {
             installProgress = progress;
           }
-        });
+        };
+        if (engineManager) {
+          await engineManager.installEngine(adapter.id, onProgress);
+        } else {
+          await adapter.install(onProgress);
+        }
       }
       if (currentRun !== runSeq) {
         return;

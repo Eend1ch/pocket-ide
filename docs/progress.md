@@ -117,3 +117,24 @@
 - `npm test`: 24 test files, 206/206 unit tests passed.
 - `npm run size`: Core bundle **358.78 KB gzip** (1103.91 KB raw; limit 500.00 KB gzip).
 - `PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright npm run test:e2e`: 7/7 WebKit iPhone 15 tests passed (`phase0-pwa-coi.spec.ts` through `phase4-cpp.spec.ts`).
+
+## Phase 5 — Engine Manager, Storage UI & Heavy-Worker Eviction
+
+### Summary of What Was Built
+- Extended `src/core/engines/cache.ts` with cache inventory & cleanup utilities (`parseEngineCacheNameInfo`, `measureCacheSizeByName` honoring `Content-Length` without buffering huge WASM assets, `listEngineCachesForId`, `removeStaleEngineCaches`, `removeEngineCachesForId`, and `clearAllEngineCaches`).
+- Implemented `EngineManager` (`src/core/engines/manager.ts`) + unit tests (`src/core/engines/manager.test.ts`):
+  - Reports per-engine statuses (`installed`, `not_installed`, `update_available`) from Cache API caches + `ENGINE_MANIFEST` + `MetaStore` engine records.
+  - Enforces single-heavy-engine worker eviction (`prepareAdapterForRun`) so switching between heavy workers (`python` <-> `cpp`) terminates the inactive worker while leaving lightweight runtimes (`typescript`, `web`) untouched.
+  - Supports single-engine install with stale version pruning, sequential multi-engine offline bundle download with aggregate byte progress, and four-tier graduated cleanup (`removeEngine`, `clearBuildCache`, `removeAllEngines`, and `deleteEverything`).
+  - Measures live storage usage across Cache API engine caches, C++ `.cache/build` object files, user projects, and `navigator.storage.estimate()`.
+- Built Phase 5 UI components and 3-language (`en`/`ru`/`uk`) localizations (`src/core/i18n/types.ts`, `locales/{en,ru,uk}.ts`):
+  - `StorageView.svelte`: segmented Storage bar (Engines / Build Cache / Projects) that updates immediately on engine removal/install, engine lifecycle rows with active-RAM badges and inline progress, offline batch downloader, and graduated cleanup actions.
+  - `DangerDeleteModal.svelte`: two-step wipe dialog offering a full ZIP export backup first and gating final wipe behind typing the localized confirmation word (`delete` / `удалить` / `видалити`).
+  - Updated `SettingsSheet.svelte`, `ProjectWorkspace.svelte`, and `App.svelte` (`engineManager` wiring, `window.__pocketIde.getActiveHeavyEngine`, `onAfterDeleteAll` reset).
+- Added WebKit E2E coverage in `e2e/phase5-engine-manager.spec.ts`.
+
+### Verification
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 25 test files, 215/215 unit tests passed.
+- `npm run size`: Core bundle **369.18 KB gzip** (1151.50 KB raw; limit 500.00 KB gzip).
+- `PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright npm run test:e2e`: 8/8 WebKit iPhone 15 tests passed (`phase0-pwa-coi.spec.ts` through `phase5-engine-manager.spec.ts`).

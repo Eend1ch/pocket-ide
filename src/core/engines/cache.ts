@@ -1,7 +1,54 @@
-import { getEngineUrl, type EngineDefinition } from './manifest';
+import {
+  ENGINE_MANIFEST,
+  getEngineUrl,
+  type EngineDefinition,
+} from './manifest';
 import type { EngineInstallProgress } from './types';
 
 export const ENGINE_CACHE_PREFIX = 'engine-';
+
+export interface InstalledEngineCacheEntry {
+  id: string;
+  version: string;
+  cacheName: string;
+  sizeBytes: number;
+}
+
+export function parseEngineCacheNameInfo(
+  cacheName: string,
+  knownIds?: readonly string[],
+): { id: string; version: string } | null {
+  if (!cacheName.startsWith(ENGINE_CACHE_PREFIX)) {
+    return null;
+  }
+  const rest = cacheName.slice(ENGINE_CACHE_PREFIX.length);
+  if (!rest) {
+    return null;
+  }
+
+  const candidateIds = knownIds ?? ENGINE_MANIFEST.map((def) => def.id);
+  const sortedIds = [...new Set(candidateIds)]
+    .filter((id) => id.length > 0)
+    .sort((a, b) => b.length - a.length);
+
+  for (const id of sortedIds) {
+    const prefix = `${id}-`;
+    if (rest.startsWith(prefix)) {
+      const version = rest.slice(prefix.length);
+      return version.length > 0 ? { id, version } : null;
+    }
+  }
+
+  const firstDash = rest.indexOf('-');
+  if (firstDash <= 0 || firstDash === rest.length - 1) {
+    return null;
+  }
+
+  return {
+    id: rest.slice(0, firstDash),
+    version: rest.slice(firstDash + 1),
+  };
+}
 
 function isCacheApiAvailable(): boolean {
   return typeof caches !== 'undefined' && typeof caches.open === 'function';
@@ -77,15 +124,17 @@ export async function isEngineCached(def: EngineDefinition): Promise<boolean> {
   return true;
 }
 
-export async function getEngineCacheSize(def: EngineDefinition): Promise<number> {
-  if (!isCacheApiAvailable()) {
+export async function measureCacheSizeByName(
+  cacheName: string,
+): Promise<number> {
+  if (!isCacheApiAvailable() || !cacheName) {
     return 0;
   }
-  if (typeof caches.has === 'function' && !(await caches.has(def.cacheName))) {
+  if (typeof caches.has === 'function' && !(await caches.has(cacheName))) {
     return 0;
   }
 
-  const cache = await caches.open(def.cacheName);
+  const cache = await caches.open(cacheName);
   const requests = await cache.keys();
   let total = 0;
   for (const request of requests) {
@@ -95,6 +144,10 @@ export async function getEngineCacheSize(def: EngineDefinition): Promise<number>
     }
   }
   return total;
+}
+
+export async function getEngineCacheSize(def: EngineDefinition): Promise<number> {
+  return measureCacheSizeByName(def.cacheName);
 }
 
 export async function installEngineAssets(
@@ -209,4 +262,81 @@ export async function listInstalledEngineCaches(): Promise<string[]> {
   }
   const names = await caches.keys();
   return names.filter((name) => name.startsWith(ENGINE_CACHE_PREFIX)).sort();
+}
+
+export async function listEngineCachesForId(
+  engineId: string,
+): Promise<InstalledEngineCacheEntry[]> {
+  if (!engineId || !isCacheApiAvailable()) {
+    return [];
+  }
+
+  const names = await listInstalledEngineCaches();
+  const knownIds = [...ENGINE_MANIFEST.map((def) => def.id), engineId];
+  const entries: InstalledEngineCacheEntry[] = [];
+
+  for (const cacheName of names) {
+    const parsed = parseEngineCacheNameInfo(cacheName, knownIds);
+    if (!parsed || parsed.id !== engineId) {
+      continue;
+    }
+    const sizeBytes = await measureCacheSizeByName(cacheName);
+    entries.push({
+      id: parsed.id,
+      version: parsed.version,
+      cacheName,
+      sizeBytes,
+    });
+  }
+
+  return entries;
+}
+
+export async function removeStaleEngineCaches(
+  def: EngineDefinition,
+): Promise<number> {
+  if (!isCacheApiAvailable()) {
+    return 0;
+  }
+  const entries = await listEngineCachesForId(def.id);
+  let removed = 0;
+  for (const entry of entries) {
+    if (entry.cacheName === def.cacheName) {
+      continue;
+    }
+    if (await caches.delete(entry.cacheName)) {
+      removed += 1;
+    }
+  }
+  return removed;
+}
+
+export async function removeEngineCachesForId(
+  engineId: string,
+): Promise<number> {
+  if (!engineId || !isCacheApiAvailable()) {
+    return 0;
+  }
+  const entries = await listEngineCachesForId(engineId);
+  let removed = 0;
+  for (const entry of entries) {
+    if (await caches.delete(entry.cacheName)) {
+      removed += 1;
+    }
+  }
+  return removed;
+}
+
+export async function clearAllEngineCaches(): Promise<number> {
+  if (!isCacheApiAvailable()) {
+    return 0;
+  }
+  const names = await listInstalledEngineCaches();
+  let removed = 0;
+  for (const cacheName of names) {
+    if (await caches.delete(cacheName)) {
+      removed += 1;
+    }
+  }
+  return removed;
 }
