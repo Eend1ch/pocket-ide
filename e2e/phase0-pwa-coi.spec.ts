@@ -7,14 +7,13 @@ test.describe('Phase 0: PWA, COI Service Worker & 3-Language Shell', () => {
   }) => {
     await page.goto('/');
 
-    // Wait for SW registration + single automatic reload to enable crossOriginIsolated.
-    await expect(page.getByTestId('coi-status')).toHaveAttribute('data-isolated', 'true', {
+    const root = page.locator('.app-root');
+    await expect(root).toHaveAttribute('data-coi-isolated', 'true', {
       timeout: 15_000,
     });
-    await expect(page.getByTestId('sw-status')).toHaveAttribute('data-ready', 'true', {
+    await expect(root).toHaveAttribute('data-sw-ready', 'true', {
       timeout: 15_000,
     });
-    await expect(page.getByTestId('sab-status')).toHaveAttribute('data-available', 'true');
 
     const isolation = await page.evaluate(() => ({
       crossOriginIsolated: window.crossOriginIsolated,
@@ -41,19 +40,24 @@ test.describe('Phase 0: PWA, COI Service Worker & 3-Language Shell', () => {
       expect(iconRes.status()).toBe(200);
     }
 
-    // Verify EN -> RU -> UK -> EN localization switching.
-    const headline = page.getByTestId('app-headline');
-    await page.getByTestId('lang-en').click();
-    await expect(headline).toHaveText('Code & inspect memory offline on iPhone');
+    // Switch EN -> RU -> UK -> EN via SettingsSheet and assert UI updates.
+    const heading = page.locator('h1.section-title');
+    await expect(heading).toHaveText('Projects');
 
-    await page.getByTestId('lang-ru').click();
-    await expect(headline).toHaveText('Код и визуализация памяти офлайн на iPhone');
+    await page.getByTestId('open-settings-btn').click();
+    await page.getByTestId('settings-lang-ru').click();
+    await page.getByTestId('settings-sheet-close').click();
+    await expect(heading).toHaveText('Проекты');
 
-    await page.getByTestId('lang-uk').click();
-    await expect(headline).toHaveText('Код і візуалізація пам’яті офлайн на iPhone');
+    await page.getByTestId('open-settings-btn').click();
+    await page.getByTestId('settings-lang-uk').click();
+    await page.getByTestId('settings-sheet-close').click();
+    await expect(heading).toHaveText('Проєкти');
 
-    await page.getByTestId('lang-en').click();
-    await expect(headline).toHaveText('Code & inspect memory offline on iPhone');
+    await page.getByTestId('open-settings-btn').click();
+    await page.getByTestId('settings-lang-en').click();
+    await page.getByTestId('settings-sheet-close').click();
+    await expect(heading).toHaveText('Projects');
 
     // Verify no horizontal page overflow on iPhone viewport.
     const hasOverflow = await page.evaluate(
@@ -65,10 +69,8 @@ test.describe('Phase 0: PWA, COI Service Worker & 3-Language Shell', () => {
     await context.setOffline(true);
     await page.reload();
 
-    await expect(page.getByTestId('coi-status')).toHaveAttribute('data-isolated', 'true');
-    await expect(page.getByTestId('app-headline')).toHaveText(
-      'Code & inspect memory offline on iPhone',
-    );
+    await expect(page.locator('.app-root')).toHaveAttribute('data-coi-isolated', 'true');
+    await expect(page.locator('h1.section-title')).toHaveText('Projects');
     const offlineIsolation = await page.evaluate(() => ({
       crossOriginIsolated: window.crossOriginIsolated,
       hasSharedArrayBuffer: typeof SharedArrayBuffer === 'function',

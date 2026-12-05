@@ -39,6 +39,10 @@ export function isSupportedLocale(value: unknown): value is Locale {
   );
 }
 
+export function isTranslationKey(key: string): key is TranslationKey {
+  return Object.prototype.hasOwnProperty.call(en, key);
+}
+
 function matchLocaleTag(tag: string): Locale | null {
   const normalized = tag.trim().toLowerCase();
   if (!normalized) return null;

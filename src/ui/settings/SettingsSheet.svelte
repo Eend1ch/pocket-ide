@@ -1,0 +1,445 @@
+<script lang="ts">
+  import type { Snippet } from 'svelte';
+  import {
+    SUPPORTED_LOCALES,
+    localeStore,
+    setLocale,
+    t,
+    type Locale,
+  } from '../../core/i18n';
+  import type {
+    AccessoryBarMode,
+    AppSettings,
+    ThemeMode,
+  } from '../../core/meta/types';
+  import ModalDialog from '../common/ModalDialog.svelte';
+
+  interface Props {
+    open: boolean;
+    settings: AppSettings;
+    onClose: () => void;
+    onUpdateSettings: (next: AppSettings) => void | Promise<void>;
+    storageSlot?: Snippet;
+  }
+
+  let {
+    open,
+    settings,
+    onClose,
+    onUpdateSettings,
+    storageSlot,
+  }: Props = $props();
+
+  const THEME_MODES = ['system', 'dark', 'light'] as const satisfies readonly ThemeMode[];
+  const ACCESSORY_MODES = [
+    'auto',
+    'always',
+    'never',
+  ] as const satisfies readonly AccessoryBarMode[];
+
+  const MIN_FONT_SIZE = 11;
+  const MAX_FONT_SIZE = 24;
+
+  let activeTab = $state<'general' | 'storage'>('general');
+  let wasOpen = $state(false);
+  const fontRangeId = `settings-font-size-${Math.random().toString(36).slice(2, 9)}`;
+
+  $effect(() => {
+    if (open && !wasOpen) {
+      wasOpen = true;
+      activeTab = 'general';
+    } else if (!open && wasOpen) {
+      wasOpen = false;
+    }
+  });
+
+  function clampFontSize(size: number): number {
+    return Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, Math.round(size)));
+  }
+
+  async function selectLocale(loc: Locale): Promise<void> {
+    setLocale(loc);
+    await onUpdateSettings({ ...settings, locale: loc });
+  }
+
+  async function selectTheme(mode: ThemeMode): Promise<void> {
+    await onUpdateSettings({ ...settings, theme: mode });
+  }
+
+  async function selectAccessoryMode(mode: AccessoryBarMode): Promise<void> {
+    await onUpdateSettings({ ...settings, accessoryBarMode: mode });
+  }
+
+  async function updateFontSize(next: number): Promise<void> {
+    const clamped = clampFontSize(next);
+    if (clamped === settings.fontSize) return;
+    await onUpdateSettings({ ...settings, fontSize: clamped });
+  }
+
+  async function handleFontRangeInput(event: Event): Promise<void> {
+    const target = event.currentTarget as HTMLInputElement;
+    await updateFontSize(Number(target.value));
+  }
+</script>
+
+<ModalDialog
+  {open}
+  title={$t('settings.title')}
+  variant="sheet"
+  maxWidth="540px"
+  testId="settings-sheet"
+  {onClose}
+>
+  <div class="settings-container">
+    <div class="tabs-bar" role="tablist" aria-label={$t('settings.title')}>
+      <button
+        type="button"
+        class="tab-btn"
+        class:is-active={activeTab === 'general'}
+        role="tab"
+        aria-selected={activeTab === 'general'}
+        data-testid="settings-tab-general"
+        onclick={() => {
+          activeTab = 'general';
+        }}
+      >
+        {$t('settings.tabs.general')}
+      </button>
+      <button
+        type="button"
+        class="tab-btn"
+        class:is-active={activeTab === 'storage'}
+        role="tab"
+        aria-selected={activeTab === 'storage'}
+        data-testid="settings-tab-storage"
+        onclick={() => {
+          activeTab = 'storage';
+        }}
+      >
+        {$t('settings.tabs.storage')}
+      </button>
+    </div>
+
+    {#if activeTab === 'general'}
+      <div class="tab-panel" role="tabpanel" data-testid="settings-panel-general">
+        <div class="setting-group">
+          <span class="setting-label">{$t('settings.language')}</span>
+          <div
+            class="segmented-grid"
+            role="group"
+            aria-label={$t('settings.language')}
+          >
+            {#each SUPPORTED_LOCALES as loc (loc)}
+              {@const isSelected = (settings.locale ?? $localeStore) === loc}
+              <button
+                type="button"
+                class="segment-btn"
+                class:is-active={isSelected}
+                aria-pressed={isSelected}
+                data-testid={`settings-lang-${loc}`}
+                onclick={() => selectLocale(loc)}
+              >
+                {$t(`language.${loc}`)}
+              </button>
+            {/each}
+          </div>
+        </div>
+
+        <div class="setting-group">
+          <span class="setting-label">{$t('settings.theme')}</span>
+          <div
+            class="segmented-grid"
+            role="group"
+            aria-label={$t('settings.theme')}
+          >
+            {#each THEME_MODES as mode (mode)}
+              {@const isSelected = settings.theme === mode}
+              <button
+                type="button"
+                class="segment-btn"
+                class:is-active={isSelected}
+                aria-pressed={isSelected}
+                data-testid={`settings-theme-${mode}`}
+                onclick={() => selectTheme(mode)}
+              >
+                {$t(`theme.${mode}`)}
+              </button>
+            {/each}
+          </div>
+        </div>
+
+        <div class="setting-group">
+          <div class="label-row">
+            <label for={fontRangeId} class="setting-label">
+              {$t('settings.fontSize')}
+            </label>
+            <span class="font-size-badge mono" data-testid="settings-font-size-value">
+              {$t('settings.fontSizePx', { size: settings.fontSize })}
+            </span>
+          </div>
+
+          <div class="font-size-row">
+            <button
+              type="button"
+              class="stepper-btn touch-target"
+              aria-label={$t('settings.fontSizeDecrease')}
+              disabled={settings.fontSize <= MIN_FONT_SIZE}
+              data-testid="settings-font-size-dec"
+              onclick={() => updateFontSize(settings.fontSize - 1)}
+            >
+              −
+            </button>
+            <input
+              id={fontRangeId}
+              type="range"
+              class="range-slider"
+              min={MIN_FONT_SIZE}
+              max={MAX_FONT_SIZE}
+              step="1"
+              value={settings.fontSize}
+              oninput={handleFontRangeInput}
+              data-testid="settings-font-size"
+            />
+            <button
+              type="button"
+              class="stepper-btn touch-target"
+              aria-label={$t('settings.fontSizeIncrease')}
+              disabled={settings.fontSize >= MAX_FONT_SIZE}
+              data-testid="settings-font-size-inc"
+              onclick={() => updateFontSize(settings.fontSize + 1)}
+            >
+              +
+            </button>
+          </div>
+        </div>
+
+        <div class="setting-group">
+          <span class="setting-label">{$t('settings.accessoryMode')}</span>
+          <div
+            class="segmented-grid"
+            role="group"
+            aria-label={$t('settings.accessoryMode')}
+          >
+            {#each ACCESSORY_MODES as mode (mode)}
+              {@const isSelected = settings.accessoryBarMode === mode}
+              <button
+                type="button"
+                class="segment-btn"
+                class:is-active={isSelected}
+                aria-pressed={isSelected}
+                data-testid={`settings-accessory-${mode}`}
+                onclick={() => selectAccessoryMode(mode)}
+              >
+                {$t(`settings.accessoryMode.${mode}`)}
+              </button>
+            {/each}
+          </div>
+        </div>
+      </div>
+    {:else}
+      <div class="tab-panel" role="tabpanel" data-testid="settings-panel-storage">
+        {#if storageSlot}
+          {@render storageSlot()}
+        {:else}
+          <div class="storage-placeholder" data-testid="settings-storage-coming-soon">
+            <span class="storage-icon" aria-hidden="true">
+              <svg
+                width="24"
+                height="24"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <ellipse cx="12" cy="5" rx="9" ry="3" />
+                <path d="M3 5v14c0 1.66 4.03 3 9 3s9-1.34 9-3V5" />
+                <path d="M3 12c0 1.66 4.03 3 9 3s9-1.34 9-3" />
+              </svg>
+            </span>
+            <h3 class="storage-title">{$t('settings.storageTitle')}</h3>
+            <p class="storage-desc">{$t('settings.storageComingSoon')}</p>
+          </div>
+        {/if}
+      </div>
+    {/if}
+  </div>
+</ModalDialog>
+
+<style>
+  .settings-container {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+
+  .tabs-bar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 3px;
+    border-radius: var(--radius-md);
+    background-color: var(--bg-surface-secondary);
+    border: 1px solid var(--border-hairline);
+    gap: 4px;
+  }
+
+  .tab-btn {
+    min-height: var(--touch-target);
+    padding: 0 var(--space-3);
+    border-radius: 9px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+  }
+
+  .tab-btn:hover {
+    color: var(--text-primary);
+  }
+
+  .tab-btn.is-active {
+    background-color: var(--bg-elevated);
+    color: var(--text-primary);
+    box-shadow: var(--shadow-segment);
+  }
+
+  .tab-panel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+
+  .setting-group {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+
+  .setting-label {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+  }
+
+  .font-size-badge {
+    padding: 2px 8px;
+    border-radius: var(--radius-pill);
+    background-color: var(--bg-surface-secondary);
+    border: 1px solid var(--border-hairline);
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+
+  .segmented-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: 3px;
+    border-radius: var(--radius-md);
+    background-color: var(--bg-surface-secondary);
+    border: 1px solid var(--border-hairline);
+    gap: 3px;
+  }
+
+  .segment-btn {
+    min-width: 0;
+    min-height: var(--touch-target);
+    padding: 0 var(--space-2);
+    border-radius: 9px;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .segment-btn:hover {
+    color: var(--text-primary);
+  }
+
+  .segment-btn.is-active {
+    background-color: var(--bg-elevated);
+    color: var(--text-primary);
+    box-shadow: var(--shadow-segment);
+  }
+
+  .font-size-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .stepper-btn {
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
+    padding: 0;
+    border-radius: var(--radius-sm);
+    background-color: var(--bg-surface-secondary);
+    border: 1px solid var(--border-hairline);
+    color: var(--text-primary);
+    font-size: 1.125rem;
+    font-weight: 600;
+    flex-shrink: 0;
+  }
+
+  .stepper-btn:hover:not(:disabled) {
+    background-color: var(--bg-control-hover);
+  }
+
+  .range-slider {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: var(--touch-target);
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+
+  .storage-placeholder {
+    padding: var(--space-5) var(--space-4);
+    border-radius: var(--radius-md);
+    background-color: var(--bg-surface-secondary);
+    border: 1px solid var(--border-hairline);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: var(--space-2);
+  }
+
+  .storage-icon {
+    width: 48px;
+    height: 48px;
+    border-radius: var(--radius-md);
+    background-color: var(--bg-elevated);
+    border: 1px solid var(--border-hairline);
+    color: var(--accent);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .storage-title {
+    font-size: 0.9375rem;
+    font-weight: 650;
+    color: var(--text-primary);
+  }
+
+  .storage-desc {
+    max-width: 340px;
+    font-size: 0.84375rem;
+    line-height: 1.5;
+    color: var(--text-secondary);
+  }
+</style>

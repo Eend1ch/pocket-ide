@@ -1,0 +1,685 @@
+<script lang="ts">
+  import {
+    autocompletion,
+    clearSnippet,
+    closeBrackets,
+    closeBracketsKeymap,
+    hasNextSnippetField,
+    nextSnippetField,
+    prevSnippetField,
+    snippetKeymap,
+  } from '@codemirror/autocomplete';
+  import {
+    defaultKeymap,
+    history,
+    historyKeymap,
+    indentWithTab,
+    redo,
+    toggleComment,
+    undo,
+  } from '@codemirror/commands';
+  import {
+    bracketMatching,
+    foldGutter,
+    foldKeymap,
+    indentOnInput,
+    indentUnit,
+  } from '@codemirror/language';
+  import {
+    highlightSelectionMatches,
+    openSearchPanel,
+    search,
+    searchKeymap,
+  } from '@codemirror/search';
+  import {
+    Annotation,
+    Compartment,
+    EditorSelection,
+    EditorState,
+    Prec,
+    Transaction,
+  } from '@codemirror/state';
+  import {
+    EditorView,
+    drawSelection,
+    highlightActiveLine,
+    highlightActiveLineGutter,
+    highlightSpecialChars,
+    keymap,
+    lineNumbers,
+  } from '@codemirror/view';
+  import {
+    cursorCharLeft,
+    cursorCharRight,
+    cursorLineDown,
+    cursorLineUp,
+  } from '@codemirror/commands';
+  import { onDestroy, onMount } from 'svelte';
+  import { t } from '../../core/i18n';
+  import { detectEditorLang, loadLanguageExtension } from './languages';
+  import { applySnippet, type SnippetKind } from './snippets';
+  import {
+    DEFAULT_FONT_SIZE,
+    clampFontSize,
+    createEditorTheme,
+    type EditorThemeMode,
+  } from './theme';
+
+  interface Props {
+    value: string;
+    filePath: string;
+    fontSize?: number;
+    theme?: EditorThemeMode;
+    readOnly?: boolean;
+    isBinary?: boolean;
+    onChange?: (nextValue: string) => void;
+    onSave?: () => void;
+    onRun?: () => void;
+    onQuickOpen?: () => void;
+    onFontSizeChange?: (nextSize: number) => void;
+    onSnippetActiveChange?: (active: boolean) => void;
+    onHardwareKeyboardDetected?: (detected: boolean) => void;
+  }
+
+  let {
+    value,
+    filePath,
+    fontSize = DEFAULT_FONT_SIZE,
+    theme = 'dark',
+    readOnly = false,
+    isBinary = false,
+    onChange,
+    onSave,
+    onRun,
+    onQuickOpen,
+    onFontSizeChange,
+    onSnippetActiveChange,
+    onHardwareKeyboardDetected,
+  }: Props = $props();
+
+  const PAIRED_DELIMITERS = new Set(['()', '{}', '[]', '""', "''", '``', '<>']);
+  const externalSyncAnnotation = Annotation.define<boolean>();
+
+  let containerEl: HTMLDivElement | null = $state(null);
+  let hostEl: HTMLDivElement | null = $state(null);
+  let view: EditorView | null = null;
+
+  let pinchFontSizeOverride = $state<number | null>(null);
+  const activeFontSize = $derived(
+    pinchFontSizeOverride !== null ? pinchFontSizeOverride : clampFontSize(fontSize),
+  );
+  let showFontHud = $state(false);
+  let hudTimer: ReturnType<typeof setTimeout> | null = null;
+
+  let lastFilePath = '';
+  let languageLoadToken = 0;
+  let lastSnippetActive = false;
+  let lastHardwareKeyboard: boolean | null = null;
+
+  let pinchStartDistance: number | null = null;
+  let pinchStartFontSize = DEFAULT_FONT_SIZE;
+  let pinchMoveActive = false;
+
+  const themeCompartment = new Compartment();
+  const languageCompartment = new Compartment();
+  const readOnlyCompartment = new Compartment();
+  const historyCompartment = new Compartment();
+  const phrasesCompartment = new Compartment();
+
+  const isBinaryContent = $derived(isBinary || value.includes('\0'));
+
+  function formatByteLength(bytes: number): string {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
+  function getTouchDistance(t0: Touch, t1: Touch): number {
+    return Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+  }
+
+  function reportHardwareKeyboard(detected: boolean): void {
+    if (lastHardwareKeyboard === detected) {
+      return;
+    }
+    lastHardwareKeyboard = detected;
+    onHardwareKeyboardDetected?.(detected);
+  }
+
+  function reportSnippetActive(active: boolean): void {
+    if (lastSnippetActive === active) {
+      return;
+    }
+    lastSnippetActive = active;
+    onSnippetActiveChange?.(active);
+  }
+
+  function getIndentExtensionForPath(path: string) {
+    const lang = detectEditorLang(path);
+    return indentUnit.of(lang === 'python' ? '    ' : '  ');
+  }
+
+  function getPhrasesObject(findPlaceholder: string | undefined): Record<string, string> {
+    return findPlaceholder ? { Find: findPlaceholder } : {};
+  }
+
+  function showFontSizeIndicator(): void {
+    showFontHud = true;
+    if (hudTimer !== null) {
+      clearTimeout(hudTimer);
+    }
+    hudTimer = setTimeout(() => {
+      showFontHud = false;
+      hudTimer = null;
+    }, 1000);
+  }
+
+  function handlePinchMove(event: TouchEvent): void {
+    if (pinchStartDistance === null || event.touches.length !== 2) {
+      return;
+    }
+    const t0 = event.touches[0];
+    const t1 = event.touches[1];
+    if (!t0 || !t1) {
+      return;
+    }
+
+    if (event.cancelable) {
+      event.preventDefault();
+    }
+
+    const currentDistance = getTouchDistance(t0, t1);
+    if (pinchStartDistance <= 0) {
+      return;
+    }
+
+    const scale = currentDistance / pinchStartDistance;
+    const nextSize = clampFontSize(pinchStartFontSize * scale);
+    if (nextSize !== activeFontSize) {
+      pinchFontSizeOverride = nextSize;
+      onFontSizeChange?.(nextSize);
+      showFontSizeIndicator();
+    }
+  }
+
+  function attachPinchMove(): void {
+    if (!containerEl || pinchMoveActive) {
+      return;
+    }
+    containerEl.addEventListener('touchmove', handlePinchMove, { passive: false });
+    pinchMoveActive = true;
+  }
+
+  function detachPinchMove(): void {
+    if (!containerEl || !pinchMoveActive) {
+      return;
+    }
+    containerEl.removeEventListener('touchmove', handlePinchMove);
+    pinchMoveActive = false;
+  }
+
+  function handleTouchStart(event: TouchEvent): void {
+    // Preserve native iOS single-finger selection, magnifying glass, and spacebar trackpad cursor.
+    if (event.touches.length !== 2) {
+      return;
+    }
+    const t0 = event.touches[0];
+    const t1 = event.touches[1];
+    if (!t0 || !t1) {
+      return;
+    }
+    pinchStartDistance = getTouchDistance(t0, t1);
+    pinchStartFontSize = activeFontSize;
+    attachPinchMove();
+  }
+
+  function handleTouchEnd(event: TouchEvent): void {
+    if (event.touches.length < 2) {
+      pinchStartDistance = null;
+      detachPinchMove();
+    }
+  }
+
+  async function syncLanguageForPath(targetPath: string): Promise<void> {
+    if (!view) return;
+    const token = ++languageLoadToken;
+    const indentExt = getIndentExtensionForPath(targetPath);
+
+    view.dispatch({
+      effects: languageCompartment.reconfigure([indentExt]),
+    });
+
+    const langExt = await loadLanguageExtension(targetPath);
+    if (!view || token !== languageLoadToken) {
+      return;
+    }
+
+    view.dispatch({
+      effects: languageCompartment.reconfigure([langExt, indentExt]),
+    });
+  }
+
+  function handleVisualViewportResize(): void {
+    if (typeof window === 'undefined' || !window.visualViewport) {
+      return;
+    }
+    const vv = window.visualViewport;
+    if (vv.height < window.innerHeight - 80) {
+      reportHardwareKeyboard(false);
+    }
+  }
+
+  onMount(() => {
+    if (!hostEl) return;
+
+    lastFilePath = filePath;
+    const initialDoc = isBinaryContent ? '' : value;
+
+    const customShortcuts = Prec.high(
+      keymap.of([
+        {
+          key: 'Mod-s',
+          preventDefault: true,
+          run: () => {
+            onSave?.();
+            return true;
+          },
+        },
+        {
+          key: 'Mod-r',
+          preventDefault: true,
+          run: () => {
+            onRun?.();
+            return true;
+          },
+        },
+        {
+          key: 'Mod-/',
+          run: toggleComment,
+        },
+        {
+          key: 'Mod-p',
+          preventDefault: true,
+          run: () => {
+            onQuickOpen?.();
+            return true;
+          },
+        },
+      ]),
+    );
+
+    const state = EditorState.create({
+      doc: initialDoc,
+      extensions: [
+        EditorState.allowMultipleSelections.of(true),
+        lineNumbers(),
+        highlightActiveLineGutter(),
+        highlightSpecialChars(),
+        historyCompartment.of([history()]),
+        foldGutter(),
+        drawSelection(),
+        indentOnInput(),
+        bracketMatching(),
+        closeBrackets(),
+        autocompletion(),
+        highlightActiveLine(),
+        highlightSelectionMatches(),
+        search({ top: true }),
+        themeCompartment.of(createEditorTheme(theme, activeFontSize)),
+        languageCompartment.of([getIndentExtensionForPath(filePath)]),
+        readOnlyCompartment.of([
+          EditorState.readOnly.of(readOnly),
+          EditorView.editable.of(!readOnly),
+        ]),
+        phrasesCompartment.of(
+          EditorState.phrases.of(getPhrasesObject($t('editor.findPlaceholder'))),
+        ),
+        EditorView.contentAttributes.of({ autocomplete: 'off' }),
+        customShortcuts,
+        keymap.of([
+          ...defaultKeymap,
+          ...historyKeymap,
+          ...closeBracketsKeymap,
+          ...foldKeymap,
+          ...searchKeymap,
+          indentWithTab,
+        ]),
+        snippetKeymap.of([
+          { key: 'Tab', run: nextSnippetField, shift: prevSnippetField },
+          { key: 'Escape', run: clearSnippet },
+        ]),
+        EditorView.updateListener.of((update) => {
+          const isExternal = update.transactions.some((tr) =>
+            Boolean(tr.annotation(externalSyncAnnotation)),
+          );
+          if (update.docChanged && !isExternal) {
+            onChange?.(update.state.doc.toString());
+          }
+          reportSnippetActive(hasNextSnippetField(update.state));
+        }),
+        EditorView.domEventObservers({
+          keydown(event) {
+            if (
+              event.isComposing ||
+              event.key === 'Unidentified' ||
+              event.key === 'Process'
+            ) {
+              return;
+            }
+            const isPrintableOrModifier =
+              event.key.length === 1 ||
+              event.metaKey ||
+              event.ctrlKey ||
+              event.altKey;
+            if (!isPrintableOrModifier) {
+              return;
+            }
+            const vv = typeof window !== 'undefined' ? window.visualViewport : null;
+            const viewportMatches = vv
+              ? Math.abs(window.innerHeight - vv.height) <= 24
+              : true;
+            if (viewportMatches) {
+              reportHardwareKeyboard(true);
+            }
+          },
+        }),
+      ],
+    });
+
+    view = new EditorView({
+      state,
+      parent: hostEl,
+    });
+
+    void syncLanguageForPath(filePath);
+
+    if (containerEl) {
+      containerEl.addEventListener('touchstart', handleTouchStart, { passive: true });
+      containerEl.addEventListener('touchend', handleTouchEnd, { passive: true });
+      containerEl.addEventListener('touchcancel', handleTouchEnd, { passive: true });
+    }
+
+    if (typeof window !== 'undefined' && window.visualViewport) {
+      window.visualViewport.addEventListener('resize', handleVisualViewportResize);
+    }
+
+    return () => {
+      detachPinchMove();
+      if (containerEl) {
+        containerEl.removeEventListener('touchstart', handleTouchStart);
+        containerEl.removeEventListener('touchend', handleTouchEnd);
+        containerEl.removeEventListener('touchcancel', handleTouchEnd);
+      }
+      if (typeof window !== 'undefined' && window.visualViewport) {
+        window.visualViewport.removeEventListener('resize', handleVisualViewportResize);
+      }
+    };
+  });
+
+  onDestroy(() => {
+    if (hudTimer !== null) {
+      clearTimeout(hudTimer);
+      hudTimer = null;
+    }
+    detachPinchMove();
+    reportSnippetActive(false);
+    view?.destroy();
+    view = null;
+  });
+
+  $effect(() => {
+    void fontSize;
+    if (pinchStartDistance === null) {
+      pinchFontSizeOverride = null;
+    }
+  });
+
+  $effect(() => {
+    if (!view) return;
+    const ext = createEditorTheme(theme, activeFontSize);
+    view.dispatch({
+      effects: themeCompartment.reconfigure(ext),
+    });
+  });
+
+  $effect(() => {
+    if (!view) return;
+    view.dispatch({
+      effects: readOnlyCompartment.reconfigure([
+        EditorState.readOnly.of(readOnly),
+        EditorView.editable.of(!readOnly),
+      ]),
+    });
+  });
+
+  $effect(() => {
+    if (!view) return;
+    const findPlaceholder = $t('editor.findPlaceholder');
+    view.dispatch({
+      effects: phrasesCompartment.reconfigure(
+        EditorState.phrases.of(getPhrasesObject(findPlaceholder)),
+      ),
+    });
+  });
+
+  $effect(() => {
+    if (!view) return;
+    const targetPath = filePath;
+    const targetDoc = isBinaryContent ? '' : value;
+    const fileChanged = targetPath !== lastFilePath;
+    lastFilePath = targetPath;
+
+    if (fileChanged) {
+      void syncLanguageForPath(targetPath);
+    }
+
+    const currentDoc = view.state.doc.toString();
+    if (targetDoc !== currentDoc) {
+      const effects = fileChanged ? [historyCompartment.reconfigure([history()])] : [];
+      const nextAnchor = fileChanged
+        ? 0
+        : Math.min(view.state.selection.main.anchor, targetDoc.length);
+
+      view.dispatch({
+        changes: { from: 0, to: currentDoc.length, insert: targetDoc },
+        selection: { anchor: nextAnchor },
+        effects,
+        annotations: [
+          externalSyncAnnotation.of(true),
+          Transaction.addToHistory.of(false),
+        ],
+      });
+
+      if (fileChanged) {
+        view.scrollDOM.scrollTop = 0;
+        view.scrollDOM.scrollLeft = 0;
+        reportSnippetActive(false);
+      }
+    }
+  });
+
+  export function focus(): void {
+    view?.focus();
+  }
+
+  export function insertText(text: string): void {
+    if (!view || readOnly || isBinaryContent) return;
+
+    const isPair = text.length === 2 && PAIRED_DELIMITERS.has(text);
+    const spec = view.state.changeByRange((range) => {
+      if (isPair) {
+        const open = text[0] ?? '';
+        const close = text[1] ?? '';
+        if (range.empty) {
+          return {
+            changes: { from: range.from, to: range.to, insert: text },
+            range: EditorSelection.cursor(range.from + 1),
+          };
+        }
+        const selected = view!.state.sliceDoc(range.from, range.to);
+        return {
+          changes: { from: range.from, to: range.to, insert: `${open}${selected}${close}` },
+          range: EditorSelection.range(range.from + 1, range.to + 1),
+        };
+      }
+
+      return {
+        changes: { from: range.from, to: range.to, insert: text },
+        range: EditorSelection.cursor(range.from + text.length),
+      };
+    });
+
+    view.dispatch({
+      ...spec,
+      scrollIntoView: true,
+      userEvent: 'input.type',
+    });
+    view.focus();
+  }
+
+  export function moveCursor(dir: 'left' | 'right' | 'up' | 'down'): void {
+    if (!view || isBinaryContent) return;
+    switch (dir) {
+      case 'left':
+        cursorCharLeft(view);
+        break;
+      case 'right':
+        cursorCharRight(view);
+        break;
+      case 'up':
+        cursorLineUp(view);
+        break;
+      case 'down':
+        cursorLineDown(view);
+        break;
+    }
+    view.focus();
+  }
+
+  export function undoAction(): void {
+    if (!view || readOnly || isBinaryContent) return;
+    undo(view);
+    view.focus();
+  }
+
+  export function redoAction(): void {
+    if (!view || readOnly || isBinaryContent) return;
+    redo(view);
+    view.focus();
+  }
+
+  export function insertSnippetKind(kind: SnippetKind): void {
+    if (!view || readOnly || isBinaryContent) return;
+    const lang = detectEditorLang(filePath);
+    applySnippet(view, lang, kind);
+    view.focus();
+  }
+
+  export function nextSnippetTabstop(): void {
+    if (!view || readOnly || isBinaryContent) return;
+    nextSnippetField(view);
+    view.focus();
+  }
+
+  export function jumpToLine(line: number, col?: number): void {
+    if (!view || isBinaryContent) return;
+    const totalLines = view.state.doc.lines;
+    const targetLine = Math.max(1, Math.min(Math.floor(line), totalLines));
+    const lineInfo = view.state.doc.line(targetLine);
+    const colOffset =
+      typeof col === 'number' && Number.isFinite(col) && col > 0
+        ? Math.min(Math.floor(col) - 1, lineInfo.length)
+        : 0;
+    const pos = lineInfo.from + colOffset;
+
+    view.dispatch({
+      selection: { anchor: pos },
+      effects: EditorView.scrollIntoView(pos, { y: 'center' }),
+    });
+    view.focus();
+  }
+
+  export function openSearch(): void {
+    if (!view || isBinaryContent) return;
+    openSearchPanel(view);
+  }
+</script>
+
+<div
+  class="editor-shell"
+  bind:this={containerEl}
+  data-theme-mode={theme}
+  data-lang={detectEditorLang(filePath)}
+  data-testid="code-editor"
+>
+  {#if showFontHud}
+    <div class="font-size-hud mono" role="status" aria-live="polite">
+      {$t('editor.fontSizeLabel', { size: activeFontSize })}
+    </div>
+  {/if}
+
+  {#if isBinaryContent}
+    <div class="binary-notice" role="status">
+      <p>{$t('editor.binaryNotice', { size: formatByteLength(value.length) })}</p>
+    </div>
+  {/if}
+
+  <div class="cm-host" bind:this={hostEl} hidden={isBinaryContent}></div>
+</div>
+
+<style>
+  .editor-shell {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background-color: var(--bg-primary);
+    overflow: hidden;
+  }
+
+  .cm-host {
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+  }
+
+  .cm-host[hidden] {
+    display: none;
+  }
+
+  .cm-host :global(.cm-editor) {
+    height: 100%;
+    width: 100%;
+  }
+
+  .font-size-hud {
+    position: absolute;
+    top: var(--space-3);
+    right: var(--space-3);
+    z-index: 20;
+    padding: 6px 12px;
+    border-radius: var(--radius-pill);
+    background-color: var(--bg-elevated);
+    border: 1px solid var(--border-strong);
+    color: var(--text-primary);
+    font-size: 0.75rem;
+    font-weight: 600;
+    box-shadow: var(--shadow-card);
+    pointer-events: none;
+  }
+
+  .binary-notice {
+    flex: 1 1 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-6);
+    text-align: center;
+    color: var(--text-secondary);
+    font-size: 0.9375rem;
+  }
+</style>

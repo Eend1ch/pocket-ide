@@ -1,0 +1,130 @@
+import { describe, expect, it } from 'vitest';
+import { MetaStore } from './store';
+import {
+  DEFAULT_APP_SETTINGS,
+  type EngineMetaRecord,
+  type ProjectMeta,
+} from './types';
+
+describe('MetaStore', () => {
+  it('uses in-memory fallback when indexedDB is unavailable', async () => {
+    const store = new MetaStore();
+    await store.open();
+    expect(store.isInMemory).toBe(true);
+  });
+
+  it('performs project metadata CRUD and sorts by lastOpenedAt desc', async () => {
+    const store = new MetaStore();
+    await store.open();
+
+    const p1: ProjectMeta = {
+      id: 'alpha',
+      name: 'Alpha',
+      lang: 'python',
+      createdAt: 100,
+      updatedAt: 100,
+      lastOpenedAt: 150,
+      openFile: 'main.py',
+      cursorPos: { 'main.py': 42 },
+      fileCount: 2,
+    };
+    const p2: ProjectMeta = {
+      id: 'beta',
+      name: 'Beta',
+      lang: 'cpp',
+      createdAt: 200,
+      updatedAt: 250,
+      lastOpenedAt: 300,
+      openFile: 'src/main.cpp',
+      fileCount: 5,
+    };
+
+    await store.putProject(p1);
+    await store.putProject(p2);
+
+    // Mutating input after storing must not corrupt stored state.
+    p1.name = 'Mutated';
+    expect((await store.getProject('alpha'))?.name).toBe('Alpha');
+
+    const projects = await store.listProjects();
+    expect(projects.map((p) => p.id)).toEqual(['beta', 'alpha']);
+
+    await store.deleteProject('beta');
+    expect(await store.getProject('beta')).toBeUndefined();
+    expect((await store.listProjects()).map((p) => p.id)).toEqual(['alpha']);
+  });
+
+  it('reads defaults and persists partial AppSettings updates', async () => {
+    const store = new MetaStore();
+    await store.open();
+
+    expect(await store.getSettings()).toEqual(DEFAULT_APP_SETTINGS);
+
+    const updated1 = await store.saveSettings({
+      theme: 'dark',
+      fontSize: 16,
+    });
+    expect(updated1).toEqual({
+      ...DEFAULT_APP_SETTINGS,
+      theme: 'dark',
+      fontSize: 16,
+    });
+
+    const updated2 = await store.saveSettings({
+      locale: 'uk',
+      accessoryBarMode: 'always',
+      traceMaxSteps: 5000,
+    });
+    expect(updated2).toEqual({
+      theme: 'dark',
+      locale: 'uk',
+      fontSize: 16,
+      accessoryBarMode: 'always',
+      traceMaxSteps: 5000,
+    });
+    expect(await store.getSettings()).toEqual(updated2);
+  });
+
+  it('stores, lists, deletes engine metadata and supports clearAll', async () => {
+    const store = new MetaStore();
+    await store.open();
+
+    const py: EngineMetaRecord = {
+      id: 'python',
+      version: '0.27.0',
+      installedAt: 1000,
+      sizeBytes: 12_345_678,
+    };
+    const cpp: EngineMetaRecord = {
+      id: 'cpp',
+      version: '19.1.0',
+      installedAt: 2000,
+      sizeBytes: 34_567_890,
+    };
+
+    await store.putEngineMeta(py);
+    await store.putEngineMeta(cpp);
+    expect((await store.listEngineMeta()).map((e) => e.id)).toEqual([
+      'cpp',
+      'python',
+    ]);
+
+    await store.deleteEngineMeta('cpp');
+    expect((await store.listEngineMeta()).map((e) => e.id)).toEqual(['python']);
+
+    await store.putProject({
+      id: 'demo',
+      name: 'Demo',
+      lang: 'web',
+      createdAt: 1,
+      updatedAt: 1,
+      lastOpenedAt: 1,
+    });
+    await store.saveSettings({ theme: 'light' });
+
+    await store.clearAll();
+    expect(await store.listProjects()).toEqual([]);
+    expect(await store.listEngineMeta()).toEqual([]);
+    expect(await store.getSettings()).toEqual(DEFAULT_APP_SETTINGS);
+  });
+});

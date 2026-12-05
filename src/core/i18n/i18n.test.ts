@@ -5,6 +5,7 @@ import {
   LOCALE_STORAGE_KEY,
   SUPPORTED_LOCALES,
   detectInitialLocale,
+  isTranslationKey,
   localeStore,
   setLocale,
   t,
@@ -39,6 +40,118 @@ function createMemoryStorage(initial: Record<string, string> = {}): Storage {
   };
 }
 
+function extractPlaceholders(template: string): string[] {
+  const matches = template.match(/\{([a-zA-Z0-9_]+)\}/g) ?? [];
+  return [...new Set(matches)].sort();
+}
+
+const REQUIRED_PHASE1_KEYS: readonly TranslationKey[] = [
+  'common.cancel',
+  'common.save',
+  'common.create',
+  'common.rename',
+  'common.move',
+  'common.delete',
+  'common.close',
+  'common.confirm',
+  'common.export',
+  'common.import',
+  'common.back',
+  'common.search',
+  'common.loading',
+  'common.error',
+  'home.title',
+  'home.newProject',
+  'home.importFiles',
+  'home.exportAll',
+  'home.settings',
+  'home.emptyTitle',
+  'home.emptyDesc',
+  'home.filesCount',
+  'home.updatedAt',
+  'home.openProject',
+  'home.deleteProject',
+  'home.deleteProjectConfirm',
+  'home.renameProject',
+  'home.projectName',
+  'home.projectNamePlaceholder',
+  'home.chooseTemplate',
+  'home.exportAllSuccess',
+  'home.importSuccess',
+  'templates.web.name',
+  'templates.web.desc',
+  'templates.typescript.name',
+  'templates.typescript.desc',
+  'templates.python.name',
+  'templates.python.desc',
+  'templates.cppConsole.name',
+  'templates.cppConsole.desc',
+  'templates.cppMulti.name',
+  'templates.cppMulti.desc',
+  'templates.empty.name',
+  'templates.empty.desc',
+  'workspace.tabs.code',
+  'workspace.tabs.output',
+  'workspace.tabs.preview',
+  'workspace.tabs.memory',
+  'workspace.run',
+  'workspace.stop',
+  'workspace.saved',
+  'workspace.saving',
+  'workspace.noFileOpen',
+  'workspace.openFiles',
+  'workspace.quickOpen',
+  'workspace.placeholderOutput',
+  'workspace.placeholderPreview',
+  'workspace.placeholderMemory',
+  'files.title',
+  'files.newFile',
+  'files.newFolder',
+  'files.importIntoProject',
+  'files.exportProject',
+  'files.exportFile',
+  'files.rename',
+  'files.move',
+  'files.delete',
+  'files.namePrompt',
+  'files.movePrompt',
+  'files.deleteConfirm',
+  'files.empty',
+  'files.quickOpenTitle',
+  'files.quickOpenPlaceholder',
+  'files.quickOpenEmpty',
+  'files.pathInvalid',
+  'editor.findPlaceholder',
+  'editor.fontSizeLabel',
+  'editor.binaryNotice',
+  'accessory.undo',
+  'accessory.redo',
+  'accessory.tab',
+  'accessory.snippets',
+  'accessory.next',
+  'accessory.arrowLeft',
+  'accessory.arrowRight',
+  'accessory.arrowUp',
+  'accessory.arrowDown',
+  'accessory.snippet.for',
+  'accessory.snippet.if',
+  'accessory.snippet.while',
+  'accessory.snippet.function',
+  'accessory.snippet.class',
+  'accessory.snippet.print',
+  'settings.title',
+  'settings.tabs.general',
+  'settings.tabs.storage',
+  'settings.language',
+  'settings.theme',
+  'settings.fontSize',
+  'settings.accessoryMode',
+  'settings.accessoryMode.auto',
+  'settings.accessoryMode.always',
+  'settings.accessoryMode.never',
+  'settings.storageComingSoon',
+];
+
 afterEach(() => {
   vi.unstubAllGlobals();
   localeStore.set('en');
@@ -60,6 +173,14 @@ describe('i18n translation dictionaries', () => {
     expect(ukKeys).toEqual(enKeys);
   });
 
+  it('contains all required Phase 1 keys across en, ru, and uk', () => {
+    for (const key of REQUIRED_PHASE1_KEYS) {
+      expect(Object.prototype.hasOwnProperty.call(en, key), `en missing ${key}`).toBe(true);
+      expect(Object.prototype.hasOwnProperty.call(ru, key), `ru missing ${key}`).toBe(true);
+      expect(Object.prototype.hasOwnProperty.call(uk, key), `uk missing ${key}`).toBe(true);
+    }
+  });
+
   it('contains only non-empty trimmed strings across all locales', () => {
     for (const locale of SUPPORTED_LOCALES) {
       const dict = LOCALE_DICTIONARIES[locale];
@@ -67,6 +188,14 @@ describe('i18n translation dictionaries', () => {
         expect(typeof value, `${locale}.${key} should be a string`).toBe('string');
         expect(value.trim().length, `${locale}.${key} should be non-empty`).toBeGreaterThan(0);
       }
+    }
+  });
+
+  it('keeps interpolation placeholders identical across en, ru, and uk', () => {
+    for (const key of Object.keys(en) as TranslationKey[]) {
+      const enPlaceholders = extractPlaceholders(en[key]);
+      expect(extractPlaceholders(ru[key]), `ru.${key} placeholders`).toEqual(enPlaceholders);
+      expect(extractPlaceholders(uk[key]), `uk.${key} placeholders`).toEqual(enPlaceholders);
     }
   });
 
@@ -94,6 +223,14 @@ describe('translate & derived t store', () => {
     expect(
       translate('en', 'coi.errorDetail', { message: 'Blocked by policy' }),
     ).toBe('Isolation error: Blocked by policy');
+
+    expect(translate('en', 'home.filesCount', { count: 4 })).toBe('Files: 4');
+    expect(translate('ru', 'home.deleteProjectConfirm', { name: 'demo' })).toContain('«demo»');
+    expect(translate('uk', 'files.deleteConfirm', { path: 'src/main.cpp' })).toContain(
+      '«src/main.cpp»',
+    );
+    expect(translate('en', 'editor.fontSizeLabel', { size: 15 })).toContain('15');
+    expect(translate('uk', 'editor.binaryNotice', { size: '12 KB' })).toContain('12 KB');
   });
 
   it('preserves unmatched placeholders safely without throwing', () => {
@@ -103,6 +240,13 @@ describe('translate & derived t store', () => {
     expect(translate('en', 'phase.readinessCount')).toBe(
       '{ready} of {total} checks active',
     );
+  });
+
+  it('validates dynamic translation keys with isTranslationKey', () => {
+    expect(isTranslationKey('templates.web.name')).toBe(true);
+    expect(isTranslationKey('settings.storageComingSoon')).toBe(true);
+    expect(isTranslationKey('nonexistent.key')).toBe(false);
+    expect(isTranslationKey('toString')).toBe(false);
   });
 
   it('updates derived t store when setLocale is called', () => {

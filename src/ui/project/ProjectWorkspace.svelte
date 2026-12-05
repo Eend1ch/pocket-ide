@@ -1,0 +1,1022 @@
+<script lang="ts">
+  import { onDestroy, onMount } from 'svelte';
+  import { t } from '../../core/i18n';
+  import type { MetaStore } from '../../core/meta/store';
+  import type { AppSettings, ProjectMeta } from '../../core/meta/types';
+  import {
+    exportFile,
+    exportProjectZip,
+    importFilesOrZip,
+  } from '../../core/projects/archive';
+  import {
+    listProjectFilesRecursive,
+    readProjectConfig,
+    updateProjectFileCount,
+  } from '../../core/projects/manager';
+  import type { ProjectConfig } from '../../core/projects/types';
+  import { resolveProjectPath } from '../../core/workspace/path';
+  import type { Workspace } from '../../core/workspace/types';
+  import AccessoryBar from '../accessory-bar/AccessoryBar.svelte';
+  import CodeEditor from '../editor/CodeEditor.svelte';
+  import type { SnippetKind } from '../editor/snippets';
+  import FileTreeDrawer from '../files/FileTreeDrawer.svelte';
+  import QuickOpenModal from '../files/QuickOpenModal.svelte';
+  import type { FileTreeEntry } from '../files/tree';
+
+  type WorkspaceTab = 'code' | 'output' | 'preview' | 'memory';
+
+  interface Props {
+    workspace: Workspace;
+    metaStore: MetaStore;
+    project: ProjectMeta;
+    settings: AppSettings;
+    resolvedTheme: 'dark' | 'light';
+    onBackHome: () => void | Promise<void>;
+    onOpenSettings: () => void;
+    onUpdateSettings: (next: AppSettings) => void | Promise<void>;
+    onProjectMetaChange?: (next: ProjectMeta) => void;
+  }
+
+  let {
+    workspace,
+    metaStore,
+    project,
+    settings,
+    resolvedTheme,
+    onBackHome,
+    onOpenSettings,
+    onUpdateSettings,
+    onProjectMetaChange,
+  }: Props = $props();
+
+  const BINARY_EXTENSIONS = new Set([
+    'png',
+    'jpg',
+    'jpeg',
+    'gif',
+    'webp',
+    'ico',
+    'woff',
+    'woff2',
+    'ttf',
+    'otf',
+    'wasm',
+    'zip',
+    'o',
+    'a',
+    'pdf',
+  ]);
+  const AUTOSAVE_DELAY_MS = 500;
+  const textDecoder = new TextDecoder();
+
+  let activeTab = $state<WorkspaceTab>('code');
+  let drawerOpen = $state(false);
+  let quickOpen = $state(false);
+  let entries = $state<FileTreeEntry[]>([]);
+  let projectConfig = $state<ProjectConfig | null>(null);
+  let activeFile = $state<string | null>(null);
+  let fileContent = $state('');
+  let isBinaryFile = $state(false);
+  let binaryByteLength = $state(0);
+  let saveState = $state<'saved' | 'saving' | 'dirty'>('saved');
+  let errorBanner = $state<string | null>(null);
+  let busy = $state(false);
+  let hasNextTabstop = $state(false);
+  let hardwareKeyboardDetected = $state(false);
+  let loadedProjectId = $state<string | null>(null);
+
+  let editorRef = $state<CodeEditor | null>(null);
+  let saveTimer: ReturnType<typeof setTimeout> | null = null;
+  let dirtyFilePath: string | null = null;
+  let dirtyText: string | null = null;
+
+  const accessoryVisible = $derived(
+    activeTab === 'code' &&
+      activeFile !== null &&
+      !isBinaryFile &&
+      !drawerOpen &&
+      !quickOpen &&
+      (settings.accessoryBarMode === 'always' ||
+        (settings.accessoryBarMode === 'auto' && !hardwareKeyboardDetected)),
+  );
+
+  function isLikelyBinary(relPath: string, bytes: Uint8Array): boolean {
+    const ext = relPath.split('.').pop()?.toLowerCase() ?? '';
+    if (BINARY_EXTENSIONS.has(ext)) {
+      return true;
+    }
+    const checkLen = Math.min(bytes.length, 4096);
+    for (let i = 0; i < checkLen; i++) {
+      if (bytes[i] === 0) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function clearSaveTimer(): void {
+    if (saveTimer !== null) {
+      clearTimeout(saveTimer);
+      saveTimer = null;
+    }
+  }
+
+  async function flushPendingSave(): Promise<void> {
+    clearSaveTimer();
+    if (!dirtyFilePath || dirtyText === null) {
+      return;
+    }
+
+    const targetRelPath = dirtyFilePath;
+    const contentToSave = dirtyText;
+    dirtyFilePath = null;
+    dirtyText = null;
+    saveState = 'saving';
+
+    try {
+      const fullPath = resolveProjectPath(project.id, targetRelPath);
+      await workspace.write(fullPath, contentToSave);
+      await refreshEntriesOnly();
+
+      const updated: ProjectMeta = {
+        ...project,
+        openFile: activeFile ?? targetRelPath,
+        updatedAt: Date.now(),
+        fileCount: entries.filter((item) => item.kind === 'file').length,
+      };
+      await metaStore.putProject(updated);
+      onProjectMetaChange?.(updated);
+      saveState = 'saved';
+    } catch (err) {
+      saveState = 'dirty';
+      errorBanner = err instanceof Error ? err.message : String(err);
+    }
+  }
+
+  async function refreshEntriesOnly(): Promise<FileTreeEntry[]> {
+    const listed = await listProjectFilesRecursive(workspace, project.id, {
+      includeConfig: true,
+    });
+    const nextEntries: FileTreeEntry[] = listed.map((item) => ({
+      path: item.path,
+      kind: item.kind,
+      size: item.size,
+    }));
+    entries = nextEntries;
+    return nextEntries;
+  }
+
+  async function persistOpenFile(relPath: string | undefined): Promise<void> {
+    const nextMeta: ProjectMeta = {
+      ...project,
+      openFile: relPath,
+    };
+    await metaStore.putProject(nextMeta);
+    onProjectMetaChange?.(nextMeta);
+  }
+
+  async function openFile(relPath: string): Promise<void> {
+    if (activeFile === relPath && dirtyFilePath !== relPath) {
+      drawerOpen = false;
+      activeTab = 'code';
+      return;
+    }
+
+    await flushPendingSave();
+    errorBanner = null;
+
+    try {
+      const bytes = await workspace.read(resolveProjectPath(project.id, relPath));
+      const binary = isLikelyBinary(relPath, bytes);
+      activeFile = relPath;
+      isBinaryFile = binary;
+      binaryByteLength = bytes.length;
+      fileContent = binary ? '\0'.repeat(Math.min(bytes.length, 16)) : textDecoder.decode(bytes);
+      saveState = 'saved';
+      drawerOpen = false;
+      activeTab = 'code';
+      await persistOpenFile(relPath);
+    } catch (err) {
+      errorBanner = err instanceof Error ? err.message : String(err);
+    }
+  }
+
+  async function loadProjectState(): Promise<void> {
+    clearSaveTimer();
+    dirtyFilePath = null;
+    dirtyText = null;
+    errorBanner = null;
+    busy = true;
+
+    try {
+      try {
+        projectConfig = await readProjectConfig(workspace, project.id);
+      } catch {
+        projectConfig = null;
+      }
+
+      const listed = await refreshEntriesOnly();
+      const fileEntries = listed.filter((item) => item.kind === 'file');
+
+      const preferred = [
+        project.openFile,
+        projectConfig?.entry,
+        fileEntries.find((item) => item.path !== 'project.json')?.path,
+        fileEntries[0]?.path,
+      ].find((candidate): candidate is string =>
+        Boolean(candidate && fileEntries.some((item) => item.path === candidate)),
+      );
+
+      if (preferred) {
+        const bytes = await workspace.read(resolveProjectPath(project.id, preferred));
+        const binary = isLikelyBinary(preferred, bytes);
+        activeFile = preferred;
+        isBinaryFile = binary;
+        binaryByteLength = bytes.length;
+        fileContent = binary
+          ? '\0'.repeat(Math.min(bytes.length, 16))
+          : textDecoder.decode(bytes);
+      } else {
+        activeFile = null;
+        isBinaryFile = false;
+        binaryByteLength = 0;
+        fileContent = '';
+      }
+      saveState = 'saved';
+    } catch (err) {
+      errorBanner = err instanceof Error ? err.message : String(err);
+    } finally {
+      busy = false;
+    }
+  }
+
+  $effect(() => {
+    const id = project.id;
+    if (id !== loadedProjectId) {
+      loadedProjectId = id;
+      void loadProjectState();
+    }
+  });
+
+  function handleEditorChange(nextValue: string): void {
+    if (!activeFile || isBinaryFile) return;
+    fileContent = nextValue;
+    dirtyFilePath = activeFile;
+    dirtyText = nextValue;
+    saveState = 'saving';
+
+    clearSaveTimer();
+    saveTimer = setTimeout(() => {
+      void flushPendingSave();
+    }, AUTOSAVE_DELAY_MS);
+  }
+
+  async function handleSaveNow(): Promise<void> {
+    await flushPendingSave();
+  }
+
+  async function handleBack(): Promise<void> {
+    await flushPendingSave();
+    await onBackHome();
+  }
+
+  async function handleRun(): Promise<void> {
+    await flushPendingSave();
+    activeTab = project.lang === 'web' ? 'preview' : 'output';
+  }
+
+  async function handleCreateFile(relPath: string): Promise<void> {
+    busy = true;
+    errorBanner = null;
+    try {
+      await flushPendingSave();
+      const target = resolveProjectPath(project.id, relPath);
+      if (!(await workspace.exists(target))) {
+        await workspace.write(target, '');
+      }
+      await refreshEntriesOnly();
+      await updateProjectFileCount(workspace, metaStore, project.id);
+      await openFile(relPath);
+    } catch (err) {
+      errorBanner = err instanceof Error ? err.message : String(err);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function handleCreateFolder(relPath: string): Promise<void> {
+    busy = true;
+    errorBanner = null;
+    try {
+      await workspace.mkdir(resolveProjectPath(project.id, relPath));
+      await refreshEntriesOnly();
+    } catch (err) {
+      errorBanner = err instanceof Error ? err.message : String(err);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function handleRenameOrMove(oldPath: string, newPath: string): Promise<void> {
+    busy = true;
+    errorBanner = null;
+    try {
+      await flushPendingSave();
+      await workspace.move(
+        resolveProjectPath(project.id, oldPath),
+        resolveProjectPath(project.id, newPath),
+      );
+      await refreshEntriesOnly();
+      await updateProjectFileCount(workspace, metaStore, project.id);
+
+      if (activeFile === oldPath) {
+        activeFile = newPath;
+        await persistOpenFile(newPath);
+      } else if (activeFile && activeFile.startsWith(`${oldPath}/`)) {
+        const nextActive = `${newPath}${activeFile.slice(oldPath.length)}`;
+        activeFile = nextActive;
+        await persistOpenFile(nextActive);
+      }
+    } catch (err) {
+      errorBanner = err instanceof Error ? err.message : String(err);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function handleDeleteEntry(
+    relPath: string,
+    kind: 'file' | 'dir',
+  ): Promise<void> {
+    busy = true;
+    errorBanner = null;
+    try {
+      await flushPendingSave();
+      await workspace.remove(resolveProjectPath(project.id, relPath), {
+        recursive: kind === 'dir',
+      });
+      const nextEntries = await refreshEntriesOnly();
+      await updateProjectFileCount(workspace, metaStore, project.id);
+
+      const wasActiveDeleted =
+        activeFile === relPath ||
+        (kind === 'dir' && activeFile?.startsWith(`${relPath}/`));
+
+      if (wasActiveDeleted) {
+        const fallback = nextEntries.find((item) => item.kind === 'file');
+        if (fallback) {
+          await openFile(fallback.path);
+        } else {
+          activeFile = null;
+          fileContent = '';
+          isBinaryFile = false;
+          await persistOpenFile(undefined);
+        }
+      }
+    } catch (err) {
+      errorBanner = err instanceof Error ? err.message : String(err);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function handleImportIntoProject(files: FileList): Promise<void> {
+    busy = true;
+    errorBanner = null;
+    try {
+      await flushPendingSave();
+      await importFilesOrZip(workspace, project.id, Array.from(files));
+      const nextEntries = await refreshEntriesOnly();
+      await updateProjectFileCount(workspace, metaStore, project.id);
+      if (!activeFile) {
+        const first = nextEntries.find((item) => item.kind === 'file');
+        if (first) {
+          await openFile(first.path);
+        }
+      }
+    } catch (err) {
+      errorBanner = err instanceof Error ? err.message : String(err);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function handleExportSingleFile(relPath: string): Promise<void> {
+    try {
+      await flushPendingSave();
+      await exportFile(workspace, project.id, relPath);
+    } catch (err) {
+      errorBanner = err instanceof Error ? err.message : String(err);
+    }
+  }
+
+  async function handleExportProjectArchive(): Promise<void> {
+    try {
+      await flushPendingSave();
+      await exportProjectZip(workspace, project.id, project.name);
+    } catch (err) {
+      errorBanner = err instanceof Error ? err.message : String(err);
+    }
+  }
+
+  function handleWindowKeydown(event: KeyboardEvent): void {
+    const isMod = event.metaKey || event.ctrlKey;
+    if (isMod && event.key.toLowerCase() === 'p') {
+      event.preventDefault();
+      quickOpen = true;
+    } else if (isMod && event.key.toLowerCase() === 's') {
+      event.preventDefault();
+      void handleSaveNow();
+    } else if (isMod && event.key.toLowerCase() === 'r') {
+      event.preventDefault();
+      void handleRun();
+    }
+  }
+
+  onMount(() => {
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        void flushPendingSave();
+      }
+    };
+    const onPageHide = () => {
+      void flushPendingSave();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', onPageHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', onPageHide);
+    };
+  });
+
+  onDestroy(() => {
+    void flushPendingSave();
+  });
+
+  function formatBinaryNotice(bytes: number): string {
+    return $t('editor.binaryNotice', { size: bytes });
+  }
+</script>
+
+<svelte:window onkeydown={handleWindowKeydown} />
+
+<div class="workspace-shell" data-testid="project-workspace">
+  <header class="ws-topbar safe-top safe-x">
+    <div class="ws-topbar-left">
+      <button
+        type="button"
+        class="icon-btn touch-target"
+        aria-label={$t('common.back')}
+        title={$t('common.back')}
+        data-testid="back-home-btn"
+        onclick={handleBack}
+      >
+        <svg
+          width="20"
+          height="20"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <polyline points="15 18 9 12 15 6" />
+        </svg>
+      </button>
+
+      <button
+        type="button"
+        class="icon-btn touch-target"
+        aria-label={$t('workspace.openFiles')}
+        title={$t('workspace.openFiles')}
+        data-testid="toggle-files-btn"
+        onclick={() => {
+          drawerOpen = !drawerOpen;
+        }}
+      >
+        <svg
+          width="19"
+          height="19"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.9"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path
+            d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"
+          />
+        </svg>
+      </button>
+
+      <button
+        type="button"
+        class="file-pill touch-target"
+        title={$t('workspace.quickOpen')}
+        data-testid="quick-open-btn"
+        onclick={() => {
+          quickOpen = true;
+        }}
+      >
+        <span class="file-pill-project">{project.name}</span>
+        {#if activeFile}
+          <span class="file-pill-sep">/</span>
+          <span class="file-pill-name mono" data-testid="active-file-label">
+            {activeFile}
+          </span>
+        {/if}
+      </button>
+    </div>
+
+    <div class="ws-topbar-right">
+      <span
+        class="save-pill"
+        class:is-saving={saveState !== 'saved'}
+        data-testid="save-status"
+      >
+        {saveState === 'saved' ? $t('workspace.saved') : $t('workspace.saving')}
+      </span>
+
+      {#if activeTab === 'code' && activeFile && !isBinaryFile}
+        <button
+          type="button"
+          class="icon-btn touch-target"
+          aria-label={$t('common.search')}
+          title={$t('common.search')}
+          data-testid="editor-search-btn"
+          onclick={() => editorRef?.openSearch()}
+        >
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.9"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="11" cy="11" r="8" />
+            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+          </svg>
+        </button>
+      {/if}
+
+      <button
+        type="button"
+        class="icon-btn touch-target"
+        aria-label={$t('home.settings')}
+        title={$t('home.settings')}
+        data-testid="workspace-settings-btn"
+        onclick={onOpenSettings}
+      >
+        <svg
+          width="19"
+          height="19"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <circle cx="12" cy="12" r="3" />
+          <path
+            d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.78 1 1.41 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"
+          />
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  {#if errorBanner}
+    <div class="ws-error-banner safe-x" role="alert" data-testid="workspace-error-banner">
+      <span>{errorBanner}</span>
+      <button
+        type="button"
+        class="banner-close"
+        aria-label={$t('common.close')}
+        onclick={() => {
+          errorBanner = null;
+        }}
+      >
+        ×
+      </button>
+    </div>
+  {/if}
+
+  <main class="ws-stage">
+    {#if activeTab === 'code'}
+      {#if activeFile}
+        {#if isBinaryFile}
+          <div class="stage-empty" data-testid="binary-file-notice">
+            <p>{formatBinaryNotice(binaryByteLength)}</p>
+            <button
+              type="button"
+              class="secondary-action"
+              onclick={() => handleExportSingleFile(activeFile!)}
+            >
+              {$t('files.exportFile')}
+            </button>
+          </div>
+        {:else}
+          <CodeEditor
+            bind:this={editorRef}
+            value={fileContent}
+            filePath={activeFile}
+            fontSize={settings.fontSize}
+            theme={resolvedTheme}
+            isBinary={isBinaryFile}
+            onChange={handleEditorChange}
+            onSave={handleSaveNow}
+            onRun={handleRun}
+            onQuickOpen={() => {
+              quickOpen = true;
+            }}
+            onFontSizeChange={(nextSize) =>
+              void onUpdateSettings({ ...settings, fontSize: nextSize })
+            }
+            onSnippetActiveChange={(active) => {
+              hasNextTabstop = active;
+            }}
+            onHardwareKeyboardDetected={(detected) => {
+              hardwareKeyboardDetected = detected;
+            }}
+          />
+        {/if}
+      {:else}
+        <div class="stage-empty" data-testid="no-file-open">
+          <p>{$t('workspace.noFileOpen')}</p>
+          <button
+            type="button"
+            class="secondary-action"
+            onclick={() => {
+              drawerOpen = true;
+            }}
+          >
+            {$t('workspace.openFiles')}
+          </button>
+        </div>
+      {/if}
+    {:else if activeTab === 'output'}
+      <div class="stage-placeholder" data-testid="tab-panel-output">
+        <p>{$t('workspace.placeholderOutput')}</p>
+      </div>
+    {:else if activeTab === 'preview'}
+      <div class="stage-placeholder" data-testid="tab-panel-preview">
+        <p>{$t('workspace.placeholderPreview')}</p>
+      </div>
+    {:else}
+      <div class="stage-placeholder" data-testid="tab-panel-memory">
+        <p>{$t('workspace.placeholderMemory')}</p>
+      </div>
+    {/if}
+  </main>
+
+  <AccessoryBar
+    lang={project.lang}
+    visible={accessoryVisible}
+    {hasNextTabstop}
+    onInsertSymbol={(text) => editorRef?.insertText(text)}
+    onMoveCursor={(dir) => editorRef?.moveCursor(dir)}
+    onUndo={() => editorRef?.undoAction()}
+    onRedo={() => editorRef?.redoAction()}
+    onTriggerSnippet={(kind: SnippetKind) => editorRef?.insertSnippetKind(kind)}
+    onNextTabstop={() => editorRef?.nextSnippetTabstop()}
+  />
+
+  <nav class="ws-bottom-bar safe-bottom safe-x" aria-label={project.name}>
+    <div class="bottom-tabs" role="tablist">
+      <button
+        type="button"
+        role="tab"
+        class="bottom-tab touch-target"
+        class:is-active={activeTab === 'code'}
+        aria-selected={activeTab === 'code'}
+        data-testid="tab-code"
+        onclick={() => {
+          activeTab = 'code';
+        }}
+      >
+        {$t('workspace.tabs.code')}
+      </button>
+      <button
+        type="button"
+        role="tab"
+        class="bottom-tab touch-target"
+        class:is-active={activeTab === 'output'}
+        aria-selected={activeTab === 'output'}
+        data-testid="tab-output"
+        onclick={() => {
+          activeTab = 'output';
+        }}
+      >
+        {$t('workspace.tabs.output')}
+      </button>
+      <button
+        type="button"
+        role="tab"
+        class="bottom-tab touch-target"
+        class:is-active={activeTab === 'preview'}
+        aria-selected={activeTab === 'preview'}
+        data-testid="tab-preview"
+        onclick={() => {
+          activeTab = 'preview';
+        }}
+      >
+        {$t('workspace.tabs.preview')}
+      </button>
+      <button
+        type="button"
+        role="tab"
+        class="bottom-tab touch-target"
+        class:is-active={activeTab === 'memory'}
+        aria-selected={activeTab === 'memory'}
+        data-testid="tab-memory"
+        onclick={() => {
+          activeTab = 'memory';
+        }}
+      >
+        {$t('workspace.tabs.memory')}
+      </button>
+    </div>
+
+    <button
+      type="button"
+      class="run-fab touch-target"
+      data-testid="run-btn"
+      onclick={handleRun}
+    >
+      <svg
+        width="16"
+        height="16"
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        aria-hidden="true"
+      >
+        <polygon points="6 4 20 12 6 20 6 4" />
+      </svg>
+      <span>{$t('workspace.run')}</span>
+    </button>
+  </nav>
+</div>
+
+<FileTreeDrawer
+  open={drawerOpen}
+  {project}
+  {entries}
+  {activeFile}
+  {busy}
+  onClose={() => {
+    drawerOpen = false;
+  }}
+  onSelectFile={(path) => void openFile(path)}
+  onCreateFile={handleCreateFile}
+  onCreateFolder={handleCreateFolder}
+  onRenameEntry={handleRenameOrMove}
+  onMoveEntry={handleRenameOrMove}
+  onDeleteEntry={handleDeleteEntry}
+  onExportFile={handleExportSingleFile}
+  onExportProject={handleExportProjectArchive}
+  onImportFiles={handleImportIntoProject}
+/>
+
+<QuickOpenModal
+  open={quickOpen}
+  {entries}
+  {activeFile}
+  onClose={() => {
+    quickOpen = false;
+  }}
+  onSelectFile={(path) => void openFile(path)}
+/>
+
+<style>
+  .workspace-shell {
+    height: 100dvh;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    background-color: var(--bg-primary);
+    overflow: hidden;
+  }
+
+  .ws-topbar {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    min-height: 52px;
+    padding: 4px var(--space-2);
+    background-color: var(--bg-header);
+    border-bottom: 1px solid var(--border-hairline);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    z-index: 15;
+  }
+
+  .ws-topbar-left {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .ws-topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: 0 0 auto;
+  }
+
+  .icon-btn {
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
+    border-radius: var(--radius-sm);
+    color: var(--text-primary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .icon-btn:hover {
+    background-color: var(--bg-control);
+  }
+
+  .file-pill {
+    min-height: var(--touch-target);
+    min-width: 0;
+    padding: 0 var(--space-2);
+    border-radius: var(--radius-sm);
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--text-primary);
+    overflow: hidden;
+  }
+
+  .file-pill:hover {
+    background-color: var(--bg-control);
+  }
+
+  .file-pill-project {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .file-pill-sep {
+    color: var(--text-muted);
+    font-size: 0.8125rem;
+    flex-shrink: 0;
+  }
+
+  .file-pill-name {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .save-pill {
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: var(--radius-pill);
+    background-color: var(--color-emerald-soft);
+    color: var(--color-emerald);
+    white-space: nowrap;
+  }
+
+  .save-pill.is-saving {
+    background-color: var(--color-amber-soft);
+    color: var(--color-amber);
+  }
+
+  .ws-error-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    background-color: var(--color-crimson-soft);
+    color: var(--color-crimson);
+    font-size: 0.8125rem;
+    border-bottom: 1px solid var(--border-hairline);
+  }
+
+  .banner-close {
+    min-width: 36px;
+    min-height: 36px;
+    font-size: 1.125rem;
+    color: inherit;
+  }
+
+  .ws-stage {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    position: relative;
+  }
+
+  .stage-empty,
+  .stage-placeholder {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-3);
+    padding: var(--space-6);
+    text-align: center;
+    color: var(--text-secondary);
+    font-size: 0.9375rem;
+  }
+
+  .secondary-action {
+    min-height: var(--touch-target);
+    padding: 0 var(--space-4);
+    border-radius: var(--radius-md);
+    background-color: var(--bg-control);
+    border: 1px solid var(--border-hairline);
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+
+  .ws-bottom-bar {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: 6px var(--space-3);
+    background-color: var(--bg-header);
+    border-top: 1px solid var(--border-hairline);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+  }
+
+  .bottom-tabs {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .bottom-tab {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: var(--touch-target);
+    padding: 0 6px;
+    border-radius: var(--radius-sm);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .bottom-tab.is-active {
+    background-color: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  .run-fab {
+    flex: 0 0 auto;
+    min-height: var(--touch-target);
+    min-width: 82px;
+    padding: 0 var(--space-4);
+    border-radius: var(--radius-pill);
+    background-color: var(--color-emerald);
+    color: #06210e;
+    font-size: 0.875rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    box-shadow: var(--shadow-card);
+  }
+
+  .run-fab:hover {
+    filter: brightness(1.06);
+  }
+</style>
