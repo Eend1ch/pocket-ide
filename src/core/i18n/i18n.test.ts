@@ -185,6 +185,12 @@ const REQUIRED_PHASE2_KEYS: readonly TranslationKey[] = [
   'engine.cpp.name',
 ];
 
+const REQUIRED_PHASE3_KEYS: readonly TranslationKey[] = [
+  'engine.downloadSkeletonTitle',
+  'engine.downloadOfflineHint',
+  'console.stdinActiveHint',
+];
+
 afterEach(() => {
   vi.unstubAllGlobals();
   localeStore.set('en');
@@ -206,8 +212,12 @@ describe('i18n translation dictionaries', () => {
     expect(ukKeys).toEqual(enKeys);
   });
 
-  it('contains all required Phase 1 and Phase 2 keys across en, ru, and uk', () => {
-    for (const key of [...REQUIRED_PHASE1_KEYS, ...REQUIRED_PHASE2_KEYS]) {
+  it('contains all required Phase 1, Phase 2, and Phase 3 keys across en, ru, and uk', () => {
+    for (const key of [
+      ...REQUIRED_PHASE1_KEYS,
+      ...REQUIRED_PHASE2_KEYS,
+      ...REQUIRED_PHASE3_KEYS,
+    ]) {
       expect(Object.prototype.hasOwnProperty.call(en, key), `en missing ${key}`).toBe(true);
       expect(Object.prototype.hasOwnProperty.call(ru, key), `ru missing ${key}`).toBe(true);
       expect(Object.prototype.hasOwnProperty.call(uk, key), `uk missing ${key}`).toBe(true);
@@ -274,6 +284,16 @@ describe('translate & derived t store', () => {
       '4.2 / 13.4 MB',
     );
     expect(translate('ru', 'engine.ready', { name: 'Python' })).toContain('Python');
+
+    expect(translate('en', 'engine.downloadSkeletonTitle')).toBe('Preparing runtime');
+    expect(translate('en', 'engine.downloadOfflineHint')).toBe(
+      'Cached on device for offline reuse after this download.',
+    );
+    expect(translate('en', 'console.stdinActiveHint')).toBe(
+      'Program is paused waiting for a line of input',
+    );
+    expect(translate('ru', 'engine.downloadSkeletonTitle').length).toBeGreaterThan(0);
+    expect(translate('uk', 'console.stdinActiveHint').length).toBeGreaterThan(0);
   });
 
   it('preserves unmatched placeholders safely without throwing', () => {

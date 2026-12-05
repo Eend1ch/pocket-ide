@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { PythonAdapter } from './adapters/python/adapter';
   import { TypeScriptAdapter } from './adapters/typescript/adapter';
   import { WebAdapter } from './adapters/web/adapter';
   import { getCoiStatus, initCoi, type CoiStatus } from './core/coi';
@@ -51,6 +52,7 @@
   const adapters: Partial<Record<ProjectLang, LanguageAdapter>> = {
     web: new WebAdapter(),
     typescript: new TypeScriptAdapter(),
+    python: new PythonAdapter(),
   };
 
   const resolvedTheme = $derived<'dark' | 'light'>(

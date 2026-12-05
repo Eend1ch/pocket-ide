@@ -1,11 +1,13 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import type { Diagnostic, EngineInstallProgress } from '../../core/engines/types';
-  import { isTranslationKey, t } from '../../core/i18n';
+  import { t } from '../../core/i18n';
   import {
     parseDiagnosticsFromText,
     parseLocationToken,
   } from '../../core/runner/diagnostics';
+  import EngineDownloadSkeleton from '../common/EngineDownloadSkeleton.svelte';
+  import StdinPrompt from './StdinPrompt.svelte';
 
   export interface ConsoleLine {
     id: number;
@@ -47,35 +49,8 @@
   }: Props = $props();
 
   let stdinPanelOpen = $state(false);
-  let stdinLineDraft = $state('');
   let outputEl = $state<HTMLDivElement | null>(null);
   let stickToBottom = $state(true);
-
-  const installEngineName = $derived.by(() => {
-    if (!installProgress) return '';
-    const candidateKey = `engine.${installProgress.engineId}.name`;
-    return isTranslationKey(candidateKey)
-      ? $t(candidateKey)
-      : installProgress.engineId;
-  });
-
-  const installPercent = $derived.by(() => {
-    if (!installProgress || installProgress.totalBytes <= 0) {
-      return 0;
-    }
-    const pct = (installProgress.loadedBytes / installProgress.totalBytes) * 100;
-    return Math.max(0, Math.min(100, Math.round(pct)));
-  });
-
-  const installLoadedMb = $derived.by(() => {
-    if (!installProgress) return '0.0';
-    return (installProgress.loadedBytes / (1024 * 1024)).toFixed(1);
-  });
-
-  const installTotalMb = $derived.by(() => {
-    if (!installProgress) return '0.0';
-    return (installProgress.totalBytes / (1024 * 1024)).toFixed(1);
-  });
 
   const hasBufferOrPresets = $derived(
     stdinBuffer.length > 0 || stdinPresets.length > 0,
@@ -110,13 +85,6 @@
       });
     }
   });
-
-  function handleStdinSubmit(event: SubmitEvent): void {
-    event.preventDefault();
-    const submitted = stdinLineDraft;
-    stdinLineDraft = '';
-    onSubmitStdinLine(submitted);
-  }
 </script>
 
 <section class="console-shell" aria-label={$t('console.title')} data-testid="console-view">
@@ -184,35 +152,7 @@
   </header>
 
   {#if installProgress}
-    <div
-      class="install-banner"
-      role="status"
-      aria-live="polite"
-      data-testid="engine-install-banner"
-    >
-      <div class="install-banner-row">
-        <span class="install-title">
-          {installProgress.totalBytes > 0
-            ? $t('engine.downloading', { name: installEngineName })
-            : $t('engine.installing', { name: installEngineName })}
-        </span>
-        <span class="install-mb mono">
-          {$t('engine.progressMb', {
-            loaded: installLoadedMb,
-            total: installTotalMb,
-          })}
-        </span>
-      </div>
-      <div
-        class="install-track"
-        role="progressbar"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={installPercent}
-      >
-        <div class="install-fill" style:width={`${installPercent}%`}></div>
-      </div>
-    </div>
+    <EngineDownloadSkeleton progress={installProgress} />
   {/if}
 
   {#if stdinPanelOpen}
@@ -301,49 +241,11 @@
     {/if}
   </div>
 
-  <div
-    class="stdin-prompt-bar"
-    class:is-waiting={waitingForStdin}
-    data-testid="stdin-prompt-bar"
-  >
-    {#if waitingForStdin}
-      <div class="stdin-waiting-hint" data-testid="stdin-waiting-hint">
-        <span class="waiting-dot" aria-hidden="true"></span>
-        <span>{$t('console.stdinWaiting')}</span>
-      </div>
-    {/if}
-
-    <form class="stdin-form" onsubmit={handleStdinSubmit}>
-      <input
-        type="text"
-        class="stdin-input mono"
-        bind:value={stdinLineDraft}
-        placeholder={$t('console.stdinPromptPlaceholder')}
-        aria-label={$t('console.stdinPromptPlaceholder')}
-        autocomplete="off"
-        autocapitalize="off"
-        spellcheck="false"
-        data-testid="stdin-input"
-      />
-
-      <button
-        type="submit"
-        class="stdin-action-btn primary touch-target"
-        data-testid="stdin-send-btn"
-      >
-        {$t('console.stdinSend')}
-      </button>
-
-      <button
-        type="button"
-        class="stdin-action-btn touch-target"
-        data-testid="stdin-eof-btn"
-        onclick={onSendEof}
-      >
-        {$t('console.stdinEof')}
-      </button>
-    </form>
-  </div>
+  <StdinPrompt
+    {waitingForStdin}
+    onSubmitLine={onSubmitStdinLine}
+    onSendEof={onSendEof}
+  />
 </section>
 
 <style>
@@ -370,6 +272,9 @@
     background-color: var(--bg-elevated);
     border-bottom: 1px solid var(--border-hairline);
     flex-shrink: 0;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
   }
 
   .topbar-status {
@@ -439,6 +344,8 @@
     align-items: center;
     gap: var(--space-2);
     flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
   }
 
   .toolbar-btn {
@@ -481,54 +388,6 @@
     border-color: var(--color-crimson);
     color: var(--color-crimson);
     font-weight: 650;
-  }
-
-  .install-banner {
-    padding: var(--space-2) var(--space-3);
-    background-color: var(--bg-elevated);
-    border-bottom: 1px solid var(--border-hairline);
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    flex-shrink: 0;
-  }
-
-  .install-banner-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2);
-    font-size: 0.82rem;
-  }
-
-  .install-title {
-    color: var(--text-primary);
-    font-weight: 550;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .install-mb {
-    color: var(--text-secondary);
-    flex-shrink: 0;
-    font-size: 0.78rem;
-  }
-
-  .install-track {
-    width: 100%;
-    height: 5px;
-    border-radius: var(--radius-pill);
-    background-color: var(--bg-surface-secondary);
-    overflow: hidden;
-  }
-
-  .install-fill {
-    height: 100%;
-    background-color: var(--accent);
-    border-radius: var(--radius-pill);
-    transition: width var(--duration-fast) var(--ease-ios);
   }
 
   .stdin-drawer {
@@ -700,84 +559,5 @@
     color: var(--text-primary);
     font-size: 0.84rem;
     line-height: 1.45;
-  }
-
-  .stdin-prompt-bar {
-    flex-shrink: 0;
-    padding: var(--space-2) var(--space-3);
-    background-color: var(--bg-elevated);
-    border-top: 1px solid var(--border-hairline);
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-
-  .stdin-prompt-bar.is-waiting {
-    border-top-color: var(--color-amber);
-    background-color: var(--color-amber-soft);
-  }
-
-  .stdin-waiting-hint {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 0.8rem;
-    font-weight: 600;
-    color: var(--color-amber);
-  }
-
-  .waiting-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background-color: var(--color-amber-dot);
-  }
-
-  .stdin-form {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    width: 100%;
-    min-width: 0;
-  }
-
-  .stdin-input {
-    flex: 1 1 auto;
-    min-width: 0;
-    min-height: var(--touch-target);
-    padding: 0 var(--space-3);
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--border-strong);
-    background-color: var(--bg-primary);
-    color: var(--text-primary);
-    font-size: 16px;
-  }
-
-  .stdin-input:focus {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
-  }
-
-  .stdin-action-btn {
-    min-width: var(--touch-target);
-    min-height: var(--touch-target);
-    padding: 0 var(--space-3);
-    border-radius: var(--radius-sm);
-    background-color: var(--bg-control);
-    border: 1px solid var(--border-hairline);
-    color: var(--text-primary);
-    font-size: 0.84rem;
-    font-weight: 600;
-    flex-shrink: 0;
-  }
-
-  .stdin-action-btn:hover {
-    background-color: var(--bg-control-hover);
-  }
-
-  .stdin-action-btn.primary {
-    background-color: var(--accent);
-    border-color: var(--accent);
-    color: #ffffff;
   }
 </style>

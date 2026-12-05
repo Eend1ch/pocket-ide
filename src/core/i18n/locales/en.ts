@@ -251,9 +251,13 @@ export const en: TranslationDict = {
   'console.stdinSend': 'Send',
   'console.stdinEof': 'EOF',
   'console.stdinWaiting': 'Program is waiting for input…',
+  'console.stdinActiveHint': 'Program is paused waiting for a line of input',
   'console.diagnosticsCount': 'Issues: {count}',
 
   'engine.downloading': 'Downloading {name}…',
+  'engine.downloadSkeletonTitle': 'Preparing runtime',
+  'engine.downloadOfflineHint':
+    'Cached on device for offline reuse after this download.',
   'engine.progressMb': '{loaded} / {total} MB',
   'engine.installing': 'Preparing {name}…',
   'engine.ready': '{name} is ready',

@@ -17,7 +17,7 @@ function copyIfExists(srcRel, destRel) {
   return true;
 }
 
-// Phase 2: TypeScript (esbuild-wasm@0.28.2)
+// Phase 2: TypeScript (esbuild-wasm)
 const esbuildPkgPath = path.resolve(root, 'node_modules/esbuild-wasm/package.json');
 if (fs.existsSync(esbuildPkgPath)) {
   const esbuildPkg = JSON.parse(fs.readFileSync(esbuildPkgPath, 'utf8'));
@@ -25,6 +25,23 @@ if (fs.existsSync(esbuildPkgPath)) {
   copyIfExists('node_modules/esbuild-wasm/esm/browser.min.js', `${tsDir}/browser.min.js`);
   copyIfExists('node_modules/esbuild-wasm/esbuild.wasm', `${tsDir}/esbuild.wasm`);
   console.log(`[copy-engines] Copied ${tsDir}`);
+}
+
+// Phase 3: Python (pyodide)
+const pyPkgPath = path.resolve(root, 'node_modules/pyodide/package.json');
+if (fs.existsSync(pyPkgPath)) {
+  const pyPkg = JSON.parse(fs.readFileSync(pyPkgPath, 'utf8'));
+  const pyDir = `python-${pyPkg.version}`;
+  for (const file of [
+    'pyodide.mjs',
+    'pyodide.asm.js',
+    'pyodide.asm.wasm',
+    'python_stdlib.zip',
+    'pyodide-lock.json',
+  ]) {
+    copyIfExists(`node_modules/pyodide/${file}`, `${pyDir}/${file}`);
+  }
+  console.log(`[copy-engines] Copied ${pyDir}`);
 }
 
 console.log('[copy-engines] Prepared', enginesOut);

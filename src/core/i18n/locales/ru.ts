@@ -251,9 +251,13 @@ export const ru: TranslationDict = {
   'console.stdinSend': 'Отправить',
   'console.stdinEof': 'EOF',
   'console.stdinWaiting': 'Программа ожидает ввод…',
+  'console.stdinActiveHint': 'Программа приостановлена в ожидании строки ввода',
   'console.diagnosticsCount': 'Проблем: {count}',
 
   'engine.downloading': 'Загрузка {name}…',
+  'engine.downloadSkeletonTitle': 'Подготовка среды',
+  'engine.downloadOfflineHint':
+    'После этой загрузки кэшируется на устройстве для офлайн-работы.',
   'engine.progressMb': '{loaded} / {total} МБ',
   'engine.installing': 'Подготовка {name}…',
   'engine.ready': '{name} готов к работе',

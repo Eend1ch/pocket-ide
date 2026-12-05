@@ -22,6 +22,22 @@ export const ENGINE_MANIFEST: readonly EngineDefinition[] = [
     heavy: false,
     displayNameKey: 'engine.typescript.name',
   },
+  {
+    id: 'python',
+    version: '0.29.5',
+    cacheName: 'engine-python-0.29.5',
+    basePath: 'engines/python-0.29.5/',
+    files: [
+      'pyodide.mjs',
+      'pyodide.asm.js',
+      'pyodide.asm.wasm',
+      'python_stdlib.zip',
+      'pyodide-lock.json',
+    ],
+    estimatedBytes: 12_285_657,
+    heavy: true,
+    displayNameKey: 'engine.python.name',
+  },
 ];
 
 export function getEngineDefinition(id: string): EngineDefinition | undefined {

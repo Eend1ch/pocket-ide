@@ -72,3 +72,24 @@
 - `npm test`: 18 test files, 164/164 unit tests passed.
 - `npm run size`: Core bundle **338.84 KB gzip** (1026.94 KB raw; limit 500.00 KB gzip).
 - `npm run test:e2e`: 5/5 WebKit iPhone 15 tests passed (`phase0-pwa-coi.spec.ts`, `phase1-files-editor.spec.ts`, `phase2-web-typescript.spec.ts`).
+
+## Phase 3 — Python Runtime (`pyodide@0.29.5`), Interactive `input()`, Stop & Project I/O
+
+### Summary of What Was Built
+- Installed `pyodide@0.29.5` and updated `scripts/copy-engines.mjs` to copy its 5 self-hosted runtime files (`pyodide.mjs`, `pyodide.asm.js`, `pyodide.asm.wasm`, `python_stdlib.zip`, `pyodide-lock.json`) into `dist/engines/python-0.29.5/`.
+- Registered `python` (`engine-python-0.29.5`, `heavy: true`) in `src/core/engines/manifest.ts`.
+- Implemented `PythonAdapter` (`src/adapters/python/adapter.ts`), dedicated module worker (`src/adapters/python/worker.ts`), and traceback diagnostic parser (`src/adapters/python/diagnostics.ts`):
+  - Syncs project files into Pyodide Emscripten MEMFS `/project/`, evicts cached project modules from `sys.modules` between runs, sets `sys.path[0] = '/project'`, and diffs `/project` on exit to persist created/modified/deleted files back into `Workspace`.
+  - Streams stdout/stderr chunk-by-chunk immediately via `TextDecoder` so prompts like `input("Enter word: ")` flush before blocking on `SharedArrayBuffer` + `Atomics.wait`.
+  - Supports instant `worker.terminate()` on Stop with clean worker recreation on the next run.
+- Extracted `EngineDownloadSkeleton.svelte` (`src/ui/common/`) with MB progress bar & offline caching hint and `StdinPrompt.svelte` (`src/ui/console/`) with auto-focus + highlight when waiting on `stdin`, plus Phase 3 `en`/`ru`/`uk` localization keys.
+
+### Decisions & Gotchas
+- **Streaming Flush Before Blocking**: Used Pyodide's `setStdout({ write })` and kept `setStdin` non-TTY so prompts without trailing newlines flush immediately before `Atomics.wait` blocks the worker thread.
+- **Module Cache Eviction**: Cleared user modules whose `__file__` starts with `/project/` from `sys.modules` and cleared `linecache` before every run so edits to imported modules (`helper.py`) apply immediately without tearing down the entire Pyodide runtime.
+
+### Verification
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 19 test files, 176/176 unit tests passed.
+- `npm run size`: Core bundle **345.71 KB gzip** (1052.90 KB raw; limit 500.00 KB gzip).
+- `npm run test:e2e`: 6/6 WebKit iPhone 15 tests passed (`phase0-pwa-coi.spec.ts`, `phase1-files-editor.spec.ts`, `phase2-web-typescript.spec.ts`, `phase3-python.spec.ts`).

@@ -233,9 +233,12 @@ export interface TranslationDict {
   'console.stdinSend': string;
   'console.stdinEof': string;
   'console.stdinWaiting': string;
+  'console.stdinActiveHint': string;
   'console.diagnosticsCount': string;
 
   'engine.downloading': string;
+  'engine.downloadSkeletonTitle': string;
+  'engine.downloadOfflineHint': string;
   'engine.progressMb': string;
   'engine.installing': string;
   'engine.ready': string;

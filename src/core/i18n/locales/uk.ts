@@ -251,9 +251,13 @@ export const uk: TranslationDict = {
   'console.stdinSend': 'Надіслати',
   'console.stdinEof': 'EOF',
   'console.stdinWaiting': 'Програма очікує на ввід…',
+  'console.stdinActiveHint': 'Програму призупинено в очікуванні рядка вводу',
   'console.diagnosticsCount': 'Проблем: {count}',
 
   'engine.downloading': 'Завантаження {name}…',
+  'engine.downloadSkeletonTitle': 'Підготовка середовища',
+  'engine.downloadOfflineHint':
+    'Після цього завантаження кешується на пристрої для офлайн-роботи.',
   'engine.progressMb': '{loaded} / {total} МБ',
   'engine.installing': 'Підготовка {name}…',
   'engine.ready': '{name} готовий до роботи',
