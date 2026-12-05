@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { CppAdapter } from './adapters/cpp/adapter';
   import { PythonAdapter } from './adapters/python/adapter';
   import { TypeScriptAdapter } from './adapters/typescript/adapter';
   import { WebAdapter } from './adapters/web/adapter';
@@ -53,6 +54,7 @@
     web: new WebAdapter(),
     typescript: new TypeScriptAdapter(),
     python: new PythonAdapter(),
+    cpp: new CppAdapter(),
   };
 
   const resolvedTheme = $derived<'dark' | 'light'>(

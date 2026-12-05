@@ -93,3 +93,27 @@
 - `npm test`: 19 test files, 176/176 unit tests passed.
 - `npm run size`: Core bundle **345.71 KB gzip** (1052.90 KB raw; limit 500.00 KB gzip).
 - `npm run test:e2e`: 6/6 WebKit iPhone 15 tests passed (`phase0-pwa-coi.spec.ts`, `phase1-files-editor.spec.ts`, `phase2-web-typescript.spec.ts`, `phase3-python.spec.ts`).
+
+## Phase 4 — C / C++ Toolchain (`@yowasp/clang` + `@bjorn3/browser_wasi_shim`)
+
+### Summary of What Was Built
+- Evaluated WebKit-compatible C/C++ browser toolchains and recorded the ADR in `docs/decisions/cpp-toolchain.md`.
+- Installed `@yowasp/clang@^22.0.0-git20695-13` and `@bjorn3/browser_wasi_shim@^0.4.2`, updated `scripts/copy-engines.mjs` to copy the 6 self-hosted Clang/LLVM assets (`bundle.js`, `llvm.core{,2,3,4}.wasm`, `llvm-resources.tar` — 104,399,981 bytes total) into `dist/engines/cpp-22.0.0-git20695-13/`, added `.tar` MIME handling in `vite.config.ts` and `src/core/engines/cache.ts`, and registered `cpp` in `src/core/engines/manifest.ts`.
+- Optimized `src/core/engines/cache.ts` to prefer `Content-Length` headers over full buffer reads and store downloaded chunks via single-allocation `Blob` responses, keeping peak memory near 1x for 74 MB+ WASM assets.
+- Implemented incremental compilation & caching (`src/adapters/cpp/{build-cache,compiler,diagnostics}.ts`):
+  - Resolves `sources` globs (`src/**/*.cpp`), discovers transitive `#include "..."` dependencies recursively, and hashes compiler version, compiler mode, normalized flags, source bytes, and transitive header bytes with SHA-256 into `.cache/build/<projectId>/<hash>.o`.
+  - Parses Clang compile errors/warnings and `wasm-ld` linker errors into clickable IDE `file:line` diagnostics.
+- Implemented WASI runtime & two-worker execution architecture (`src/adapters/cpp/{wasi-runner,worker,run-worker,adapter}.ts`):
+  - Persistent `@yowasp/clang` compiler worker preserves initialized LLVM modules and unpacked sysroot across builds.
+  - Disposable `@bjorn3/browser_wasi_shim` execution worker implements synchronous `std::cin` / `scanf` via `SharedArrayBuffer` + `Atomics.wait`, streaming UTF-8 stdout/stderr decoding, unified `/` and `.` virtual project preopens with workspace writeback, and instant `worker.terminate()` on Stop without discarding the compiler worker.
+- Registered `cpp: new CppAdapter()` in `src/App.svelte` and added full WebKit E2E coverage in `e2e/phase4-cpp.spec.ts`.
+
+### Decisions & Gotchas
+- **C++ Exception Runtime (`-fno-exceptions`)**: Empirical Node and WebKit testing established that `@yowasp/clang`'s WASI `libc++abi` omits unwinding/throw symbols (`__cxa_allocate_exception`, `__cxa_throw`) required by throwing `std::string` helpers. Automatically appending `-fno-exceptions` for C++ translation units and linking lets standard C++20 STL headers compile and link cleanly.
+- **Peak Memory on 74.47 MB Asset Caching**: Eliminating the double `Uint8Array` copy in `installEngineAssets` and preferring `content-length` in `measureResponseBytes` prevented excess memory amplification in WebKit persistent contexts.
+
+### Verification
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 24 test files, 206/206 unit tests passed.
+- `npm run size`: Core bundle **358.78 KB gzip** (1103.91 KB raw; limit 500.00 KB gzip).
+- `PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright npm run test:e2e`: 7/7 WebKit iPhone 15 tests passed (`phase0-pwa-coi.spec.ts` through `phase4-cpp.spec.ts`).

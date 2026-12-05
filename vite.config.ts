@@ -61,7 +61,9 @@ function pocketIdeDevMiddleware() {
                     ? 'application/json; charset=utf-8'
                     : ext === '.zip'
                       ? 'application/zip'
-                      : 'application/octet-stream';
+                      : ext === '.tar'
+                        ? 'application/x-tar'
+                        : 'application/octet-stream';
             res.statusCode = 200;
             res.setHeader('Content-Type', mime);
             res.end(fs.readFileSync(engineFile));

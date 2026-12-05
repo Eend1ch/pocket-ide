@@ -44,4 +44,22 @@ if (fs.existsSync(pyPkgPath)) {
   console.log(`[copy-engines] Copied ${pyDir}`);
 }
 
+// Phase 4: C/C++ (@yowasp/clang)
+const clangPkgPath = path.resolve(root, 'node_modules/@yowasp/clang/package.json');
+if (fs.existsSync(clangPkgPath)) {
+  const clangPkg = JSON.parse(fs.readFileSync(clangPkgPath, 'utf8'));
+  const cppDir = `cpp-${clangPkg.version}`;
+  for (const file of [
+    'bundle.js',
+    'llvm.core.wasm',
+    'llvm.core2.wasm',
+    'llvm.core3.wasm',
+    'llvm.core4.wasm',
+    'llvm-resources.tar',
+  ]) {
+    copyIfExists(`node_modules/@yowasp/clang/gen/${file}`, `${cppDir}/${file}`);
+  }
+  console.log(`[copy-engines] Copied ${cppDir}`);
+}
+
 console.log('[copy-engines] Prepared', enginesOut);

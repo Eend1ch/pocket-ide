@@ -38,6 +38,23 @@ export const ENGINE_MANIFEST: readonly EngineDefinition[] = [
     heavy: true,
     displayNameKey: 'engine.python.name',
   },
+  {
+    id: 'cpp',
+    version: '22.0.0-git20695-13',
+    cacheName: 'engine-cpp-22.0.0-git20695-13',
+    basePath: 'engines/cpp-22.0.0-git20695-13/',
+    files: [
+      'bundle.js',
+      'llvm.core.wasm',
+      'llvm.core2.wasm',
+      'llvm.core3.wasm',
+      'llvm.core4.wasm',
+      'llvm-resources.tar',
+    ],
+    estimatedBytes: 104_399_981,
+    heavy: true,
+    displayNameKey: 'engine.cpp.name',
+  },
 ];
 
 export function getEngineDefinition(id: string): EngineDefinition | undefined {

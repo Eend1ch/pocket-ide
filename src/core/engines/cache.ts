@@ -15,15 +15,11 @@ function inferContentType(filePath: string): string | null {
   }
   if (lower.endsWith('.json')) return 'application/json; charset=utf-8';
   if (lower.endsWith('.zip')) return 'application/zip';
+  if (lower.endsWith('.tar')) return 'application/x-tar';
   return null;
 }
 
 async function measureResponseBytes(response: Response): Promise<number> {
-  if (typeof response.arrayBuffer === 'function') {
-    const target = typeof response.clone === 'function' ? response.clone() : response;
-    const buffer = await target.arrayBuffer();
-    return buffer.byteLength;
-  }
   const lenHeader = response.headers?.get('content-length');
   if (lenHeader) {
     const parsed = Number.parseInt(lenHeader, 10);
@@ -31,34 +27,32 @@ async function measureResponseBytes(response: Response): Promise<number> {
       return parsed;
     }
   }
+  if (typeof response.arrayBuffer === 'function') {
+    const target = typeof response.clone === 'function' ? response.clone() : response;
+    const buffer = await target.arrayBuffer();
+    return buffer.byteLength;
+  }
   return 0;
 }
 
-function concatChunks(chunks: readonly Uint8Array[], totalLength: number): Uint8Array {
-  const merged = new Uint8Array(totalLength);
-  let offset = 0;
-  for (const chunk of chunks) {
-    merged.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return merged;
-}
-
-function buildCachedResponse(
+function buildCachedResponseFromChunks(
   source: Response,
-  bodyBytes: Uint8Array,
+  chunks: Uint8Array[],
+  totalBytes: number,
   relFile: string,
 ): Response {
   const headers = new Headers(source.headers);
-  headers.set('content-length', String(bodyBytes.byteLength));
+  headers.set('content-length', String(totalBytes));
   if (!headers.has('content-type')) {
     const inferred = inferContentType(relFile);
     if (inferred) {
       headers.set('content-type', inferred);
     }
   }
-  const copy = new Uint8Array(bodyBytes);
-  return new Response(copy, {
+  const contentType = headers.get('content-type') ?? '';
+  const blob = new Blob(chunks as BlobPart[], { type: contentType });
+  chunks.length = 0;
+  return new Response(blob, {
     status: source.status || 200,
     statusText: source.statusText || 'OK',
     headers,
@@ -169,8 +163,7 @@ export async function installEngineAssets(
         }
       }
 
-      const merged = concatChunks(chunks, fileLoaded);
-      const cachedResp = buildCachedResponse(response, merged, file);
+      const cachedResp = buildCachedResponseFromChunks(response, chunks, fileLoaded, file);
       await cache.put(url, cachedResp);
       completedBytes += fileLoaded;
 
@@ -184,7 +177,7 @@ export async function installEngineAssets(
       }
     } else {
       const bytes = new Uint8Array(await response.arrayBuffer());
-      const cachedResp = buildCachedResponse(response, bytes, file);
+      const cachedResp = buildCachedResponseFromChunks(response, [bytes], bytes.byteLength, file);
       await cache.put(url, cachedResp);
       completedBytes += bytes.byteLength;
       onProgress?.({
