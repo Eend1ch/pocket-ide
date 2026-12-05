@@ -1,0 +1,174 @@
+/* PocketIDE Design Tokens — iOS Pro Developer Palette (No external fonts, no neon, no Tailwind) */
+
+:root {
+  color-scheme: dark;
+
+  /* Typography */
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "SF Mono", ui-monospace, "Menlo", monospace;
+
+  /* Surfaces (Dark default) */
+  --bg-primary: #0D0F12;
+  --bg-elevated: #15181E;
+  --bg-surface-secondary: #1D222B;
+  --bg-header: rgba(13, 15, 18, 0.82);
+  --bg-control: rgba(255, 255, 255, 0.06);
+  --bg-control-hover: rgba(255, 255, 255, 0.10);
+
+  /* Borders & Dividers */
+  --border-hairline: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.16);
+
+  /* Typography Colors */
+  --text-primary: #F3F5F8;
+  --text-secondary: #9AA3B2;
+  --text-muted: #727C8C;
+
+  /* Accents & Semantic Status */
+  --accent: #0A84FF;
+  --accent-soft: rgba(10, 132, 255, 0.14);
+
+  --color-emerald: #30D158;
+  --color-emerald-dot: #30D158;
+  --color-emerald-soft: rgba(48, 209, 88, 0.14);
+
+  --color-amber: #FF9F0A;
+  --color-amber-dot: #FF9F0A;
+  --color-amber-soft: rgba(255, 159, 10, 0.14);
+
+  --color-crimson: #FF453A;
+  --color-crimson-dot: #FF453A;
+  --color-crimson-soft: rgba(255, 69, 58, 0.14);
+
+  /* Shadows */
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-segment: 0 1px 3px rgba(0, 0, 0, 0.36);
+
+  /* Layout & Touch Metrics */
+  --touch-target: 44px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-pill: 9999px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+
+  /* Motion */
+  --duration-fast: 150ms;
+  --ease-ios: cubic-bezier(0.25, 0.1, 0.25, 1);
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme='dark']) {
+    color-scheme: light;
+
+    --bg-primary: #F5F6F8;
+    --bg-elevated: #FFFFFF;
+    --bg-surface-secondary: #EBEEF3;
+    --bg-header: rgba(245, 246, 248, 0.84);
+    --bg-control: rgba(15, 23, 42, 0.05);
+    --bg-control-hover: rgba(15, 23, 42, 0.09);
+
+    --border-hairline: rgba(15, 23, 42, 0.10);
+    --border-strong: rgba(15, 23, 42, 0.16);
+
+    --text-primary: #111418;
+    --text-secondary: #5B6472;
+    --text-muted: #76808F;
+
+    --accent: #007AFF;
+    --accent-soft: rgba(0, 122, 255, 0.11);
+
+    --color-emerald: #1E7E34;
+    --color-emerald-dot: #34C759;
+    --color-emerald-soft: rgba(52, 199, 89, 0.14);
+
+    --color-amber: #A85400;
+    --color-amber-dot: #FF9500;
+    --color-amber-soft: rgba(255, 149, 0, 0.14);
+
+    --color-crimson: #C92A20;
+    --color-crimson-dot: #FF3B30;
+    --color-crimson-soft: rgba(255, 59, 48, 0.12);
+
+    --shadow-card: 0 1px 3px rgba(15, 23, 42, 0.06);
+    --shadow-segment: 0 1px 2px rgba(15, 23, 42, 0.10);
+  }
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  --bg-primary: #F5F6F8;
+  --bg-elevated: #FFFFFF;
+  --bg-surface-secondary: #EBEEF3;
+  --bg-header: rgba(245, 246, 248, 0.84);
+  --bg-control: rgba(15, 23, 42, 0.05);
+  --bg-control-hover: rgba(15, 23, 42, 0.09);
+
+  --border-hairline: rgba(15, 23, 42, 0.10);
+  --border-strong: rgba(15, 23, 42, 0.16);
+
+  --text-primary: #111418;
+  --text-secondary: #5B6472;
+  --text-muted: #76808F;
+
+  --accent: #007AFF;
+  --accent-soft: rgba(0, 122, 255, 0.11);
+
+  --color-emerald: #1E7E34;
+  --color-emerald-dot: #34C759;
+  --color-emerald-soft: rgba(52, 199, 89, 0.14);
+
+  --color-amber: #A85400;
+  --color-amber-dot: #FF9500;
+  --color-amber-soft: rgba(255, 149, 0, 0.14);
+
+  --color-crimson: #C92A20;
+  --color-crimson-dot: #FF3B30;
+  --color-crimson-soft: rgba(255, 59, 48, 0.12);
+
+  --shadow-card: 0 1px 3px rgba(15, 23, 42, 0.06);
+  --shadow-segment: 0 1px 2px rgba(15, 23, 42, 0.10);
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --bg-primary: #0D0F12;
+  --bg-elevated: #15181E;
+  --bg-surface-secondary: #1D222B;
+  --bg-header: rgba(13, 15, 18, 0.82);
+  --bg-control: rgba(255, 255, 255, 0.06);
+  --bg-control-hover: rgba(255, 255, 255, 0.10);
+
+  --border-hairline: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.16);
+
+  --text-primary: #F3F5F8;
+  --text-secondary: #9AA3B2;
+  --text-muted: #727C8C;
+
+  --accent: #0A84FF;
+  --accent-soft: rgba(10, 132, 255, 0.14);
+
+  --color-emerald: #30D158;
+  --color-emerald-dot: #30D158;
+  --color-emerald-soft: rgba(48, 209, 88, 0.14);
+
+  --color-amber: #FF9F0A;
+  --color-amber-dot: #FF9F0A;
+  --color-amber-soft: rgba(255, 159, 10, 0.14);
+
+  --color-crimson: #FF453A;
+  --color-crimson-dot: #FF453A;
+  --color-crimson-soft: rgba(255, 69, 58, 0.14);
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-segment: 0 1px 3px rgba(0, 0, 0, 0.36);
+}
