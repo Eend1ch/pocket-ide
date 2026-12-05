@@ -22,10 +22,20 @@ import {
   listProjectFilesRecursive,
   readProjectConfig,
 } from '../../core/projects/manager';
+import {
+  DEFAULT_TRACE_LIMITS,
+  type Trace,
+  type TraceLimits,
+} from '../../core/trace/types';
 import { resolveProjectPath } from '../../core/workspace/path';
 import type { Workspace } from '../../core/workspace/types';
 import { normalizePythonPath, parsePythonTraceback } from './diagnostics';
-import type { PyRunRequest, PyWorkerMessage } from './worker';
+import { parsePythonTracePayload } from './tracer';
+import type {
+  PyRunRequest,
+  PyTraceRequest,
+  PyWorkerMessage,
+} from './worker';
 
 export interface WorkerLike {
   onmessage: ((event: MessageEvent<unknown>) => void) | null;
@@ -567,6 +577,385 @@ export class PythonAdapter implements LanguageAdapter {
       result,
       stop,
     };
+  }
+
+  async trace(
+    project: AdapterProject,
+    ws: Workspace,
+    io: RunIO,
+    limits?: TraceLimits,
+  ): Promise<Trace> {
+    if (this.activeAbort) {
+      const prevAbort = this.activeAbort;
+      this.activeAbort = null;
+      prevAbort();
+    }
+
+    const maxSteps =
+      typeof limits?.maxSteps === 'number' &&
+      Number.isFinite(limits.maxSteps) &&
+      limits.maxSteps > 0
+        ? Math.floor(limits.maxSteps)
+        : DEFAULT_TRACE_LIMITS.maxSteps;
+    const maxHeapCollectionItems =
+      typeof limits?.maxHeapCollectionItems === 'number' &&
+      Number.isFinite(limits.maxHeapCollectionItems) &&
+      limits.maxHeapCollectionItems > 0
+        ? Math.floor(limits.maxHeapCollectionItems)
+        : (DEFAULT_TRACE_LIMITS.maxHeapCollectionItems ?? 50);
+
+    let stopped = false;
+    let settled = false;
+    let activeWorker: WorkerLike | null = null;
+    let resolvedEntry = normalizePythonPath(project.entry ?? '') || 'main.py';
+    let resolvedSources: Record<string, string> = {};
+    let resolveTrace!: (trace: Trace) => void;
+
+    const resultPromise = new Promise<Trace>((resolve) => {
+      resolveTrace = (trace) => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        resolve(trace);
+      };
+    });
+
+    const makeErrorTrace = (error: string): Trace => ({
+      lang: 'python',
+      entry: resolvedEntry,
+      sources: resolvedSources,
+      steps: [],
+      truncated: true,
+      truncationReason: 'error',
+      limit: maxSteps,
+      error,
+    });
+
+    const detachWorkerHandlers = (w: WorkerLike): void => {
+      w.onmessage = null;
+      w.onerror = null;
+      w.onmessageerror = null;
+    };
+
+    const abortTrace = (): void => {
+      if (stopped || settled) {
+        return;
+      }
+      stopped = true;
+      if (this.activeAbort === abortTrace) {
+        this.activeAbort = null;
+      }
+
+      io.stdinChannel?.abort();
+      io.onWaitingForStdin?.(false);
+
+      if (activeWorker) {
+        const target = activeWorker;
+        activeWorker = null;
+        detachWorkerHandlers(target);
+        if (this.worker === target) {
+          this.worker = null;
+        }
+        try {
+          target.terminate();
+        } catch {
+          // Ignore termination errors.
+        }
+      }
+
+      resolveTrace(makeErrorTrace('Trace aborted.'));
+    };
+
+    this.activeAbort = abortTrace;
+
+    void (async () => {
+      try {
+        if (stopped) {
+          resolveTrace(makeErrorTrace('Trace aborted.'));
+          return;
+        }
+
+        if (!(await this.isInstalled())) {
+          await this.install();
+        }
+        if (stopped) {
+          resolveTrace(makeErrorTrace('Trace aborted.'));
+          return;
+        }
+
+        const files = await collectProjectBinaryFiles(project.id, ws);
+        const entry = await resolvePythonEntry(project, ws, files);
+        resolvedEntry = entry;
+
+        const utf8Decoder = new TextDecoder('utf-8', { fatal: false });
+        const sources: Record<string, string> = {};
+        for (const [relPath, bytes] of Object.entries(files)) {
+          if (isPythonFilePath(relPath) || relPath === entry) {
+            sources[relPath] = utf8Decoder.decode(bytes);
+          }
+        }
+        resolvedSources = sources;
+
+        if (stopped) {
+          resolveTrace(makeErrorTrace('Trace aborted.'));
+          return;
+        }
+
+        if (
+          io.stdinChannel &&
+          io.initialStdin &&
+          io.stdinChannel.bytesPushed === 0
+        ) {
+          io.stdinChannel.pushText(io.initialStdin);
+        }
+
+        const worker = this.getOrCreateWorker();
+        activeWorker = worker;
+        const runId = this.nextRunId++;
+        const engineBaseUrl = this.deps.getEngineBaseUrl
+          ? this.deps.getEngineBaseUrl()
+          : getEngineBaseUrl(this.def);
+
+        let stderrBuffer = '';
+        let hasStreamedStdout = false;
+        const emittedDiagKeys = new Set<string>();
+
+        const emitDiagnostics = (diags: readonly Diagnostic[]): void => {
+          for (const diag of diags) {
+            const key = `${diag.file}\0${diag.line}\0${diag.column ?? ''}\0${diag.severity}\0${diag.message}`;
+            if (!emittedDiagKeys.has(key)) {
+              emittedDiagKeys.add(key);
+              io.onDiagnostic?.(diag);
+            }
+          }
+        };
+
+        const traceResult = await new Promise<Trace>((resolveRun) => {
+          const finishNormally = (trace: Trace) => {
+            if (this.activeAbort === abortTrace) {
+              this.activeAbort = null;
+            }
+            if (activeWorker === worker) {
+              activeWorker = null;
+            }
+            detachWorkerHandlers(worker);
+            resolveRun(trace);
+          };
+
+          const destroyFailedWorker = (errorMessage: string) => {
+            if (this.activeAbort === abortTrace) {
+              this.activeAbort = null;
+            }
+            if (activeWorker === worker) {
+              activeWorker = null;
+            }
+            if (this.worker === worker) {
+              this.worker = null;
+            }
+            detachWorkerHandlers(worker);
+            try {
+              worker.terminate();
+            } catch {
+              // Ignore termination errors.
+            }
+            resolveRun(makeErrorTrace(errorMessage));
+          };
+
+          worker.onmessage = (event: MessageEvent<unknown>) => {
+            if (stopped) {
+              finishNormally(makeErrorTrace('Trace aborted.'));
+              return;
+            }
+
+            const msg = event.data as PyWorkerMessage | undefined;
+            if (!msg || msg.runId !== runId) {
+              return;
+            }
+
+            if (msg.type === 'stdout') {
+              hasStreamedStdout = true;
+              io.onStdout(msg.chunk);
+              return;
+            }
+
+            if (msg.type === 'stderr') {
+              io.onStderr(msg.chunk);
+              stderrBuffer += msg.chunk;
+              if (hasCompleteTrailingException(stderrBuffer)) {
+                emitDiagnostics(parsePythonTraceback(stderrBuffer));
+              }
+              return;
+            }
+
+            if (msg.type === 'stdin-waiting') {
+              io.onWaitingForStdin?.(msg.waiting);
+              return;
+            }
+
+            if (msg.type === 'trace-done') {
+              io.onWaitingForStdin?.(false);
+              emitDiagnostics(parsePythonTraceback(stderrBuffer));
+
+              void persistWorkerFileChanges(
+                project.id,
+                ws,
+                msg.modifiedFiles,
+                msg.deletedFiles,
+                () => stopped,
+              )
+                .then(() => {
+                  if (stopped) {
+                    finishNormally(makeErrorTrace('Trace aborted.'));
+                    return;
+                  }
+
+                  const parsed = parsePythonTracePayload(msg.traceJson, {
+                    entry,
+                    sources,
+                    limit: maxSteps,
+                  });
+
+                  if (msg.error && !parsed.error) {
+                    parsed.error = msg.error;
+                    parsed.truncated = true;
+                    parsed.truncationReason = parsed.truncationReason ?? 'error';
+                  }
+
+                  if (!hasStreamedStdout) {
+                    const finalStdout = parsed.steps.at(-1)?.stdout;
+                    if (finalStdout) {
+                      io.onStdout(finalStdout);
+                    }
+                  }
+
+                  if (parsed.error) {
+                    if (!stderrBuffer) {
+                      io.onStderr(
+                        parsed.error.endsWith('\n')
+                          ? parsed.error
+                          : `${parsed.error}\n`,
+                      );
+                    }
+                    if (emittedDiagKeys.size === 0) {
+                      const excStep = [...parsed.steps]
+                        .reverse()
+                        .find((step) => step.event === 'exception');
+                      emitDiagnostics([
+                        {
+                          file: excStep?.file || entry,
+                          line: excStep?.line || 1,
+                          severity: 'error',
+                          message: parsed.error,
+                        },
+                      ]);
+                    }
+                  }
+
+                  finishNormally(parsed);
+                })
+                .catch((err) => {
+                  if (stopped) {
+                    finishNormally(makeErrorTrace('Trace aborted.'));
+                    return;
+                  }
+                  const errMsg =
+                    err instanceof Error ? err.message : String(err);
+                  io.onStderr(`${errMsg}\n`);
+                  finishNormally(makeErrorTrace(errMsg));
+                });
+            }
+          };
+
+          worker.onerror = (errEvt) => {
+            if (stopped) {
+              destroyFailedWorker('Trace aborted.');
+              return;
+            }
+            const errMsg = errEvt?.message || 'Python runtime worker failed.';
+            io.onStderr(`${errMsg}\n`);
+            stderrBuffer += `${errMsg}\n`;
+            emitDiagnostics(parsePythonTraceback(stderrBuffer));
+            if (emittedDiagKeys.size === 0) {
+              emitDiagnostics([
+                {
+                  file: entry,
+                  line: 1,
+                  severity: 'error',
+                  message: errMsg,
+                },
+              ]);
+            }
+            io.onWaitingForStdin?.(false);
+            destroyFailedWorker(errMsg);
+          };
+
+          worker.onmessageerror = () => {
+            if (stopped) {
+              destroyFailedWorker('Trace aborted.');
+              return;
+            }
+            const errMsg = 'Python runtime worker message deserialization failed.';
+            io.onStderr(`${errMsg}\n`);
+            emitDiagnostics(parsePythonTraceback(stderrBuffer));
+            if (emittedDiagKeys.size === 0) {
+              emitDiagnostics([
+                {
+                  file: entry,
+                  line: 1,
+                  severity: 'error',
+                  message: errMsg,
+                },
+              ]);
+            }
+            io.onWaitingForStdin?.(false);
+            destroyFailedWorker(errMsg);
+          };
+
+          const req: PyTraceRequest = {
+            type: 'trace',
+            runId,
+            engineBaseUrl,
+            entry,
+            files,
+            maxSteps,
+            maxHeapCollectionItems,
+            ...(io.stdinChannel ? { stdinBuffer: io.stdinChannel.buffer } : {}),
+            ...(io.initialStdin !== undefined && !io.stdinChannel
+              ? { initialStdin: io.initialStdin }
+              : {}),
+          };
+
+          const transfers = collectInputTransferBuffers(files);
+          if (transfers.length > 0) {
+            worker.postMessage(req, transfers);
+          } else {
+            worker.postMessage(req);
+          }
+        });
+
+        resolveTrace(traceResult);
+      } catch (err) {
+        if (this.activeAbort === abortTrace) {
+          this.activeAbort = null;
+        }
+        if (stopped) {
+          resolveTrace(makeErrorTrace('Trace aborted.'));
+          return;
+        }
+        const message = err instanceof Error ? err.message : String(err);
+        io.onStderr(`${message}\n`);
+        io.onDiagnostic?.({
+          file: resolvedEntry,
+          line: 1,
+          severity: 'error',
+          message,
+        });
+        resolveTrace(makeErrorTrace(message));
+      }
+    })();
+
+    return resultPromise;
   }
 
   private getOrCreateWorker(): WorkerLike {

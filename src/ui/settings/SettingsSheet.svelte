@@ -50,10 +50,13 @@
 
   const MIN_FONT_SIZE = 11;
   const MAX_FONT_SIZE = 24;
+  const MIN_TRACE_STEPS = 10;
+  const MAX_TRACE_STEPS = 200_000;
 
   let activeTab = $state<'general' | 'storage'>('general');
   let wasOpen = $state(false);
   const fontRangeId = `settings-font-size-${Math.random().toString(36).slice(2, 9)}`;
+  const traceLimitId = `settings-trace-max-steps-${Math.random().toString(36).slice(2, 9)}`;
 
   $effect(() => {
     if (open && !wasOpen) {
@@ -66,6 +69,11 @@
 
   function clampFontSize(size: number): number {
     return Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, Math.round(size)));
+  }
+
+  function clampTraceSteps(value: number): number {
+    if (!Number.isFinite(value)) return 20_000;
+    return Math.min(MAX_TRACE_STEPS, Math.max(MIN_TRACE_STEPS, Math.round(value)));
   }
 
   async function selectLocale(loc: Locale): Promise<void> {
@@ -90,6 +98,15 @@
   async function handleFontRangeInput(event: Event): Promise<void> {
     const target = event.currentTarget as HTMLInputElement;
     await updateFontSize(Number(target.value));
+  }
+
+  async function handleTraceMaxStepsChange(event: Event): Promise<void> {
+    const target = event.currentTarget as HTMLInputElement;
+    const parsed = Number.parseInt(target.value, 10);
+    if (!Number.isFinite(parsed)) return;
+    const clamped = clampTraceSteps(parsed);
+    if (clamped === settings.traceMaxSteps) return;
+    await onUpdateSettings({ ...settings, traceMaxSteps: clamped });
   }
 </script>
 
@@ -245,6 +262,27 @@
               </button>
             {/each}
           </div>
+        </div>
+
+        <div class="setting-group">
+          <div class="label-row">
+            <label for={traceLimitId} class="setting-label">
+              {$t('settings.traceMaxSteps')}
+            </label>
+            <input
+              id={traceLimitId}
+              type="number"
+              class="number-input mono"
+              min={MIN_TRACE_STEPS}
+              max={MAX_TRACE_STEPS}
+              step="100"
+              value={settings.traceMaxSteps}
+              oninput={handleTraceMaxStepsChange}
+              onchange={handleTraceMaxStepsChange}
+              data-testid="settings-trace-max-steps"
+            />
+          </div>
+          <p class="setting-hint">{$t('settings.traceMaxStepsHint')}</p>
         </div>
       </div>
     {:else}
@@ -464,5 +502,28 @@
     font-size: 0.84375rem;
     line-height: 1.5;
     color: var(--text-secondary);
+  }
+
+  .number-input {
+    width: 120px;
+    min-height: var(--touch-target);
+    padding: 0 var(--space-3);
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-subtle);
+    background-color: var(--bg-surface-secondary);
+    color: var(--text-primary);
+    font-size: 0.9375rem;
+    text-align: right;
+  }
+
+  .number-input:focus {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+
+  .setting-hint {
+    font-size: 0.8125rem;
+    color: var(--text-muted);
+    line-height: 1.4;
   }
 </style>

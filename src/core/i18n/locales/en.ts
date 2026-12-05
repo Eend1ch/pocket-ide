@@ -228,6 +228,8 @@ export const en: TranslationDict = {
   'settings.storageTitle': 'On-Device Storage & Engines',
   'settings.storageComingSoon':
     'Engine downloads, cache sizes, and storage cleanup will appear here in Phase 5.',
+  'settings.traceMaxSteps': 'Visualizer Step Limit',
+  'settings.traceMaxStepsHint': 'Maximum steps recorded per trace',
 
   'preview.refresh': 'Refresh',
   'preview.fullscreen': 'Fullscreen',
@@ -312,4 +314,34 @@ export const en: TranslationDict = {
   'storage.doneRemoveAllEngines': 'All cached engines removed.',
   'storage.doneRemoveEngine': 'Removed {name}.',
   'storage.doneInstallBundle': 'Offline bundle ready ({count}).',
+
+  'visualizer.title': 'Memory Visualizer',
+  'visualizer.traceBtn': 'Trace Execution',
+  'visualizer.retraceBtn': 'Trace Again',
+  'visualizer.tracing': 'Tracing…',
+  'visualizer.emptyTitle': 'Trace Python Execution',
+  'visualizer.emptyDesc':
+    'Step line by line through stack frames, heap objects, lists, and object references.',
+  'visualizer.unsupportedTitle': 'Python Only in v1',
+  'visualizer.unsupportedDesc':
+    'Memory visualization currently supports Python projects. C/C++ support is planned next.',
+  'visualizer.pane.code': 'Code',
+  'visualizer.pane.memory': 'Memory',
+  'visualizer.stackTitle': 'Frames (Stack)',
+  'visualizer.heapTitle': 'Objects (Heap)',
+  'visualizer.emptyStack': 'No active stack frames',
+  'visualizer.emptyHeap': 'No heap objects at this step',
+  'visualizer.returnLabel': 'return',
+  'visualizer.stdoutLabel': 'Output so far',
+  'visualizer.stepCounter': 'Step {current} of {total}',
+  'visualizer.stepBack': 'Back',
+  'visualizer.stepForward': 'Step',
+  'visualizer.nextCall': 'Next Call',
+  'visualizer.toEnd': 'End',
+  'visualizer.limitWarning': 'Trace stopped after reaching the {limit}-step limit.',
+  'visualizer.exceptionPrefix': 'Exception',
+  'visualizer.event.line': 'line',
+  'visualizer.event.call': 'call',
+  'visualizer.event.return': 'return',
+  'visualizer.event.exception': 'exception',
 };

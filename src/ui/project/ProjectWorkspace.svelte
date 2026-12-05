@@ -25,6 +25,7 @@
   import { StdinHost } from '../../core/runner/stdin-channel';
   import { normalizeWorkspacePath, resolveProjectPath } from '../../core/workspace/path';
   import type { Workspace } from '../../core/workspace/types';
+  import type { Trace } from '../../core/trace/types';
   import AccessoryBar from '../accessory-bar/AccessoryBar.svelte';
   import ConsoleView, { type ConsoleLine } from '../console/ConsoleView.svelte';
   import CodeEditor from '../editor/CodeEditor.svelte';
@@ -33,6 +34,7 @@
   import QuickOpenModal from '../files/QuickOpenModal.svelte';
   import type { FileTreeEntry } from '../files/tree';
   import PreviewPane, { type PreviewConsoleEntry } from '../preview/PreviewPane.svelte';
+  import VisualizerView from '../visualizer/VisualizerView.svelte';
 
   type WorkspaceTab = 'code' | 'output' | 'preview' | 'memory';
 
@@ -109,6 +111,10 @@
   let installProgress = $state<EngineInstallProgress | null>(null);
   let previewMounted = $state(false);
   let previewReloadSignal = $state(0);
+  let activeTrace = $state<Trace | null>(null);
+  let tracing = $state(false);
+  let traceError = $state<string | null>(null);
+  let traceInstallProgress = $state<EngineInstallProgress | null>(null);
 
   let editorRef = $state<CodeEditor | null>(null);
   let saveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -348,6 +354,10 @@
     clearSaveTimer();
     dirtyFilePath = null;
     dirtyText = null;
+    activeTrace = null;
+    traceError = null;
+    traceInstallProgress = null;
+    tracing = false;
     errorBanner = null;
     resetConsoleOutput();
     previewMounted = false;
@@ -587,6 +597,85 @@
     if (!running) return;
     stopActiveRun();
     appendConsoleLine('info', $t('console.stopped'));
+  }
+
+  async function handleStartTrace(): Promise<void> {
+    if (tracing) return;
+    stopActiveRun();
+    await flushPendingSave();
+
+    try {
+      projectConfig = await readProjectConfig(workspace, project.id);
+    } catch {
+      // Keep existing config fallback.
+    }
+
+    const effectiveConfig: ProjectConfig = projectConfig ?? {
+      name: project.name,
+      lang: project.lang,
+      entry: activeFile ?? 'main.py',
+    };
+
+    const adapter = adapters[project.lang];
+    if (!adapter?.trace) {
+      traceError = $t('visualizer.unsupportedDesc');
+      return;
+    }
+
+    tracing = true;
+    activeTrace = null;
+    traceError = null;
+    traceInstallProgress = null;
+
+    try {
+      await engineManager?.prepareAdapterForRun(adapter.id);
+      if (!(await adapter.isInstalled())) {
+        const onProgress = (progress: EngineInstallProgress) => {
+          traceInstallProgress = progress;
+        };
+        if (engineManager) {
+          await engineManager.installEngine(adapter.id, onProgress);
+        } else {
+          await adapter.install(onProgress);
+        }
+      }
+      traceInstallProgress = null;
+
+      let capturedStderr = '';
+      const result = await adapter.trace(
+        {
+          ...effectiveConfig,
+          id: project.id,
+          config: effectiveConfig,
+        },
+        workspace,
+        {
+          onStdout() {
+            // Cumulative stdout is stored inside each trace step.
+          },
+          onStderr(chunk) {
+            capturedStderr += chunk;
+          },
+          ...(stdinBuffer.length > 0 ? { initialStdin: stdinBuffer } : {}),
+        },
+        {
+          maxSteps: settings.traceMaxSteps,
+        },
+      );
+
+      activeTrace = result;
+      if (result.error && result.steps.length === 0) {
+        traceError = result.error;
+      } else if (capturedStderr && result.steps.length === 0 && !result.error) {
+        traceError = capturedStderr.trim();
+      }
+      await refreshEntriesOnly();
+    } catch (err) {
+      traceError = err instanceof Error ? err.message : String(err);
+    } finally {
+      traceInstallProgress = null;
+      tracing = false;
+    }
   }
 
   function handlePreviewConsole(entry: PreviewConsoleEntry): void {
@@ -1073,8 +1162,16 @@
     {/if}
 
     {#if activeTab === 'memory'}
-      <div class="stage-placeholder" data-testid="tab-panel-memory">
-        <p>{$t('workspace.placeholderMemory')}</p>
+      <div class="stage-pane" data-testid="tab-panel-memory">
+        <VisualizerView
+          lang={project.lang}
+          trace={activeTrace}
+          {tracing}
+          installProgress={traceInstallProgress}
+          engineName={$t(adapters[project.lang]?.displayNameKey ?? 'engine.python.name')}
+          error={traceError}
+          onStartTrace={handleStartTrace}
+        />
       </div>
     {/if}
   </main>
@@ -1360,8 +1457,7 @@
     display: none;
   }
 
-  .stage-empty,
-  .stage-placeholder {
+  .stage-empty {
     flex: 1 1 auto;
     display: flex;
     flex-direction: column;

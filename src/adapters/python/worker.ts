@@ -1,5 +1,6 @@
 import { StdinWorkerClient } from '../../core/runner/stdin-channel';
 import { normalizePythonPath } from './diagnostics';
+import { buildPythonTraceRunnerScript } from './tracer';
 
 export interface PyRunRequest {
   type: 'run';
@@ -11,6 +12,20 @@ export interface PyRunRequest {
   initialStdin?: string;
 }
 
+export interface PyTraceRequest {
+  type: 'trace';
+  runId: number;
+  engineBaseUrl: string;
+  entry: string;
+  files: Record<string, Uint8Array>;
+  maxSteps: number;
+  maxHeapCollectionItems: number;
+  stdinBuffer?: SharedArrayBuffer;
+  initialStdin?: string;
+}
+
+export type PyWorkerRequest = PyRunRequest | PyTraceRequest;
+
 export type PyWorkerMessage =
   | { type: 'stdout'; runId: number; chunk: string }
   | { type: 'stderr'; runId: number; chunk: string }
@@ -21,6 +36,14 @@ export type PyWorkerMessage =
       exitCode: number;
       modifiedFiles: Array<{ path: string; data: Uint8Array }>;
       deletedFiles: string[];
+    }
+  | {
+      type: 'trace-done';
+      runId: number;
+      traceJson: string;
+      modifiedFiles: Array<{ path: string; data: Uint8Array }>;
+      deletedFiles: string[];
+      error?: string;
     };
 
 export interface EmscriptenFsLike {
@@ -408,7 +431,11 @@ export function diffProjectFiles(
 }
 
 function createStdinLineReader(
-  req: PyRunRequest,
+  req: {
+    runId: number;
+    stdinBuffer?: SharedArrayBuffer;
+    initialStdin?: string;
+  },
   emit: (msg: PyWorkerMessage, transfer?: Transferable[]) => void,
 ): () => string | null {
   if (req.stdinBuffer && typeof SharedArrayBuffer !== 'undefined') {
@@ -455,6 +482,73 @@ function collectTransferBuffers(
   return transfers;
 }
 
+function configurePyodideIo(
+  pyodide: PyodideInstanceLike,
+  req: {
+    runId: number;
+    stdinBuffer?: SharedArrayBuffer;
+    initialStdin?: string;
+  },
+  emit: (msg: PyWorkerMessage, transfer?: Transferable[]) => void,
+  stdoutDecoder: TextDecoder,
+  stderrDecoder: TextDecoder,
+): void {
+  const { runId } = req;
+
+  pyodide.setStdout({
+    write: (buf: Uint8Array): number => {
+      const chunk = stdoutDecoder.decode(toDecodableUint8Array(buf), {
+        stream: true,
+      });
+      if (chunk.length > 0) {
+        emit({ type: 'stdout', runId, chunk });
+      }
+      return buf.byteLength;
+    },
+  });
+
+  pyodide.setStderr({
+    write: (buf: Uint8Array): number => {
+      const chunk = stderrDecoder.decode(toDecodableUint8Array(buf), {
+        stream: true,
+      });
+      if (chunk.length > 0) {
+        emit({ type: 'stderr', runId, chunk });
+      }
+      return buf.byteLength;
+    },
+  });
+
+  const readLine = createStdinLineReader(req, emit);
+  pyodide.setStdin({
+    stdin: () => {
+      const line = readLine();
+      return line === null ? null : `${line}\n`;
+    },
+  });
+}
+
+function flushTrailingStreams(
+  runId: number,
+  emit: (msg: PyWorkerMessage, transfer?: Transferable[]) => void,
+  stdoutDecoder: TextDecoder,
+  stderrDecoder: TextDecoder,
+): void {
+  const trailingStdout = stdoutDecoder.decode(new Uint8Array(0), {
+    stream: false,
+  });
+  if (trailingStdout.length > 0) {
+    emit({ type: 'stdout', runId, chunk: trailingStdout });
+  }
+
+  const trailingStderr = stderrDecoder.decode(new Uint8Array(0), {
+    stream: false,
+  });
+  if (trailingStderr.length > 0) {
+    emit({ type: 'stderr', runId, chunk: trailingStderr });
+  }
+}
+
 export async function executePythonRun(
   req: PyRunRequest,
   emit: (msg: PyWorkerMessage, transfer?: Transferable[]) => void,
@@ -478,37 +572,7 @@ export async function executePythonRun(
     initialFiles = syncProjectFiles(pyodide.FS, files);
     synced = true;
 
-    pyodide.setStdout({
-      write: (buf: Uint8Array): number => {
-        const chunk = stdoutDecoder.decode(toDecodableUint8Array(buf), {
-          stream: true,
-        });
-        if (chunk.length > 0) {
-          emit({ type: 'stdout', runId, chunk });
-        }
-        return buf.byteLength;
-      },
-    });
-
-    pyodide.setStderr({
-      write: (buf: Uint8Array): number => {
-        const chunk = stderrDecoder.decode(toDecodableUint8Array(buf), {
-          stream: true,
-        });
-        if (chunk.length > 0) {
-          emit({ type: 'stderr', runId, chunk });
-        }
-        return buf.byteLength;
-      },
-    });
-
-    const readLine = createStdinLineReader(req, emit);
-    pyodide.setStdin({
-      stdin: () => {
-        const line = readLine();
-        return line === null ? null : `${line}\n`;
-      },
-    });
+    configurePyodideIo(pyodide, req, emit, stdoutDecoder, stderrDecoder);
 
     const relEntry = sanitizeRelativeProjectPath(entry);
     const fullEntryPath = relEntry ? `${PROJECT_MOUNT_ROOT}/${relEntry}` : '';
@@ -544,19 +608,7 @@ export async function executePythonRun(
       chunk: message.endsWith('\n') ? message : `${message}\n`,
     });
   } finally {
-    const trailingStdout = stdoutDecoder.decode(new Uint8Array(0), {
-      stream: false,
-    });
-    if (trailingStdout.length > 0) {
-      emit({ type: 'stdout', runId, chunk: trailingStdout });
-    }
-
-    const trailingStderr = stderrDecoder.decode(new Uint8Array(0), {
-      stream: false,
-    });
-    if (trailingStderr.length > 0) {
-      emit({ type: 'stderr', runId, chunk: trailingStderr });
-    }
+    flushTrailingStreams(runId, emit, stdoutDecoder, stderrDecoder);
 
     if (pyodide && synced) {
       try {
@@ -587,8 +639,144 @@ export async function executePythonRun(
   }
 }
 
+function extractTraceError(traceJson: string): string | undefined {
+  if (!traceJson) {
+    return undefined;
+  }
+  try {
+    const parsed = JSON.parse(traceJson) as { error?: unknown };
+    return typeof parsed?.error === 'string' && parsed.error.length > 0
+      ? parsed.error
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export async function executePythonTrace(
+  req: PyTraceRequest,
+  emit: (msg: PyWorkerMessage, transfer?: Transferable[]) => void,
+  deps?: PyWorkerDeps,
+): Promise<void> {
+  const {
+    runId,
+    engineBaseUrl,
+    entry,
+    files,
+    maxSteps,
+    maxHeapCollectionItems,
+  } = req;
+
+  let pyodide: PyodideInstanceLike | null = null;
+  let initialFiles = new Map<string, Uint8Array>();
+  let synced = false;
+  let traceJson = '';
+  let traceError: string | undefined;
+  let modifiedFiles: Array<{ path: string; data: Uint8Array }> = [];
+  let deletedFiles: string[] = [];
+
+  const stdoutDecoder = new TextDecoder('utf-8', { fatal: false });
+  const stderrDecoder = new TextDecoder('utf-8', { fatal: false });
+
+  try {
+    pyodide = await ensurePyodideLoaded(engineBaseUrl, deps);
+    initialFiles = syncProjectFiles(pyodide.FS, files);
+    synced = true;
+
+    configurePyodideIo(pyodide, req, emit, stdoutDecoder, stderrDecoder);
+
+    const relEntry = sanitizeRelativeProjectPath(entry);
+    const fullEntryPath = relEntry ? `${PROJECT_MOUNT_ROOT}/${relEntry}` : '';
+
+    if (!relEntry || !pyodide.FS.analyzePath(fullEntryPath).exists) {
+      const msg = `Python entry file not found: ${normalizePythonPath(entry) || entry}`;
+      emit({
+        type: 'stderr',
+        runId,
+        chunk: `${msg}\n`,
+      });
+      traceError = msg;
+      traceJson = JSON.stringify({
+        steps: [],
+        truncated: true,
+        truncationReason: 'error',
+        error: msg,
+      });
+    } else {
+      const traceScript = buildPythonTraceRunnerScript({
+        entryPath: fullEntryPath,
+        maxSteps,
+        maxHeapCollectionItems,
+      });
+      const result = pyodide.runPython(traceScript);
+      traceJson = typeof result === 'string' ? result : String(result ?? '');
+      traceError = extractTraceError(traceJson);
+    }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    traceError = message;
+    emit({
+      type: 'stderr',
+      runId,
+      chunk: message.endsWith('\n') ? message : `${message}\n`,
+    });
+    if (!traceJson) {
+      traceJson = JSON.stringify({
+        steps: [],
+        truncated: true,
+        truncationReason: 'error',
+        error: message,
+      });
+    }
+  } finally {
+    flushTrailingStreams(runId, emit, stdoutDecoder, stderrDecoder);
+
+    if (pyodide && synced) {
+      try {
+        const diff = diffProjectFiles(pyodide.FS, initialFiles);
+        modifiedFiles = diff.modifiedFiles;
+        deletedFiles = diff.deletedFiles;
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        emit({
+          type: 'stderr',
+          runId,
+          chunk: `Failed to sync project files from Pyodide FS: ${message}\n`,
+        });
+      }
+    }
+
+    const transfer = collectTransferBuffers(modifiedFiles);
+    emit(
+      {
+        type: 'trace-done',
+        runId,
+        traceJson,
+        modifiedFiles,
+        deletedFiles,
+        ...(traceError ? { error: traceError } : {}),
+      },
+      transfer,
+    );
+  }
+}
+
+export async function handleWorkerMessage(
+  req: PyWorkerRequest,
+  emit: (msg: PyWorkerMessage, transfer?: Transferable[]) => void,
+  deps?: PyWorkerDeps,
+): Promise<void> {
+  if (req.type === 'run') {
+    await executePythonRun(req, emit, deps);
+    return;
+  }
+  if (req.type === 'trace') {
+    await executePythonTrace(req, emit, deps);
+  }
+}
+
 interface WorkerScopeLike {
-  onmessage: ((event: MessageEvent<PyRunRequest>) => void) | null;
+  onmessage: ((event: MessageEvent<PyWorkerRequest>) => void) | null;
   postMessage(message: PyWorkerMessage, transfer?: Transferable[]): void;
 }
 
@@ -600,13 +788,13 @@ const workerScope =
     : null;
 
 if (workerScope) {
-  workerScope.onmessage = async (event: MessageEvent<PyRunRequest>) => {
+  workerScope.onmessage = async (event: MessageEvent<PyWorkerRequest>) => {
     const req = event.data;
-    if (!req || req.type !== 'run') {
+    if (!req || (req.type !== 'run' && req.type !== 'trace')) {
       return;
     }
 
-    await executePythonRun(req, (msg, transfer) => {
+    await handleWorkerMessage(req, (msg, transfer) => {
       if (transfer && transfer.length > 0) {
         workerScope.postMessage(msg, transfer);
       } else {

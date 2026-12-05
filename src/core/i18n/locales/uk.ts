@@ -228,6 +228,8 @@ export const uk: TranslationDict = {
   'settings.storageTitle': 'Сховище та рушії на пристрої',
   'settings.storageComingSoon':
     'Завантаження рушіїв, розміри кешу та очищення сховища з’являться тут у фазі 5.',
+  'settings.traceMaxSteps': 'Ліміт кроків візуалізатора',
+  'settings.traceMaxStepsHint': 'Максимум кроків на одне трасування',
 
   'preview.refresh': 'Оновити',
   'preview.fullscreen': 'На весь екран',
@@ -312,4 +314,35 @@ export const uk: TranslationDict = {
   'storage.doneRemoveAllEngines': 'Усі кешовані рушії видалено.',
   'storage.doneRemoveEngine': 'Видалено рушій: {name}.',
   'storage.doneInstallBundle': 'Офлайн-набір встановлено ({count}).',
+
+  'visualizer.title': 'Візуалізатор пам’яті',
+  'visualizer.traceBtn': 'Трасування',
+  'visualizer.retraceBtn': 'Повторити трасу',
+  'visualizer.tracing': 'Трасування…',
+  'visualizer.emptyTitle': 'Трасування Python',
+  'visualizer.emptyDesc':
+    'Покроковий перегляд кадрів стека, об’єктів купи, списків і посилань між ними.',
+  'visualizer.unsupportedTitle': 'У v1 лише Python',
+  'visualizer.unsupportedDesc':
+    'Візуалізатор пам’яті наразі підтримує лише проєкти на Python. Підтримка C/C++ запланована наступною.',
+  'visualizer.pane.code': 'Код',
+  'visualizer.pane.memory': 'Пам’ять',
+  'visualizer.stackTitle': 'Кадри (Стек)',
+  'visualizer.heapTitle': 'Об’єкти (Купа)',
+  'visualizer.emptyStack': 'Немає активних кадрів стека',
+  'visualizer.emptyHeap': 'На цьому кроці немає об’єктів купи',
+  'visualizer.returnLabel': 'повернення',
+  'visualizer.stdoutLabel': 'Вивід до цього кроку',
+  'visualizer.stepCounter': 'Крок {current} із {total}',
+  'visualizer.stepBack': 'Назад',
+  'visualizer.stepForward': 'Крок',
+  'visualizer.nextCall': 'Наст. виклик',
+  'visualizer.toEnd': 'У кінець',
+  'visualizer.limitWarning':
+    'Трасування зупинено після досягнення ліміту у {limit} кроків.',
+  'visualizer.exceptionPrefix': 'Виняток',
+  'visualizer.event.line': 'рядок',
+  'visualizer.event.call': 'виклик',
+  'visualizer.event.return': 'повернення',
+  'visualizer.event.exception': 'виняток',
 };

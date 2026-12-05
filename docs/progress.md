@@ -138,3 +138,24 @@
 - `npm test`: 25 test files, 215/215 unit tests passed.
 - `npm run size`: Core bundle **369.18 KB gzip** (1151.50 KB raw; limit 500.00 KB gzip).
 - `PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright npm run test:e2e`: 8/8 WebKit iPhone 15 tests passed (`phase0-pwa-coi.spec.ts` through `phase5-engine-manager.spec.ts`).
+
+## Phase 6 — Python Memory Visualizer (`sys.settrace` & SVG Reference Graph)
+
+### Summary of What Was Built
+- Designed language-agnostic execution trace schema (`src/core/trace/types.ts`) and step-diff / navigation helpers (`src/core/trace/diff.ts`, `diff.test.ts`), and added optional `trace?(project, ws, io, limits)` on `LanguageAdapter` (`src/core/engines/types.ts`).
+- Implemented Python `sys.settrace` execution tracer (`src/adapters/python/tracer.ts`, `tracer.test.ts`), worker `'trace'` request/response handling (`src/adapters/python/worker.ts`), and `PythonAdapter.trace()` (`src/adapters/python/adapter.ts`):
+  - Traces strictly user project files under `/project/`, filtering internal dunders and modules while capturing `call`, `line`, `return` (with `returnValue`), and `exception` events, active stack frames, reachable heap objects (`list`/`tuple`/`set`/`dict`/`instance`/`function`), cyclic object graphs with persistent `obj_<seq>` IDs, and cumulative `stdout` per step.
+  - Enforces configurable `maxSteps` limits (default `20,000`, configurable in Settings) cleanly via `_PocketIdeStepLimitReached` without crashing.
+- Built the Visualizer UI (`src/ui/visualizer/{CodeTracePane,MemoryDiagram,TimelineControls,VisualizerView}.svelte`) with 3-language (`en`/`ru`/`uk`) localizations (`src/core/i18n/`):
+  - `CodeTracePane.svelte`: file-switching code pane with line numbers, event pills, exception banner, and highlighted active line auto-scrolling into view.
+  - `MemoryDiagram.svelte`: stack frame cards, typed heap cards (indexed cell arrays, key-value dict tables, class instance field cards), curved cubic Bezier SVG reference arrows (`memory-svg-arrows`) connecting both stack locals and heap references, amber diff highlights (`data-changed="true"`), and cumulative stdout display.
+  - `TimelineControls.svelte`: timeline scrubber slider, step counter, and >=44px touch buttons (`Back`, `Step`, `Next Call`, `End`).
+  - `VisualizerView.svelte`: responsive portrait (`<700px` Code/Memory toggle + horizontal touch swipe gestures) and landscape (`>=700px` side-by-side layout), step-limit warning banner, and `EngineDownloadSkeleton` support.
+- Wired `VisualizerView` into `ProjectWorkspace.svelte`'s `Memory` tab and added the `Visualizer Step Limit` (`traceMaxSteps`) setting in `SettingsSheet.svelte`.
+- Added WebKit E2E coverage in `e2e/phase6-visualizer.spec.ts` (recursive `factorial(4)` stack growth & rewind highlights, 3-node linked list `Node` heap instances with SVG reference arrows, `traceMaxSteps` limit banner without crash, and portrait/landscape layout checks).
+
+### Verification
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 27 test files, 228/228 unit tests passed.
+- `npm run size`: Core bundle **386.98 KB gzip** (1232.93 KB raw; limit 500.00 KB gzip).
+- `PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright npm run test:e2e`: 9/9 WebKit iPhone 15 tests passed (`phase0-pwa-coi.spec.ts` through `phase6-visualizer.spec.ts`).

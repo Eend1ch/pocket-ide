@@ -1,6 +1,7 @@
 import type { TranslationKey } from '../i18n/types';
 import type { ProjectConfig, ProjectLang } from '../projects/types';
 import type { StdinHost } from '../runner/stdin-channel';
+import type { Trace, TraceLimits } from '../trace/types';
 import type { Workspace } from '../workspace/types';
 
 export type DiagnosticSeverity = 'error' | 'warning' | 'info';
@@ -81,4 +82,10 @@ export interface LanguageAdapter {
     log?: (line: string) => void,
   ): Promise<BuildResult>;
   run(project: AdapterProject, ws: Workspace, io: RunIO): RunHandle;
+  trace?(
+    project: AdapterProject,
+    ws: Workspace,
+    io: RunIO,
+    limits?: TraceLimits,
+  ): Promise<Trace>;
 }

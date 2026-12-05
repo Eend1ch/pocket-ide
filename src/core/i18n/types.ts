@@ -210,6 +210,8 @@ export interface TranslationDict {
   'settings.accessoryMode.never': string;
   'settings.storageTitle': string;
   'settings.storageComingSoon': string;
+  'settings.traceMaxSteps': string;
+  'settings.traceMaxStepsHint': string;
 
   'preview.refresh': string;
   'preview.fullscreen': string;
@@ -287,6 +289,34 @@ export interface TranslationDict {
   'storage.doneRemoveAllEngines': string;
   'storage.doneRemoveEngine': string;
   'storage.doneInstallBundle': string;
+
+  'visualizer.title': string;
+  'visualizer.traceBtn': string;
+  'visualizer.retraceBtn': string;
+  'visualizer.tracing': string;
+  'visualizer.emptyTitle': string;
+  'visualizer.emptyDesc': string;
+  'visualizer.unsupportedTitle': string;
+  'visualizer.unsupportedDesc': string;
+  'visualizer.pane.code': string;
+  'visualizer.pane.memory': string;
+  'visualizer.stackTitle': string;
+  'visualizer.heapTitle': string;
+  'visualizer.emptyStack': string;
+  'visualizer.emptyHeap': string;
+  'visualizer.returnLabel': string;
+  'visualizer.stdoutLabel': string;
+  'visualizer.stepCounter': string;
+  'visualizer.stepBack': string;
+  'visualizer.stepForward': string;
+  'visualizer.nextCall': string;
+  'visualizer.toEnd': string;
+  'visualizer.limitWarning': string;
+  'visualizer.exceptionPrefix': string;
+  'visualizer.event.line': string;
+  'visualizer.event.call': string;
+  'visualizer.event.return': string;
+  'visualizer.event.exception': string;
 }
 
 export type TranslationKey = keyof TranslationDict;

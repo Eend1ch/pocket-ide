@@ -228,6 +228,8 @@ export const ru: TranslationDict = {
   'settings.storageTitle': 'Хранилище и движки на устройстве',
   'settings.storageComingSoon':
     'Загрузка движков, размеры кэша и очистка хранилища появятся здесь в фазе 5.',
+  'settings.traceMaxSteps': 'Лимит шагов визуализатора',
+  'settings.traceMaxStepsHint': 'Максимум шагов на одну трассировку',
 
   'preview.refresh': 'Обновить',
   'preview.fullscreen': 'На весь экран',
@@ -312,4 +314,35 @@ export const ru: TranslationDict = {
   'storage.doneRemoveAllEngines': 'Все кэшированные движки удалены.',
   'storage.doneRemoveEngine': 'Удалён движок: {name}.',
   'storage.doneInstallBundle': 'Офлайн-набор установлен ({count}).',
+
+  'visualizer.title': 'Визуализатор памяти',
+  'visualizer.traceBtn': 'Трассировка',
+  'visualizer.retraceBtn': 'Повторить трассу',
+  'visualizer.tracing': 'Трассировка…',
+  'visualizer.emptyTitle': 'Трассировка Python',
+  'visualizer.emptyDesc':
+    'Пошаговый просмотр кадров стека, объектов кучи, списков и ссылок между ними.',
+  'visualizer.unsupportedTitle': 'В v1 только Python',
+  'visualizer.unsupportedDesc':
+    'Визуализатор памяти пока поддерживает только проекты на Python. Поддержка C/C++ запланирована следующей.',
+  'visualizer.pane.code': 'Код',
+  'visualizer.pane.memory': 'Память',
+  'visualizer.stackTitle': 'Кадры (Стек)',
+  'visualizer.heapTitle': 'Объекты (Куча)',
+  'visualizer.emptyStack': 'Нет активных кадров стека',
+  'visualizer.emptyHeap': 'На этом шаге нет объектов кучи',
+  'visualizer.returnLabel': 'возврат',
+  'visualizer.stdoutLabel': 'Вывод к этому шагу',
+  'visualizer.stepCounter': 'Шаг {current} из {total}',
+  'visualizer.stepBack': 'Назад',
+  'visualizer.stepForward': 'Шаг',
+  'visualizer.nextCall': 'След. вызов',
+  'visualizer.toEnd': 'В конец',
+  'visualizer.limitWarning':
+    'Трассировка остановлена по достижении лимита в {limit} шагов.',
+  'visualizer.exceptionPrefix': 'Исключение',
+  'visualizer.event.line': 'строка',
+  'visualizer.event.call': 'вызов',
+  'visualizer.event.return': 'возврат',
+  'visualizer.event.exception': 'исключение',
 };
