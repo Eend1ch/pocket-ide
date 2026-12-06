@@ -332,6 +332,38 @@ export interface TranslationDict {
   'consent.needsEngineDesc': string;
   'consent.needsEngineAction': string;
   'storage.consentSkipLabel': string;
+
+  'settings.themePalette': string;
+  'settings.themeMode': string;
+  'settings.themePresetDescObsidian': string;
+  'settings.themePresetDescForge': string;
+  'settings.themePresetDescFoundry': string;
+  'settings.themePresetDescNordic': string;
+  'settings.themePresetDescSolar': string;
+  'settings.themeCustomHeading': string;
+  'settings.themeNewCustom': string;
+  'settings.themeImportJson': string;
+  'settings.themeExportJson': string;
+  'settings.themeEdit': string;
+  'settings.themeDelete': string;
+  'settings.themeEditorTitle': string;
+  'settings.themeNameLabel': string;
+  'settings.themeVariantDark': string;
+  'settings.themeVariantLight': string;
+  'settings.themeGroupSurfaces': string;
+  'settings.themeGroupText': string;
+  'settings.themeGroupSyntax': string;
+  'settings.themeContrastPass': string;
+  'settings.themeContrastWarn': string;
+  'settings.themePreviewLabel': string;
+  'settings.themeSave': string;
+  'settings.themeCancel': string;
+  'settings.themeImportError': string;
+  'settings.themeImportedSuccess': string;
+  'settings.themeCopiedJson': string;
+  'settings.themeImportPlaceholder': string;
+  'settings.themeApplyJson': string;
+  'settings.themeCustomBadge': string;
 }
 
 export type TranslationKey = keyof TranslationDict;

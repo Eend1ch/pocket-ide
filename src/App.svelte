@@ -12,6 +12,11 @@
   import { DEFAULT_APP_SETTINGS, type AppSettings, type ProjectMeta } from './core/meta/types';
   import { registerPreviewBridge } from './core/preview/sw-bridge';
   import {
+    THEME_SNAPSHOT_STORAGE_KEY,
+    applyThemeToDocument,
+    resolveActiveTheme,
+  } from './core/themes/registry';
+  import {
     exportAllProjectsZip,
     exportProjectZip,
     importZipAsNewProject,
@@ -44,6 +49,7 @@
   let settings = $state<AppSettings>({ ...DEFAULT_APP_SETTINGS });
   let coiStatus = $state<CoiStatus>(getCoiStatus());
   let systemLight = $state(false);
+  let settingsLoaded = $state(false);
 
   let loading = $state(true);
   let busy = $state(false);
@@ -68,13 +74,10 @@
   );
 
   $effect(() => {
-    if (typeof document !== 'undefined') {
-      if (settings.theme === 'system') {
-        document.documentElement.removeAttribute('data-theme');
-      } else {
-        document.documentElement.setAttribute('data-theme', settings.theme);
-      }
-    }
+    void systemLight;
+    if (!settingsLoaded) return;
+    const activeTheme = resolveActiveTheme(settings.themeId, settings.customThemes);
+    applyThemeToDocument(activeTheme, settings.theme);
   });
 
   function exposeDebugHook(
@@ -274,7 +277,18 @@
   async function handleAfterDeleteAll(): Promise<void> {
     activeProject = null;
     projects = [];
-    const defaults: AppSettings = { ...DEFAULT_APP_SETTINGS };
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.removeItem(THEME_SNAPSHOT_STORAGE_KEY);
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    const defaults: AppSettings = {
+      ...DEFAULT_APP_SETTINGS,
+      customThemes: [],
+      engineConsentSkip: {},
+    };
     settings = defaults;
     setLocale(defaults.locale);
     statusMessage = null;
@@ -352,6 +366,7 @@
         }
       } finally {
         if (active) {
+          settingsLoaded = true;
           loading = false;
         }
       }
@@ -456,6 +471,7 @@
   <SettingsSheet
     open={settingsOpen}
     {settings}
+    {resolvedTheme}
     {engineManager}
     {workspace}
     onExportAll={handleExportAll}

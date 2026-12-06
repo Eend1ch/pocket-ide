@@ -31,7 +31,11 @@ export interface MetaStoreOptions {
 }
 
 function cloneValue<T>(value: T): T {
-  return structuredClone(value);
+  try {
+    return structuredClone(value);
+  } catch {
+    return JSON.parse(JSON.stringify(value)) as T;
+  }
 }
 
 function sortProjectsByRecent(projects: ProjectMeta[]): ProjectMeta[] {
@@ -167,6 +171,9 @@ export class MetaStore {
     return {
       ...DEFAULT_APP_SETTINGS,
       ...(stored ? cloneValue(stored) : {}),
+      customThemes: Array.isArray(stored?.customThemes)
+        ? cloneValue(stored.customThemes)
+        : [],
       engineConsentSkip: {
         ...DEFAULT_APP_SETTINGS.engineConsentSkip,
         ...(stored?.engineConsentSkip ? cloneValue(stored.engineConsentSkip) : {}),
@@ -179,6 +186,8 @@ export class MetaStore {
     const current = await this.getSettings();
     const next: AppSettings = {
       theme: partial.theme ?? current.theme,
+      themeId: partial.themeId ?? current.themeId,
+      customThemes: cloneValue(partial.customThemes ?? current.customThemes),
       locale: partial.locale ?? current.locale,
       fontSize: partial.fontSize ?? current.fontSize,
       accessoryBarMode: partial.accessoryBarMode ?? current.accessoryBarMode,

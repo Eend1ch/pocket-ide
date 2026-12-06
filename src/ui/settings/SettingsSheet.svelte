@@ -13,13 +13,16 @@
     AppSettings,
     ThemeMode,
   } from '../../core/meta/types';
+  import { resolveThemeMode } from '../../core/themes/registry';
   import type { Workspace } from '../../core/workspace/types';
   import ModalDialog from '../common/ModalDialog.svelte';
   import StorageView from './StorageView.svelte';
+  import ThemePicker from './ThemePicker.svelte';
 
   interface Props {
     open: boolean;
     settings: AppSettings;
+    resolvedTheme?: 'dark' | 'light';
     onClose: () => void;
     onUpdateSettings: (next: AppSettings) => void | Promise<void>;
     storageSlot?: Snippet;
@@ -32,6 +35,7 @@
   let {
     open,
     settings,
+    resolvedTheme,
     onClose,
     onUpdateSettings,
     storageSlot,
@@ -40,6 +44,10 @@
     onExportAll,
     onAfterDeleteAll,
   }: Props = $props();
+
+  const effectiveResolvedTheme = $derived(
+    resolvedTheme ?? resolveThemeMode(settings.theme),
+  );
 
   const THEME_MODES = ['system', 'dark', 'light'] as const satisfies readonly ThemeMode[];
   const ACCESSORY_MODES = [
@@ -195,6 +203,12 @@
             {/each}
           </div>
         </div>
+
+        <ThemePicker
+          {settings}
+          resolvedMode={effectiveResolvedTheme}
+          {onUpdateSettings}
+        />
 
         <div class="setting-group">
           <div class="label-row">

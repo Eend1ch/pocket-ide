@@ -72,12 +72,16 @@ describe('MetaStore', () => {
 
     const updated2 = await store.saveSettings({
       locale: 'uk',
+      themeId: 'forge-umber',
+      customThemes: [],
       accessoryBarMode: 'always',
       traceMaxSteps: 5000,
       engineConsentSkip: { python: true },
     });
     expect(updated2).toEqual({
       theme: 'dark',
+      themeId: 'forge-umber',
+      customThemes: [],
       locale: 'uk',
       fontSize: 16,
       accessoryBarMode: 'always',

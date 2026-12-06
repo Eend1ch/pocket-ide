@@ -18,10 +18,10 @@ export function clampFontSize(size: number): number {
   return Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, Math.round(size)));
 }
 
-const darkHighlightStyle = HighlightStyle.define([
+const cssVarHighlightStyle = HighlightStyle.define([
   {
     tag: [tags.comment, tags.lineComment, tags.blockComment, tags.docComment],
-    color: '#7D8696',
+    color: 'var(--syn-comment)',
     fontStyle: 'italic',
   },
   {
@@ -31,7 +31,7 @@ const darkHighlightStyle = HighlightStyle.define([
       tags.local(tags.variableName),
       tags.definition(tags.variableName),
     ],
-    color: '#F3F5F8',
+    color: 'var(--syn-variable)',
   },
   {
     tag: [
@@ -50,7 +50,7 @@ const darkHighlightStyle = HighlightStyle.define([
       tags.squareBracket,
       tags.angleBracket,
     ],
-    color: '#9AA3B2',
+    color: 'var(--syn-operator)',
   },
   {
     tag: [
@@ -60,17 +60,17 @@ const darkHighlightStyle = HighlightStyle.define([
       tags.special(tags.variableName),
       tags.labelName,
     ],
-    color: '#64D2FF',
+    color: 'var(--syn-property)',
   },
   {
     tag: [tags.keyword, tags.operatorKeyword, tags.modifier, tags.self],
-    color: '#5AC8FA',
-    fontWeight: '500',
+    color: 'var(--syn-keyword)',
+    fontWeight: '600',
   },
   {
     tag: [tags.controlKeyword, tags.definitionKeyword, tags.moduleKeyword],
-    color: '#64D2FF',
-    fontWeight: '500',
+    color: 'var(--syn-keyword-control)',
+    fontWeight: '600',
   },
   {
     tag: [
@@ -80,28 +80,25 @@ const darkHighlightStyle = HighlightStyle.define([
       tags.attributeValue,
       tags.special(tags.string),
     ],
-    color: '#30D158',
+    color: 'var(--syn-string)',
+  },
+  {
+    tag: [tags.number, tags.integer, tags.float, tags.bool, tags.null, tags.atom, tags.unit],
+    color: 'var(--syn-number)',
   },
   {
     tag: [
-      tags.number,
-      tags.integer,
-      tags.float,
-      tags.bool,
-      tags.null,
-      tags.atom,
-      tags.unit,
       tags.meta,
       tags.documentMeta,
       tags.annotation,
       tags.processingInstruction,
       tags.macroName,
     ],
-    color: '#FF9F0A',
+    color: 'var(--syn-meta)',
   },
   {
     tag: [tags.typeName, tags.className, tags.namespace, tags.tagName],
-    color: '#FFD60A',
+    color: 'var(--syn-type)',
   },
   {
     tag: [
@@ -110,20 +107,20 @@ const darkHighlightStyle = HighlightStyle.define([
       tags.function(tags.definition(tags.variableName)),
       tags.function(tags.definition(tags.propertyName)),
     ],
-    color: '#70B8FF',
+    color: 'var(--syn-function)',
   },
   {
     tag: [tags.regexp, tags.escape],
-    color: '#FFD60A',
+    color: 'var(--syn-regexp)',
   },
   {
     tag: tags.heading,
-    color: '#5AC8FA',
-    fontWeight: '600',
+    color: 'var(--accent)',
+    fontWeight: '700',
   },
   {
     tag: tags.link,
-    color: '#70B8FF',
+    color: 'var(--accent)',
     textDecoration: 'underline',
   },
   {
@@ -136,139 +133,8 @@ const darkHighlightStyle = HighlightStyle.define([
   },
   {
     tag: tags.invalid,
-    color: '#FF453A',
-    textDecoration: 'underline wavy #FF453A',
-  },
-]);
-
-const lightHighlightStyle = HighlightStyle.define([
-  {
-    tag: [tags.comment, tags.lineComment, tags.blockComment, tags.docComment],
-    color: '#5D6C79',
-    fontStyle: 'italic',
-  },
-  {
-    tag: [
-      tags.name,
-      tags.variableName,
-      tags.local(tags.variableName),
-      tags.definition(tags.variableName),
-    ],
-    color: '#111418',
-  },
-  {
-    tag: [
-      tags.operator,
-      tags.arithmeticOperator,
-      tags.logicOperator,
-      tags.compareOperator,
-      tags.bitwiseOperator,
-      tags.updateOperator,
-      tags.definitionOperator,
-      tags.punctuation,
-      tags.separator,
-      tags.bracket,
-      tags.paren,
-      tags.brace,
-      tags.squareBracket,
-      tags.angleBracket,
-    ],
-    color: '#3B4252',
-  },
-  {
-    tag: [
-      tags.propertyName,
-      tags.attributeName,
-      tags.constant(tags.variableName),
-      tags.special(tags.variableName),
-      tags.labelName,
-    ],
-    color: '#326D74',
-  },
-  {
-    tag: [
-      tags.keyword,
-      tags.controlKeyword,
-      tags.definitionKeyword,
-      tags.moduleKeyword,
-      tags.operatorKeyword,
-      tags.modifier,
-      tags.self,
-    ],
-    color: '#9B2393',
-    fontWeight: '500',
-  },
-  {
-    tag: [
-      tags.string,
-      tags.docString,
-      tags.character,
-      tags.attributeValue,
-      tags.special(tags.string),
-    ],
-    color: '#C41A16',
-  },
-  {
-    tag: [
-      tags.number,
-      tags.integer,
-      tags.float,
-      tags.bool,
-      tags.null,
-      tags.atom,
-      tags.unit,
-    ],
-    color: '#1C00CF',
-  },
-  {
-    tag: [
-      tags.meta,
-      tags.documentMeta,
-      tags.annotation,
-      tags.processingInstruction,
-      tags.macroName,
-    ],
-    color: '#643820',
-  },
-  {
-    tag: [tags.typeName, tags.className, tags.namespace, tags.tagName],
-    color: '#0B4F79',
-  },
-  {
-    tag: [
-      tags.function(tags.variableName),
-      tags.function(tags.propertyName),
-      tags.function(tags.definition(tags.variableName)),
-      tags.function(tags.definition(tags.propertyName)),
-    ],
-    color: '#0F68A0',
-  },
-  {
-    tag: [tags.regexp, tags.escape],
-    color: '#B45309',
-  },
-  {
-    tag: tags.heading,
-    color: '#007AFF',
-    fontWeight: '600',
-  },
-  {
-    tag: tags.link,
-    color: '#007AFF',
-    textDecoration: 'underline',
-  },
-  {
-    tag: tags.emphasis,
-    fontStyle: 'italic',
-  },
-  {
-    tag: tags.strong,
-    fontWeight: '700',
-  },
-  {
-    tag: tags.invalid,
-    color: '#C92A20',
-    textDecoration: 'underline wavy #C92A20',
+    color: 'var(--syn-invalid)',
+    textDecoration: 'underline wavy var(--syn-invalid)',
   },
 ]);
 
@@ -276,28 +142,12 @@ function createThemeExtension(mode: EditorThemeMode, fontSize: number): Extensio
   const isDark = mode === 'dark';
   const clamped = clampFontSize(fontSize);
 
-  const bg = isDark ? '#0D0F12' : '#FFFFFF';
-  const elevatedBg = isDark ? '#15181E' : '#F8F9FB';
-  const secondaryBg = isDark ? '#1D222B' : '#EBEEF3';
-  const fg = isDark ? '#F3F5F8' : '#111418';
-  const mutedFg = isDark ? '#727C8C' : '#76808F';
-  const secondaryFg = isDark ? '#9AA3B2' : '#5B6472';
-  const hairline = isDark ? 'rgba(255, 255, 255, 0.09)' : 'rgba(15, 23, 42, 0.10)';
-  const strongBorder = isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(15, 23, 42, 0.16)';
-  const accent = isDark ? '#0A84FF' : '#007AFF';
-  const activeLine = isDark ? 'rgba(255, 255, 255, 0.04)' : 'rgba(15, 23, 42, 0.035)';
-  const selection = isDark ? 'rgba(10, 132, 255, 0.28)' : 'rgba(0, 122, 255, 0.20)';
-  const selectionMatch = isDark ? 'rgba(10, 132, 255, 0.16)' : 'rgba(0, 122, 255, 0.12)';
-  const bracketBg = isDark ? 'rgba(10, 132, 255, 0.22)' : 'rgba(0, 122, 255, 0.14)';
-  const bracketOutline = isDark ? 'rgba(10, 132, 255, 0.55)' : 'rgba(0, 122, 255, 0.45)';
-  const snippetBg = isDark ? 'rgba(90, 200, 250, 0.14)' : 'rgba(0, 122, 255, 0.11)';
-
   return EditorView.theme(
     {
       '&': {
         height: '100%',
-        backgroundColor: bg,
-        color: fg,
+        backgroundColor: 'var(--bg-primary)',
+        color: 'var(--text-primary)',
         fontFamily: EDITOR_FONT_FAMILY,
         fontSize: `${clamped}px`,
       },
@@ -314,41 +164,41 @@ function createThemeExtension(mode: EditorThemeMode, fontSize: number): Extensio
       '.cm-content': {
         minHeight: '100%',
         padding: '10px 0 48px 0',
-        caretColor: accent,
+        caretColor: 'var(--accent)',
         fontFamily: EDITOR_FONT_FAMILY,
       },
       '.cm-line': {
         padding: '0 12px 0 8px',
       },
       '.cm-cursor, .cm-dropCursor': {
-        borderLeftColor: accent,
+        borderLeftColor: 'var(--accent)',
         borderLeftWidth: '2px',
       },
       '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection':
         {
-          backgroundColor: selection,
+          backgroundColor: 'var(--editor-selection)',
         },
       '.cm-activeLine': {
-        backgroundColor: activeLine,
+        backgroundColor: 'var(--editor-active-line)',
       },
       '.cm-selectionMatch': {
-        backgroundColor: selectionMatch,
+        backgroundColor: 'var(--editor-selection-match)',
         borderRadius: '2px',
       },
       '&.cm-focused .cm-matchingBracket, &.cm-focused .cm-nonmatchingBracket': {
-        backgroundColor: bracketBg,
-        outline: `1px solid ${bracketOutline}`,
+        backgroundColor: 'var(--editor-bracket-bg)',
+        outline: '1px solid var(--editor-bracket-outline)',
         borderRadius: '2px',
       },
       '.cm-gutters': {
-        backgroundColor: bg,
-        color: mutedFg,
-        borderRight: `1px solid ${hairline}`,
+        backgroundColor: 'var(--bg-primary)',
+        color: 'var(--text-muted)',
+        borderRight: '1px solid var(--border-hairline)',
         userSelect: 'none',
       },
       '.cm-activeLineGutter': {
-        backgroundColor: activeLine,
-        color: fg,
+        backgroundColor: 'var(--editor-active-line)',
+        color: 'var(--text-primary)',
       },
       '.cm-lineNumbers .cm-gutterElement': {
         padding: '0 8px 0 10px',
@@ -358,33 +208,31 @@ function createThemeExtension(mode: EditorThemeMode, fontSize: number): Extensio
       '.cm-foldGutter .cm-gutterElement': {
         padding: '0 4px',
         minWidth: '18px',
-        color: mutedFg,
+        color: 'var(--text-muted)',
       },
       '.cm-foldPlaceholder': {
-        backgroundColor: secondaryBg,
-        border: `1px solid ${hairline}`,
-        color: secondaryFg,
+        backgroundColor: 'var(--bg-surface-secondary)',
+        border: '1px solid var(--border-hairline)',
+        color: 'var(--text-secondary)',
         borderRadius: '4px',
         padding: '0 5px',
         margin: '0 2px',
       },
       '.cm-snippetField': {
-        backgroundColor: snippetBg,
-        borderBottom: `1.5px solid ${accent}`,
+        backgroundColor: 'var(--editor-snippet-bg)',
+        borderBottom: '1.5px solid var(--accent)',
         borderRadius: '2px',
       },
       '.cm-snippetFieldPosition': {
-        borderLeft: `2px solid ${accent}`,
+        borderLeft: '2px solid var(--accent)',
         marginLeft: '-1px',
       },
       '.cm-tooltip': {
-        backgroundColor: elevatedBg,
-        border: `1px solid ${strongBorder}`,
+        backgroundColor: 'var(--bg-elevated)',
+        border: '1px solid var(--border-strong)',
         borderRadius: '10px',
-        color: fg,
-        boxShadow: isDark
-          ? '0 8px 24px rgba(0, 0, 0, 0.45)'
-          : '0 8px 24px rgba(15, 23, 42, 0.12)',
+        color: 'var(--text-primary)',
+        boxShadow: 'var(--editor-tooltip-shadow)',
         overflow: 'hidden',
       },
       '.cm-tooltip-autocomplete > ul': {
@@ -399,19 +247,19 @@ function createThemeExtension(mode: EditorThemeMode, fontSize: number): Extensio
         alignItems: 'center',
       },
       '.cm-tooltip-autocomplete > ul > li[aria-selected]': {
-        backgroundColor: accent,
-        color: '#FFFFFF',
+        backgroundColor: 'var(--accent)',
+        color: 'var(--accent-fg)',
       },
       '.cm-panels': {
-        backgroundColor: elevatedBg,
-        color: fg,
-        borderColor: hairline,
+        backgroundColor: 'var(--bg-elevated)',
+        color: 'var(--text-primary)',
+        borderColor: 'var(--border-hairline)',
       },
       '.cm-panels.cm-panels-top': {
-        borderBottom: `1px solid ${hairline}`,
+        borderBottom: '1px solid var(--border-hairline)',
       },
       '.cm-panels.cm-panels-bottom': {
-        borderTop: `1px solid ${hairline}`,
+        borderTop: '1px solid var(--border-hairline)',
       },
       '.cm-panel.cm-search': {
         padding: '8px 10px',
@@ -422,9 +270,9 @@ function createThemeExtension(mode: EditorThemeMode, fontSize: number): Extensio
         fontFamily: 'var(--font-sans)',
       },
       '.cm-panel.cm-search input': {
-        backgroundColor: secondaryBg,
-        color: fg,
-        border: `1px solid ${strongBorder}`,
+        backgroundColor: 'var(--bg-surface-secondary)',
+        color: 'var(--text-primary)',
+        border: '1px solid var(--border-strong)',
         borderRadius: '8px',
         padding: '6px 10px',
         minHeight: '36px',
@@ -432,10 +280,10 @@ function createThemeExtension(mode: EditorThemeMode, fontSize: number): Extensio
         fontFamily: EDITOR_FONT_FAMILY,
       },
       '.cm-panel.cm-search button': {
-        backgroundColor: secondaryBg,
+        backgroundColor: 'var(--bg-surface-secondary)',
         backgroundImage: 'none',
-        color: fg,
-        border: `1px solid ${hairline}`,
+        color: 'var(--text-primary)',
+        border: '1px solid var(--border-hairline)',
         borderRadius: '8px',
         padding: '4px 10px',
         minHeight: '36px',
@@ -452,7 +300,7 @@ function createThemeExtension(mode: EditorThemeMode, fontSize: number): Extensio
         alignItems: 'center',
         gap: '4px',
         fontSize: '12px',
-        color: secondaryFg,
+        color: 'var(--text-secondary)',
       },
     },
     { dark: isDark },
@@ -460,6 +308,5 @@ function createThemeExtension(mode: EditorThemeMode, fontSize: number): Extensio
 }
 
 export function createEditorTheme(mode: EditorThemeMode, fontSize: number): Extension {
-  const highlight = mode === 'dark' ? darkHighlightStyle : lightHighlightStyle;
-  return [createThemeExtension(mode, fontSize), syntaxHighlighting(highlight)];
+  return [createThemeExtension(mode, fontSize), syntaxHighlighting(cssVarHighlightStyle)];
 }
