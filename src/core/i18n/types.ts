@@ -364,6 +364,29 @@ export interface TranslationDict {
   'settings.themeImportPlaceholder': string;
   'settings.themeApplyJson': string;
   'settings.themeCustomBadge': string;
+
+  'templates.pythonVisualizer.name': string;
+  'templates.pythonVisualizer.desc': string;
+  'home.lastOpenedAt': string;
+  'home.sortedByRecent': string;
+  'home.importExisting': string;
+  'welcome.title': string;
+  'welcome.subtitle': string;
+  'welcome.pillLocal': string;
+  'welcome.pillOffline': string;
+  'welcome.pillVisualizer': string;
+  'welcome.iosHintTitle': string;
+  'welcome.iosHintBody': string;
+  'welcome.startersHeading': string;
+  'welcome.dismiss': string;
+  'starter.pythonHello.title': string;
+  'starter.pythonHello.desc': string;
+  'starter.pythonViz.title': string;
+  'starter.pythonViz.desc': string;
+  'starter.cppHello.title': string;
+  'starter.cppHello.desc': string;
+  'starter.webPage.title': string;
+  'starter.webPage.desc': string;
 }
 
 export type TranslationKey = keyof TranslationDict;

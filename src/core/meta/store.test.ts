@@ -77,6 +77,7 @@ describe('MetaStore', () => {
       accessoryBarMode: 'always',
       traceMaxSteps: 5000,
       engineConsentSkip: { python: true },
+      welcomeDismissed: true,
     });
     expect(updated2).toEqual({
       theme: 'dark',
@@ -87,6 +88,7 @@ describe('MetaStore', () => {
       accessoryBarMode: 'always',
       traceMaxSteps: 5000,
       engineConsentSkip: { python: true },
+      welcomeDismissed: true,
     });
     expect(await store.getSettings()).toEqual(updated2);
   });

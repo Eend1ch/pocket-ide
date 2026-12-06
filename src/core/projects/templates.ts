@@ -199,6 +199,43 @@ if __name__ == "__main__":
     },
   },
   {
+    id: 'python-visualizer',
+    lang: 'python',
+    nameKey: 'templates.pythonVisualizer.name',
+    descKey: 'templates.pythonVisualizer.desc',
+    config: {
+      lang: 'python',
+      entry: 'main.py',
+    },
+    files: {
+      'main.py': `class Node:
+    def __init__(self, value: int, nxt=None):
+        self.value = value
+        self.next = nxt
+
+
+def build_chain() -> Node:
+    tail = Node(30)
+    mid = Node(20, tail)
+    head = Node(10, mid)
+    return head
+
+
+def demo_aliasing() -> list[int]:
+    primary = [1, 2, 3]
+    alias = primary
+    alias.append(4)
+    return primary
+
+
+chain = build_chain()
+shared_list = demo_aliasing()
+print("Aliased list:", shared_list)
+print("Head ->", chain.value, "->", chain.next.value)
+`,
+    },
+  },
+  {
     id: 'cpp-console',
     lang: 'cpp',
     nameKey: 'templates.cppConsole.name',

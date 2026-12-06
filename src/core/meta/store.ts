@@ -195,6 +195,7 @@ export class MetaStore {
       engineConsentSkip: cloneValue(
         partial.engineConsentSkip ?? current.engineConsentSkip,
       ),
+      welcomeDismissed: partial.welcomeDismissed ?? current.welcomeDismissed,
     };
 
     if (this.usingMemory || !this.db) {

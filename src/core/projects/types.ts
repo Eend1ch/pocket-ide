@@ -4,6 +4,7 @@ export type TemplateId =
   | 'web'
   | 'typescript'
   | 'python'
+  | 'python-visualizer'
   | 'cpp-console'
   | 'cpp-multifile'
   | 'empty';

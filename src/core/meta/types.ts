@@ -13,6 +13,7 @@ export interface AppSettings {
   accessoryBarMode: AccessoryBarMode;
   traceMaxSteps: number;
   engineConsentSkip: Record<string, boolean>;
+  welcomeDismissed: boolean;
 }
 
 export interface ProjectMeta {
@@ -43,4 +44,5 @@ export const DEFAULT_APP_SETTINGS: Readonly<AppSettings> = {
   accessoryBarMode: 'auto',
   traceMaxSteps: 20_000,
   engineConsentSkip: {},
+  welcomeDismissed: false,
 };

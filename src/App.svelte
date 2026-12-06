@@ -38,6 +38,7 @@
   import type { Workspace } from './core/workspace/types';
   import HomeView from './ui/home/HomeView.svelte';
   import NewProjectModal from './ui/home/NewProjectModal.svelte';
+  import type { StarterTemplateId } from './ui/home/StarterCards.svelte';
   import ProjectWorkspace from './ui/project/ProjectWorkspace.svelte';
   import SettingsSheet from './ui/settings/SettingsSheet.svelte';
 
@@ -46,6 +47,7 @@
   let engineManager = $state.raw<EngineManager | null>(null);
   let projects = $state<ProjectMeta[]>([]);
   let activeProject = $state<ProjectMeta | null>(null);
+  let pendingInitialAction = $state<'trace' | 'run' | null>(null);
   let settings = $state<AppSettings>({ ...DEFAULT_APP_SETTINGS });
   let coiStatus = $state<CoiStatus>(getCoiStatus());
   let systemLight = $state(false);
@@ -133,6 +135,7 @@
         templateId,
       });
       newProjectOpen = false;
+      pendingInitialAction = null;
       activeProject = created;
       await reloadProjects();
     } catch (err) {
@@ -140,6 +143,43 @@
     } finally {
       busy = false;
     }
+  }
+
+  async function handleLaunchStarter(starterId: StarterTemplateId): Promise<void> {
+    if (!workspace || !metaStore) return;
+    busy = true;
+    errorMessage = null;
+    try {
+      const nameByStarter: Record<StarterTemplateId, string> = {
+        python: $t('starter.pythonHello.title'),
+        'python-visualizer': $t('starter.pythonViz.title'),
+        'cpp-console': $t('starter.cppHello.title'),
+        web: $t('starter.webPage.title'),
+      };
+      const created = await createProjectFromTemplate(workspace, metaStore, {
+        name: nameByStarter[starterId],
+        templateId: starterId,
+      });
+      pendingInitialAction =
+        starterId === 'python-visualizer'
+          ? 'trace'
+          : starterId === 'cpp-console'
+            ? 'run'
+            : null;
+      activeProject = created;
+      await reloadProjects();
+    } catch (err) {
+      errorMessage = err instanceof Error ? err.message : String(err);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function handleDismissWelcome(): Promise<void> {
+    await handleUpdateSettings({
+      ...settings,
+      welcomeDismissed: true,
+    });
   }
 
   async function handleRenameProject(
@@ -426,6 +466,10 @@
       project={activeProject}
       {settings}
       {resolvedTheme}
+      initialAction={pendingInitialAction}
+      onInitialActionHandled={() => {
+        pendingInitialAction = null;
+      }}
       onBackHome={handleBackHome}
       onOpenSettings={() => {
         settingsOpen = true;
@@ -440,6 +484,7 @@
       {projects}
       {loading}
       {busy}
+      welcomeDismissed={settings.welcomeDismissed}
       {statusMessage}
       {errorMessage}
       onOpenProject={handleOpenProject}
@@ -447,6 +492,8 @@
         errorMessage = null;
         newProjectOpen = true;
       }}
+      onLaunchStarter={handleLaunchStarter}
+      onDismissWelcome={handleDismissWelcome}
       onRenameProject={handleRenameProject}
       onDeleteProject={handleDeleteProject}
       onExportProject={handleExportProject}

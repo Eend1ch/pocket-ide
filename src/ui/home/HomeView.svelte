@@ -3,6 +3,8 @@
   import type { ProjectMeta } from '../../core/meta/types';
   import ConfirmDialog from '../common/ConfirmDialog.svelte';
   import PromptDialog from '../common/PromptDialog.svelte';
+  import StarterCards, { type StarterTemplateId } from './StarterCards.svelte';
+  import WelcomeHero from './WelcomeHero.svelte';
   import {
     formatRelativeTime,
     getLangBadgeLabel,
@@ -13,10 +15,13 @@
     projects: ProjectMeta[];
     loading?: boolean;
     busy?: boolean;
+    welcomeDismissed?: boolean;
     statusMessage?: string | null;
     errorMessage?: string | null;
     onOpenProject: (project: ProjectMeta) => void;
     onNewProject: () => void;
+    onLaunchStarter?: (starterId: StarterTemplateId) => void | Promise<void>;
+    onDismissWelcome?: () => void | Promise<void>;
     onRenameProject: (project: ProjectMeta, newName: string) => void | Promise<void>;
     onDeleteProject: (project: ProjectMeta) => void | Promise<void>;
     onExportProject: (project: ProjectMeta) => void | Promise<void>;
@@ -29,10 +34,13 @@
     projects,
     loading = false,
     busy = false,
+    welcomeDismissed = false,
     statusMessage = null,
     errorMessage = null,
     onOpenProject,
     onNewProject,
+    onLaunchStarter,
+    onDismissWelcome,
     onRenameProject,
     onDeleteProject,
     onExportProject,
@@ -285,9 +293,14 @@
 
     <section class="projects-section" aria-label={$t('home.projectsListLabel')}>
       <div class="section-header">
-        <h1 class="section-title">{$t('home.title')}</h1>
+        <div class="section-title-group">
+          <h1 class="section-title">{$t('home.title')}</h1>
+          {#if projects.length > 0}
+            <span class="project-count mono">{projects.length}</span>
+          {/if}
+        </div>
         {#if projects.length > 0}
-          <span class="project-count mono">{projects.length}</span>
+          <span class="sort-pill" data-testid="home-sort-badge">{$t('home.sortedByRecent')}</span>
         {/if}
       </div>
 
@@ -296,35 +309,63 @@
           <p class="empty-desc">{$t('common.loading')}</p>
         </div>
       {:else if projects.length === 0}
-        <div class="empty-card" data-testid="home-empty-state">
-          <span class="empty-icon" aria-hidden="true">
-            <svg
-              width="28"
-              height="28"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.7"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <path
-                d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"
-              />
-              <line x1="12" y1="11" x2="12" y2="15" />
-              <line x1="10" y1="13" x2="14" y2="13" />
-            </svg>
-          </span>
-          <h2 class="empty-title">{$t('home.emptyTitle')}</h2>
-          <p class="empty-desc">{$t('home.emptyDesc')}</p>
-          <button
-            type="button"
-            class="primary-cta empty-cta"
-            onclick={onNewProject}
-            disabled={busy}
-          >
-            {$t('home.newProject')}
-          </button>
+        <div class="empty-shell">
+          {#if !welcomeDismissed}
+            <WelcomeHero onDismiss={onDismissWelcome} />
+          {/if}
+
+          <div class="empty-card" data-testid="home-empty-state">
+            <span class="empty-icon" aria-hidden="true">
+              <svg
+                width="28"
+                height="28"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path
+                  d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"
+                />
+                <line x1="12" y1="11" x2="12" y2="15" />
+                <line x1="10" y1="13" x2="14" y2="13" />
+              </svg>
+            </span>
+            <h2 class="empty-title">{$t('home.emptyTitle')}</h2>
+            <p class="empty-desc">{$t('home.emptyDesc')}</p>
+
+            {#if onLaunchStarter}
+              <div class="starters-wrap">
+                <h3 class="starters-heading">{$t('welcome.startersHeading')}</h3>
+                <StarterCards
+                  {busy}
+                  onSelectStarter={(id) => onLaunchStarter(id)}
+                />
+              </div>
+            {/if}
+
+            <div class="empty-actions">
+              <button
+                type="button"
+                class="primary-cta empty-cta"
+                onclick={onNewProject}
+                disabled={busy}
+              >
+                {$t('home.newProject')}
+              </button>
+              <button
+                type="button"
+                class="secondary-btn empty-cta"
+                data-testid="empty-import-btn"
+                onclick={triggerImport}
+                disabled={busy}
+              >
+                {$t('home.importExisting')}
+              </button>
+            </div>
+          </div>
         </div>
       {:else}
         <ul class="projects-list">
@@ -354,8 +395,12 @@
                       <span>{$t('home.filesCount', { count: project.fileCount ?? 0 })}</span>
                       <span class="meta-sep" aria-hidden="true">·</span>
                       <span>
-                        {$t('home.updatedAt', {
-                          time: formatRelativeTime(project.updatedAt, $t, $localeStore),
+                        {$t('home.lastOpenedAt', {
+                          time: formatRelativeTime(
+                            project.lastOpenedAt || project.updatedAt,
+                            $t,
+                            $localeStore,
+                          ),
                         })}
                       </span>
                     </div>
@@ -876,6 +921,57 @@
 
   .card-menu-item.is-danger {
     color: var(--color-crimson);
+  }
+
+  .section-title-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .sort-pill {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    background-color: var(--bg-surface-secondary);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-pill);
+    padding: 3px 9px;
+    white-space: nowrap;
+  }
+
+  .empty-shell {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+
+  .starters-wrap {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    text-align: left;
+    margin-top: var(--space-1);
+  }
+
+  .starters-heading {
+    margin: 0;
+    font-size: 0.8125rem;
+    font-weight: 650;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+  }
+
+  .empty-actions {
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-2);
+    margin-top: var(--space-1);
   }
 
   @media (min-width: 580px) {

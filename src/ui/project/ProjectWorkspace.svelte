@@ -56,6 +56,8 @@
     project: ProjectMeta;
     settings: AppSettings;
     resolvedTheme: 'dark' | 'light';
+    initialAction?: 'trace' | 'run' | null;
+    onInitialActionHandled?: () => void;
     onBackHome: () => void | Promise<void>;
     onOpenSettings: () => void;
     onUpdateSettings: (next: AppSettings) => void | Promise<void>;
@@ -70,6 +72,8 @@
     project,
     settings,
     resolvedTheme,
+    initialAction = null,
+    onInitialActionHandled,
     onBackHome,
     onOpenSettings,
     onUpdateSettings,
@@ -492,7 +496,20 @@
     const id = project.id;
     if (id !== loadedProjectId) {
       loadedProjectId = id;
-      void loadProjectState();
+      const pending = initialAction;
+      if (pending) {
+        onInitialActionHandled?.();
+      }
+      void loadProjectState().then(async () => {
+        if (pending === 'trace') {
+          activeTab = 'memory';
+          await tick();
+          void handleStartTrace();
+        } else if (pending === 'run') {
+          await tick();
+          void handleRun();
+        }
+      });
     }
   });
 

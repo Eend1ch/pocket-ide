@@ -19,11 +19,12 @@ import { PROJECT_TEMPLATES, getTemplateById } from './templates';
 import type { TemplateId } from './types';
 
 describe('project templates & manager', () => {
-  it('defines all 6 templates with valid normalized paths and i18n keys', () => {
+  it('defines all 7 templates with valid normalized paths and i18n keys', () => {
     expect(PROJECT_TEMPLATES.map((t) => t.id)).toEqual([
       'web',
       'typescript',
       'python',
+      'python-visualizer',
       'cpp-console',
       'cpp-multifile',
       'empty',
@@ -67,6 +68,7 @@ describe('project templates & manager', () => {
     'web',
     'typescript',
     'python',
+    'python-visualizer',
     'cpp-console',
     'cpp-multifile',
     'empty',
