@@ -85,6 +85,7 @@
     onFontSizeChange?: (nextSize: number) => void;
     onSnippetActiveChange?: (active: boolean) => void;
     onHardwareKeyboardDetected?: (detected: boolean) => void;
+    onSelectionChange?: (selection: { from: number; to: number; text: string }) => void;
   }
 
   let {
@@ -101,6 +102,7 @@
     onFontSizeChange,
     onSnippetActiveChange,
     onHardwareKeyboardDetected,
+    onSelectionChange,
   }: Props = $props();
 
   const externalSyncAnnotation = Annotation.define<boolean>();
@@ -405,6 +407,13 @@
           if (update.docChanged && !isExternal) {
             onChange?.(update.state.doc.toString());
           }
+          if (update.selectionSet || update.docChanged) {
+            const range = update.state.selection.main;
+            const text = range.empty
+              ? ''
+              : update.state.sliceDoc(range.from, range.to);
+            onSelectionChange?.({ from: range.from, to: range.to, text });
+          }
           reportSnippetActive(hasNextSnippetField(update.state));
         }),
         EditorView.domEventObservers({
@@ -588,6 +597,16 @@
       userEvent: 'input.type',
     });
     view.focus();
+  }
+
+  export function getSelectionInfo(): { from: number; to: number; text: string } {
+    if (!view) return { from: 0, to: 0, text: '' };
+    const range = view.state.selection.main;
+    return {
+      from: range.from,
+      to: range.to,
+      text: range.empty ? '' : view.state.sliceDoc(range.from, range.to),
+    };
   }
 
   export function moveCursor(dir: 'left' | 'right' | 'up' | 'down'): void {

@@ -38,12 +38,28 @@ function decodeAndValidateSegment(rawSegment: string): string | null {
   return decoded;
 }
 
+export const WORKER_CSP_POLICY =
+  "default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval' blob:; connect-src 'self' data: blob:; worker-src 'self' blob:;";
+
+export function isWorkerAssetUrl(requestUrl: string): boolean {
+  try {
+    const pathname = new URL(requestUrl).pathname;
+    return /\/assets\/[^/]*worker[^/]*\.js$/i.test(pathname);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Clones a Response and adds COOP/COEP/CORP isolation headers required for
  * SharedArrayBuffer support (including Safari/WebKit's require-corp policy).
- * Opaque / error responses (status 0) are returned unchanged to avoid WebKit TypeErrors.
+ * For dedicated Vite worker scripts, also sets a worker-scoped CSP so embedded
+ * sandboxed runtimes (e.g. TypeScript/Python) function without relaxing page CSP.
  */
-export function withIsolationHeaders(response: Response): Response {
+export function withIsolationHeaders(
+  response: Response,
+  requestUrl?: string,
+): Response {
   if (
     response.status === 0 ||
     response.type === 'opaque' ||
@@ -56,6 +72,9 @@ export function withIsolationHeaders(response: Response): Response {
   headers.set('Cross-Origin-Opener-Policy', 'same-origin');
   headers.set('Cross-Origin-Embedder-Policy', 'require-corp');
   headers.set('Cross-Origin-Resource-Policy', 'same-origin');
+  if (requestUrl && isWorkerAssetUrl(requestUrl)) {
+    headers.set('Content-Security-Policy', WORKER_CSP_POLICY);
+  }
 
   return new Response(response.body, {
     status: response.status,

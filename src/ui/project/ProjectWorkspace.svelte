@@ -46,7 +46,7 @@
   import PreviewPane, { type PreviewConsoleEntry } from '../preview/PreviewPane.svelte';
   import VisualizerView from '../visualizer/VisualizerView.svelte';
 
-  type WorkspaceTab = 'code' | 'output' | 'preview' | 'memory';
+  type WorkspaceTab = 'code' | 'output' | 'preview' | 'memory' | 'ai';
 
   interface Props {
     workspace: Workspace;
@@ -101,12 +101,19 @@
   const textDecoder = new TextDecoder();
 
   let activeTab = $state<WorkspaceTab>('code');
+  let aiVisited = $state(false);
+  $effect(() => {
+    if (activeTab === 'ai') {
+      aiVisited = true;
+    }
+  });
   let drawerOpen = $state(false);
   let quickOpen = $state(false);
   let entries = $state<FileTreeEntry[]>([]);
   let projectConfig = $state<ProjectConfig | null>(null);
   let activeFile = $state<string | null>(null);
   let fileContent = $state('');
+  let editorSelection = $state<{ from: number; to: number; text: string } | null>(null);
   let isBinaryFile = $state(false);
   let binaryByteLength = $state(0);
   let saveState = $state<'saved' | 'saving' | 'dirty'>('saved');
@@ -1232,6 +1239,9 @@
             onHardwareKeyboardDetected={(detected) => {
               hardwareKeyboardDetected = detected;
             }}
+            onSelectionChange={(sel) => {
+              editorSelection = sel;
+            }}
           />
         {/if}
       {:else}
@@ -1305,6 +1315,32 @@
         />
       </div>
     {/if}
+
+    {#if aiVisited}
+      <div
+        class="stage-pane"
+        class:is-hidden={activeTab !== 'ai'}
+        data-testid="tab-panel-ai"
+      >
+        {#await import('../ai/AiPanel.svelte')}
+          <div class="stage-empty">{$t('common.loading')}</div>
+        {:then mod}
+          {@const AiPanel = mod.default}
+          <AiPanel
+            {settings}
+            active={activeTab === 'ai'}
+            filePath={activeFile}
+            lang={project.lang}
+            {fileContent}
+            selection={editorSelection}
+            onApplyCode={(nextDoc) => {
+              handleEditorChange(nextDoc);
+            }}
+            {onOpenSettings}
+          />
+        {/await}
+      </div>
+    {/if}
   </main>
 
   <AccessoryBar
@@ -1366,6 +1402,17 @@
         onclick={() => void switchTab('memory')}
       >
         {$t('workspace.tabs.memory')}
+      </button>
+      <button
+        type="button"
+        role="tab"
+        class="bottom-tab touch-target"
+        class:is-active={activeTab === 'ai'}
+        aria-selected={activeTab === 'ai'}
+        data-testid="tab-ai"
+        onclick={() => void switchTab('ai')}
+      >
+        {$t('workspace.tabs.ai')}
       </button>
     </div>
 

@@ -61,7 +61,7 @@
   const MIN_TRACE_STEPS = 10;
   const MAX_TRACE_STEPS = 200_000;
 
-  let activeTab = $state<'general' | 'storage'>('general');
+  let activeTab = $state<'general' | 'storage' | 'ai'>('general');
   let wasOpen = $state(false);
   const fontRangeId = `settings-font-size-${Math.random().toString(36).slice(2, 9)}`;
   const traceLimitId = `settings-trace-max-steps-${Math.random().toString(36).slice(2, 9)}`;
@@ -153,6 +153,19 @@
         }}
       >
         {$t('settings.tabs.storage')}
+      </button>
+      <button
+        type="button"
+        class="tab-btn"
+        class:is-active={activeTab === 'ai'}
+        role="tab"
+        aria-selected={activeTab === 'ai'}
+        data-testid="settings-tab-ai"
+        onclick={() => {
+          activeTab = 'ai';
+        }}
+      >
+        {$t('settings.tabs.ai')}
       </button>
     </div>
 
@@ -298,6 +311,15 @@
           </div>
           <p class="setting-hint">{$t('settings.traceMaxStepsHint')}</p>
         </div>
+      </div>
+    {:else if activeTab === 'ai'}
+      <div class="tab-panel" role="tabpanel" data-testid="settings-panel-ai">
+        {#await import('../ai/AiSettingsSection.svelte')}
+          <p class="setting-hint">{$t('common.loading')}</p>
+        {:then mod}
+          {@const AiSettings = mod.default}
+          <AiSettings {settings} {onUpdateSettings} />
+        {/await}
       </div>
     {:else}
       <div class="tab-panel" role="tabpanel" data-testid="settings-panel-storage">

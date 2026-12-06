@@ -196,6 +196,8 @@ export class MetaStore {
         partial.engineConsentSkip ?? current.engineConsentSkip,
       ),
       welcomeDismissed: partial.welcomeDismissed ?? current.welcomeDismissed,
+      aiProvider: partial.aiProvider ?? current.aiProvider,
+      aiModel: partial.aiModel ?? current.aiModel,
     };
 
     if (this.usingMemory || !this.db) {

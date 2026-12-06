@@ -88,14 +88,14 @@ async function handleHashedAssetRequest(request: Request): Promise<Response> {
   const cache = await caches.open(SHELL_CACHE);
   const cached = await cache.match(request);
   if (cached) {
-    return withIsolationHeaders(cached);
+    return withIsolationHeaders(cached, request.url);
   }
 
   const resp = await fetch(request);
   if (resp.ok && request.method === 'GET') {
     await cache.put(request, resp.clone());
   }
-  return withIsolationHeaders(resp);
+  return withIsolationHeaders(resp, request.url);
 }
 
 async function handleShellRequest(

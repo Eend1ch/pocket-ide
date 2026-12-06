@@ -34,6 +34,29 @@ export const persistentTest = base.extend<PersistentFixtures>({
   },
 });
 
+export const persistentNoSwTest = base.extend<PersistentFixtures>({
+  persistentContext: async ({}, use) => {
+    const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pocket-ide-wk-nosw-'));
+    const iPhone15 = devices['iPhone 15'];
+    const context = await webkit.launchPersistentContext(userDataDir, {
+      ...iPhone15,
+      baseURL: 'http://127.0.0.1:4173',
+      serviceWorkers: 'block',
+    });
+    try {
+      await use(context);
+    } finally {
+      await context.close();
+      fs.rmSync(userDataDir, { recursive: true, force: true });
+    }
+  },
+  persistentPage: async ({ persistentContext }, use) => {
+    const existing = persistentContext.pages()[0];
+    const page = existing ?? (await persistentContext.newPage());
+    await use(page);
+  },
+});
+
 export async function replaceCodeEditorContent(
   page: Page,
   nextText: string,

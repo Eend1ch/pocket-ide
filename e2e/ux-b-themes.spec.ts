@@ -5,6 +5,9 @@ test.describe('UX Round 1 Section B — Theme system', () => {
     persistentPage: page,
   }) => {
     await page.goto('/');
+    await expect(page.locator('.app-root')).toHaveAttribute('data-ready', 'true', {
+      timeout: 15_000,
+    });
     await page.getByTestId('open-settings-btn').click();
     await expect(page.getByTestId('settings-sheet')).toBeVisible();
 

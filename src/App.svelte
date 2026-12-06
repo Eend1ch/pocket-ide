@@ -324,6 +324,12 @@
         // Ignore storage errors
       }
     }
+    try {
+      const { clearAllSecrets } = await import('./core/security/key-vault');
+      await clearAllSecrets();
+    } catch {
+      // Ignore vault cleanup failures
+    }
     const defaults: AppSettings = {
       ...DEFAULT_APP_SETTINGS,
       customThemes: [],

@@ -78,6 +78,8 @@ describe('MetaStore', () => {
       traceMaxSteps: 5000,
       engineConsentSkip: { python: true },
       welcomeDismissed: true,
+      aiProvider: 'gemini',
+      aiModel: 'gemini-2.5-flash',
     });
     expect(updated2).toEqual({
       theme: 'dark',
@@ -89,6 +91,8 @@ describe('MetaStore', () => {
       traceMaxSteps: 5000,
       engineConsentSkip: { python: true },
       welcomeDismissed: true,
+      aiProvider: 'gemini',
+      aiModel: 'gemini-2.5-flash',
     });
     expect(await store.getSettings()).toEqual(updated2);
   });

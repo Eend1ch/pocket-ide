@@ -14,6 +14,8 @@ export interface AppSettings {
   traceMaxSteps: number;
   engineConsentSkip: Record<string, boolean>;
   welcomeDismissed: boolean;
+  aiProvider: 'anthropic' | 'gemini';
+  aiModel: string;
 }
 
 export interface ProjectMeta {
@@ -45,4 +47,6 @@ export const DEFAULT_APP_SETTINGS: Readonly<AppSettings> = {
   traceMaxSteps: 20_000,
   engineConsentSkip: {},
   welcomeDismissed: false,
+  aiProvider: 'anthropic',
+  aiModel: 'claude-sonnet-4-20250514',
 };
