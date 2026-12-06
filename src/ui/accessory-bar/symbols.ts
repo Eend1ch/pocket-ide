@@ -197,6 +197,10 @@ const SYMBOL_CATALOG: Record<string, Omit<SymbolButton, 'variants'> & { variants
   '?': { label: '?', insert: '?' },
   '!': { label: '!', insert: '!' },
   '.': { label: '.', insert: '.' },
+  ',': { label: ',', insert: ',' },
+  '\\': { label: '\\', insert: '\\' },
+  '`': { label: '`', insert: '`' },
+  '$': { label: '$', insert: '$' },
   '%': { label: '%', insert: '%' },
 };
 
@@ -268,6 +272,11 @@ const LANG_ORDERS: Record<NormalizedLang, readonly string[]> = {
     '-',
     '+',
     '/',
+    ',',
+    '.',
+    '!',
+    '|',
+    '\\',
   ],
   python: [
     'Tab',
@@ -291,6 +300,11 @@ const LANG_ORDERS: Record<NormalizedLang, readonly string[]> = {
     '+',
     '*',
     '/',
+    ',',
+    '.',
+    '!',
+    '|',
+    '\\',
   ],
   typescript: [
     'Tab',
@@ -315,6 +329,12 @@ const LANG_ORDERS: Record<NormalizedLang, readonly string[]> = {
     '-',
     '+',
     '*',
+    '`',
+    '$',
+    ',',
+    '.',
+    '!',
+    '\\',
   ],
   javascript: [
     'Tab',
@@ -339,6 +359,12 @@ const LANG_ORDERS: Record<NormalizedLang, readonly string[]> = {
     '-',
     '+',
     '*',
+    '`',
+    '$',
+    ',',
+    '.',
+    '!',
+    '\\',
   ],
   web: [
     'Tab',
@@ -359,6 +385,10 @@ const LANG_ORDERS: Record<NormalizedLang, readonly string[]> = {
     ']',
     '-',
     '!',
+    ',',
+    '.',
+    '#',
+    '\\',
   ],
   css: [
     'Tab',
@@ -380,6 +410,9 @@ const LANG_ORDERS: Record<NormalizedLang, readonly string[]> = {
     '>',
     '/',
     '%',
+    ',',
+    '!',
+    '\\',
   ],
   text: [
     'Tab',
@@ -398,6 +431,10 @@ const LANG_ORDERS: Record<NormalizedLang, readonly string[]> = {
     ':',
     '-',
     '/',
+    ',',
+    '.',
+    '!',
+    '\\',
   ],
 };
 

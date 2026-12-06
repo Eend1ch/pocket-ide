@@ -92,7 +92,9 @@
   }
 
   function handleSymbolPointerDown(event: PointerEvent, btn: SymbolButton): void {
-    event.preventDefault();
+    if (event.pointerType === 'mouse') {
+      event.preventDefault();
+    }
     clearLongPressTimer();
 
     longPressTriggered = false;
@@ -169,7 +171,9 @@
   }
 
   function handleControlPointerDown(event: PointerEvent): void {
-    event.preventDefault();
+    if (event.pointerType === 'mouse') {
+      event.preventDefault();
+    }
   }
 
   function toggleSnippetMenu(): void {

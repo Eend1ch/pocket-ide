@@ -94,6 +94,17 @@ describe('accessory bar symbols', () => {
     ]);
   });
 
+  it('includes expanded mobile punctuation (comma, backslash, bang) in all language bars', () => {
+    for (const lang of ['cpp', 'python', 'typescript', 'web', 'javascript', 'css', 'text']) {
+      const labels = labelsOf(getSymbolsForLang(lang));
+      for (const extra of [',', '!', '\\']) {
+        expect(labels, `${lang} missing ${extra}`).toContain(extra);
+      }
+    }
+    expect(labelsOf(getSymbolsForLang('typescript'))).toContain('`');
+    expect(labelsOf(getSymbolsForLang('typescript'))).toContain('$');
+  });
+
   it('returns fresh defensive copies across calls and handles language aliases', () => {
     const a = getSymbolsForLang('c++');
     const b = getSymbolsForLang('cpp');

@@ -1,0 +1,26 @@
+# Mobile Code Input Audit (iPhone 15 / WebKit)
+
+This document summarizes the mobile code input audit performed against the Playwright WebKit iPhone 15 profile (`390x844`, coarse touch pointer) and real iOS Safari / standalone PWA behavior, separating items fixed in code from unfixable iOS/WebKit platform limitations.
+
+## 1. Audited & Fixed in PocketIDE
+
+| Area | Issue Observed on iOS WebKit | Fix Implemented |
+| --- | --- | --- |
+| Autocorrect, autocapitalize, spellcheck & smart punctuation | Without explicit attributes on `.cm-content`, iOS Safari injects auto-capitalized keywords (`Def`, `Return`), dictionary corrections, curly quotes (`“ ” ‘ ’`), em-dashes (`—`), and NBSPs (`\u00A0`). | Set `autocomplete="off"`, `autocorrect="off"`, `autocapitalize="off"`, `spellcheck="false"`, `data-gramm="false"`, `data-smart-punctuation="false"`, `inputmode="text"` on CodeMirror content, plus an `EditorView.inputHandler` pass via `normalizeSmartPunctuation()` to rewrite curly quotes/dashes/NBSP into ASCII immediately on input. |
+| Cursor & selection handles | CodeMirror's `drawSelection()` draws a synthetic selection layer over hidden native selection on focus, which suppresses native iOS touch drag handles and magnifier loupe adjustments. | Conditionally omit `drawSelection()` when `isTouchCoarsePointer()` is true so native iOS selection handles, tap-to-place caret, and loupe dragging behave natively, while preserving theme selection styling via `::selection`. |
+| Extra-keys / Accessory Bar scrolling & tap targets | `onpointerdown` called `event.preventDefault()` on scrollable strip buttons, cancelling horizontal touch panning on iOS Safari; key variety missed common operators (`\`, `!`, `|`, `.`, `,`, `` ` ``, `$`). | Moved focus-preservation `preventDefault()` to `onmousedown` (desktop) and added a horizontal drag threshold on pointer move/cancel so touch horizontal scrolling glides smoothly with `>= 44px` tap targets; expanded per-language symbol strips while preserving quick access to primary delimiters. |
+| Auto-indent & auto-closing brackets | On-screen keyboard Enter sometimes bypassed structural indentation between empty brackets (`{}`) or after Python `:`, and single delimiter taps in the accessory bar didn't balance brackets or skip closers. | Added `computeSmartEnterIndent` (`{}` / `()` / `[]` block expansion, Python `:` 4-space indent, C-style 2-space indent) bound to `Enter`, alongside CodeMirror `closeBrackets()`, `indentOnInput()`, and `applyAccessoryInsert()` pair-closing & selection-wrapping in the accessory bar. |
+| Horizontal scroll | Long code lines require smooth single-finger horizontal pan without triggering accidental page rubber-banding. | Configured `.cm-scroller` with explicit `overflow-x: auto`, `-webkit-overflow-scrolling: touch`, and `touch-action: pan-x pan-y`. |
+| Undo / Redo | Quick recovery from fat-finger mobile edits without external keyboard shortcuts. | Kept CodeMirror `@codemirror/commands` `history()` active with dedicated `>= 44px` Undo and Redo controls wired directly into `AccessoryBar`. |
+| False hardware-keyboard auto-hide | On iOS floating keyboards and standalone PWAs where `visualViewport.height` stays near `window.innerHeight`, bare printable keystrokes caused `auto` mode to think a hardware keyboard was connected and hide `AccessoryBar`. | Restricted coarse-pointer hardware-keyboard detection to modifier shortcuts (`Cmd`/`Ctrl`/`Alt`) and cleared `hardwareKeyboardDetected` whenever touch/non-mouse `pointerdown` hits the editor. |
+
+## 2. Unfixable OS / WebKit Constraints
+
+1. **System-level Smart Punctuation & IME Composition Overrides**:
+   iOS honors `autocorrect="off"` and `autocapitalize="off"` inconsistently inside third-party keyboards (Gboard, SwiftKey) and during CJK/Cyrillic hardware or swipe composition. While `normalizeSmartPunctuation()` converts curly quotes, dashes, and NBSPs immediately after commit, intermediate composition underlines and certain hardware-keyboard shortcuts still briefly flash pre-normalized glyphs while the IME composition session is active.
+2. **Visual Viewport Resize Timing When Software Keyboard Appears**:
+   On iOS Safari and standalone Home Screen PWAs, `window.visualViewport` resize notifications arrive across multiple animation frames *after* focus shifts to `.cm-content`. Because WebKit also prevents programmatic `scrollIntoView()` from lifting a sticky bar prior to keyboard layout commit, the accessory bar can lag behind the keyboard top edge by ~100–250ms during rapid open/close animations.
+3. **Native Selection Loupe Clipping Near Fixed/Sticky Bars**:
+   When selecting text near the very top or bottom visible line of `.cm-scroller` on a 390px viewport, WebKit renders the native selection teardrop handles inside its own scroll container layer, which can sit slightly close to the sticky workspace header or accessory bar. WebKit exposes no CSS or DOM API to offset native teardrop handle placement.
+4. **Desktop Hardware Keyboard Cmd-Key Routing Inside Standalone PWAs**:
+   Some iPad/iOS hardware keyboard chords (such as `Cmd+W`, `Cmd+R`, `Cmd+Tab`, or OS system dictation keys) are intercepted by iOS before JavaScript `keydown` handlers fire, and cannot be rebound by web apps. On-screen toolbar buttons (`Run`, `Undo`, `Redo`, `Files`) always remain the guaranteed fallback.

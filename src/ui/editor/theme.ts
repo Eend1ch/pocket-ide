@@ -157,6 +157,8 @@ function createThemeExtension(mode: EditorThemeMode, fontSize: number): Extensio
       '.cm-scroller': {
         overflow: 'auto',
         WebkitOverflowScrolling: 'touch',
+        touchAction: 'pan-x pan-y',
+        overscrollBehaviorX: 'contain',
         fontFamily: EDITOR_FONT_FAMILY,
         fontSize: `${clamped}px`,
         lineHeight: '1.55',

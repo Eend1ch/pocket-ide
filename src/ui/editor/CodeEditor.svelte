@@ -57,6 +57,12 @@
   import { onDestroy, onMount } from 'svelte';
   import { t } from '../../core/i18n';
   import { detectEditorLang, loadLanguageExtension } from './languages';
+  import {
+    applyAccessoryInsert,
+    computeSmartEnterIndent,
+    isTouchCoarsePointer,
+    normalizeSmartPunctuation,
+  } from './mobile-input';
   import { applySnippet, type SnippetKind } from './snippets';
   import {
     DEFAULT_FONT_SIZE,
@@ -97,7 +103,6 @@
     onHardwareKeyboardDetected,
   }: Props = $props();
 
-  const PAIRED_DELIMITERS = new Set(['()', '{}', '[]', '""', "''", '``', '<>']);
   const externalSyncAnnotation = Annotation.define<boolean>();
 
   let containerEl: HTMLDivElement | null = $state(null);
@@ -317,7 +322,18 @@
         highlightSpecialChars(),
         historyCompartment.of([history()]),
         foldGutter(),
-        drawSelection(),
+        ...(isTouchCoarsePointer() ? [] : [drawSelection()]),
+        EditorView.inputHandler.of((editorView, from, to, text) => {
+          const normalized = normalizeSmartPunctuation(text);
+          if (normalized === text) return false;
+          editorView.dispatch({
+            changes: { from, to, insert: normalized },
+            selection: EditorSelection.cursor(from + normalized.length),
+            scrollIntoView: true,
+            userEvent: 'input.type',
+          });
+          return true;
+        }),
         indentOnInput(),
         bracketMatching(),
         closeBrackets(),
@@ -334,9 +350,43 @@
         phrasesCompartment.of(
           EditorState.phrases.of(getPhrasesObject($t('editor.findPlaceholder'))),
         ),
-        EditorView.contentAttributes.of({ autocomplete: 'off' }),
+        EditorView.contentAttributes.of({
+          autocomplete: 'off',
+          autocorrect: 'off',
+          autocapitalize: 'off',
+          spellcheck: 'false',
+          'data-gramm': 'false',
+          'data-smart-punctuation': 'false',
+          inputmode: 'text',
+        }),
         customShortcuts,
         keymap.of([
+          {
+            key: 'Enter',
+            run: (editorView) => {
+              const sel = editorView.state.selection;
+              if (sel.ranges.length !== 1 || !sel.main.empty) {
+                return false;
+              }
+              const pos = sel.main.head;
+              const line = editorView.state.doc.lineAt(pos);
+              const result = computeSmartEnterIndent(
+                line.text,
+                pos - line.from,
+                detectEditorLang(lastFilePath),
+              );
+              if (!result) {
+                return false;
+              }
+              editorView.dispatch({
+                changes: { from: pos, to: pos, insert: result.insert },
+                selection: EditorSelection.cursor(pos + result.cursorOffset),
+                scrollIntoView: true,
+                userEvent: 'input',
+              });
+              return true;
+            },
+          },
           ...defaultKeymap,
           ...historyKeymap,
           ...closeBracketsKeymap,
@@ -358,6 +408,14 @@
           reportSnippetActive(hasNextSnippetField(update.state));
         }),
         EditorView.domEventObservers({
+          touchstart() {
+            reportHardwareKeyboard(false);
+          },
+          pointerdown(event) {
+            if (event.pointerType !== 'mouse') {
+              reportHardwareKeyboard(false);
+            }
+          },
           keydown(event) {
             if (
               event.isComposing ||
@@ -366,12 +424,16 @@
             ) {
               return;
             }
+            const hasModifierShortcut =
+              event.metaKey || event.ctrlKey || event.altKey;
             const isPrintableOrModifier =
-              event.key.length === 1 ||
-              event.metaKey ||
-              event.ctrlKey ||
-              event.altKey;
+              event.key.length === 1 || hasModifierShortcut;
             if (!isPrintableOrModifier) {
+              return;
+            }
+            // On touch-capable iOS devices, software/floating keyboards fire normal key events
+            // with minimal visualViewport diff; only treat modifier chords as hardware keyboards.
+            if (isTouchCoarsePointer() && !hasModifierShortcut) {
               return;
             }
             const vv = typeof window !== 'undefined' ? window.visualViewport : null;
@@ -505,27 +567,18 @@
   export function insertText(text: string): void {
     if (!view || readOnly || isBinaryContent) return;
 
-    const isPair = text.length === 2 && PAIRED_DELIMITERS.has(text);
+    const fullDoc = view.state.doc.toString();
     const spec = view.state.changeByRange((range) => {
-      if (isPair) {
-        const open = text[0] ?? '';
-        const close = text[1] ?? '';
-        if (range.empty) {
-          return {
-            changes: { from: range.from, to: range.to, insert: text },
-            range: EditorSelection.cursor(range.from + 1),
-          };
-        }
-        const selected = view!.state.sliceDoc(range.from, range.to);
+      const edit = applyAccessoryInsert(fullDoc, range.from, range.to, text);
+      if (range.from !== range.to && edit.insert.length > range.to - range.from) {
         return {
-          changes: { from: range.from, to: range.to, insert: `${open}${selected}${close}` },
-          range: EditorSelection.range(range.from + 1, range.to + 1),
+          changes: { from: edit.from, to: edit.to, insert: edit.insert },
+          range: EditorSelection.range(edit.from + 1, edit.from + edit.insert.length - 1),
         };
       }
-
       return {
-        changes: { from: range.from, to: range.to, insert: text },
-        range: EditorSelection.cursor(range.from + text.length),
+        changes: { from: edit.from, to: edit.to, insert: edit.insert },
+        range: EditorSelection.cursor(edit.from + edit.cursorOffset),
       };
     });
 
