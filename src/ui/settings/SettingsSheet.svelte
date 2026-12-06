@@ -14,6 +14,7 @@
     ThemeMode,
   } from '../../core/meta/types';
   import { resolveThemeMode } from '../../core/themes/registry';
+  import type { MetaStore } from '../../core/meta/store';
   import type { Workspace } from '../../core/workspace/types';
   import ModalDialog from '../common/ModalDialog.svelte';
   import StorageView from './StorageView.svelte';
@@ -28,8 +29,10 @@
     storageSlot?: Snippet;
     engineManager?: EngineManager | null;
     workspace?: Workspace | null;
+    metaStore?: MetaStore | null;
     onExportAll?: () => void | Promise<void>;
     onAfterDeleteAll?: () => void | Promise<void>;
+    onProjectsSynced?: () => void | Promise<void>;
   }
 
   let {
@@ -41,8 +44,10 @@
     storageSlot,
     engineManager = null,
     workspace = null,
+    metaStore = null,
     onExportAll,
     onAfterDeleteAll,
+    onProjectsSynced,
   }: Props = $props();
 
   const effectiveResolvedTheme = $derived(
@@ -61,7 +66,7 @@
   const MIN_TRACE_STEPS = 10;
   const MAX_TRACE_STEPS = 200_000;
 
-  let activeTab = $state<'general' | 'storage' | 'ai'>('general');
+  let activeTab = $state<'general' | 'storage' | 'ai' | 'sync'>('general');
   let wasOpen = $state(false);
   const fontRangeId = `settings-font-size-${Math.random().toString(36).slice(2, 9)}`;
   const traceLimitId = `settings-trace-max-steps-${Math.random().toString(36).slice(2, 9)}`;
@@ -166,6 +171,19 @@
         }}
       >
         {$t('settings.tabs.ai')}
+      </button>
+      <button
+        type="button"
+        class="tab-btn"
+        class:is-active={activeTab === 'sync'}
+        role="tab"
+        aria-selected={activeTab === 'sync'}
+        data-testid="settings-tab-sync"
+        onclick={() => {
+          activeTab = 'sync';
+        }}
+      >
+        {$t('settings.tabs.sync')}
       </button>
     </div>
 
@@ -319,6 +337,21 @@
         {:then mod}
           {@const AiSettings = mod.default}
           <AiSettings {settings} {onUpdateSettings} />
+        {/await}
+      </div>
+    {:else if activeTab === 'sync'}
+      <div class="tab-panel" role="tabpanel" data-testid="settings-panel-sync">
+        {#await import('../sync/SyncSettingsSection.svelte')}
+          <p class="setting-hint">{$t('common.loading')}</p>
+        {:then mod}
+          {@const SyncSettings = mod.default}
+          <SyncSettings
+            {settings}
+            {workspace}
+            {metaStore}
+            {onUpdateSettings}
+            {onProjectsSynced}
+          />
         {/await}
       </div>
     {:else}

@@ -139,4 +139,29 @@ describe('MetaStore', () => {
     expect(await store.listEngineMeta()).toEqual([]);
     expect(await store.getSettings()).toEqual(DEFAULT_APP_SETTINGS);
   });
+
+  it('persists and clears non-secret syncConfig cleanly', async () => {
+    const store = new MetaStore({ forceMemory: true });
+    await store.open();
+
+    const saved = await store.saveSettings({
+      syncConfig: {
+        owner: 'octocat',
+        repo: 'pocket-ide-backup',
+        branch: 'main',
+        lastSyncedAt: 1700000000000,
+        lastSyncedHashes: { demo: 'abc123' },
+      },
+    });
+    expect(saved.syncConfig).toEqual({
+      owner: 'octocat',
+      repo: 'pocket-ide-backup',
+      branch: 'main',
+      lastSyncedAt: 1700000000000,
+      lastSyncedHashes: { demo: 'abc123' },
+    });
+
+    const cleared = await store.saveSettings({ syncConfig: undefined });
+    expect(cleared.syncConfig).toBeUndefined();
+  });
 });

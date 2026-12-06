@@ -314,6 +314,16 @@
     await reloadProjects();
   }
 
+  async function handleProjectsSynced(): Promise<void> {
+    await reloadProjects();
+    if (metaStore && activeProject) {
+      const refreshed = await metaStore.getProject(activeProject.id);
+      if (refreshed) {
+        activeProject = refreshed;
+      }
+    }
+  }
+
   async function handleAfterDeleteAll(): Promise<void> {
     activeProject = null;
     projects = [];
@@ -527,8 +537,10 @@
     {resolvedTheme}
     {engineManager}
     {workspace}
+    {metaStore}
     onExportAll={handleExportAll}
     onAfterDeleteAll={handleAfterDeleteAll}
+    onProjectsSynced={handleProjectsSynced}
     onClose={() => {
       settingsOpen = false;
     }}

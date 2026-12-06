@@ -4,6 +4,14 @@ import type { ThemeDefinition } from '../themes/types';
 export type ThemeMode = 'system' | 'dark' | 'light';
 export type AccessoryBarMode = 'auto' | 'always' | 'never';
 
+export interface SyncConfig {
+  owner: string;
+  repo: string;
+  branch: string;
+  lastSyncedAt?: number;
+  lastSyncedHashes?: Record<string, string>;
+}
+
 export interface AppSettings {
   theme: ThemeMode;
   themeId: string;
@@ -16,6 +24,7 @@ export interface AppSettings {
   welcomeDismissed: boolean;
   aiProvider: 'anthropic' | 'gemini';
   aiModel: string;
+  syncConfig?: SyncConfig;
 }
 
 export interface ProjectMeta {
