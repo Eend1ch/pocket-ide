@@ -1,5 +1,11 @@
 <script lang="ts">
   import { onDestroy, onMount, tick } from 'svelte';
+  import {
+    formatExactDownloadSize,
+    getEngineConsentItem,
+    shouldAskEngineConsent,
+    type EngineConsentItem,
+  } from '../../core/engines/consent';
   import type { EngineManager } from '../../core/engines/manager';
   import type {
     Diagnostic,
@@ -7,7 +13,7 @@
     LanguageAdapter,
     RunHandle,
   } from '../../core/engines/types';
-  import { t } from '../../core/i18n';
+  import { isTranslationKey, localeStore, t } from '../../core/i18n';
   import type { MetaStore } from '../../core/meta/store';
   import type { AppSettings, ProjectMeta } from '../../core/meta/types';
   import {
@@ -27,7 +33,11 @@
   import type { Workspace } from '../../core/workspace/types';
   import type { Trace } from '../../core/trace/types';
   import AccessoryBar from '../accessory-bar/AccessoryBar.svelte';
-  import ConsoleView, { type ConsoleLine } from '../console/ConsoleView.svelte';
+  import EngineConsentModal from '../common/EngineConsentModal.svelte';
+  import ConsoleView, {
+    type ConsoleLine,
+    type NeedsEngineInfo,
+  } from '../console/ConsoleView.svelte';
   import CodeEditor from '../editor/CodeEditor.svelte';
   import type { SnippetKind } from '../editor/snippets';
   import FileTreeDrawer from '../files/FileTreeDrawer.svelte';
@@ -115,6 +125,11 @@
   let tracing = $state(false);
   let traceError = $state<string | null>(null);
   let traceInstallProgress = $state<EngineInstallProgress | null>(null);
+  let needsEngineState = $state<NeedsEngineInfo | null>(null);
+  let consentOpen = $state(false);
+  let consentItems = $state<EngineConsentItem[]>([]);
+  let consentResolve: ((result: { approved: boolean; dontAskAgain: boolean }) => void) | null =
+    null;
 
   let editorRef = $state<CodeEditor | null>(null);
   let saveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -334,8 +349,67 @@
     }
   }
 
+  function finishConsentDialog(approved: boolean, dontAskAgain: boolean): void {
+    consentOpen = false;
+    const resolve = consentResolve;
+    consentResolve = null;
+    resolve?.({ approved, dontAskAgain });
+  }
+
+  async function ensureEngineDownloadConsent(
+    adapter: LanguageAdapter,
+  ): Promise<boolean> {
+    if (!shouldAskEngineConsent(adapter.id, settings)) {
+      needsEngineState = null;
+      return true;
+    }
+
+    const estimatedBytes =
+      getEngineConsentItem(adapter.id)?.estimatedBytes ?? (await adapter.size());
+    const item: EngineConsentItem = getEngineConsentItem(adapter.id) ?? {
+      id: adapter.id,
+      displayNameKey: adapter.displayNameKey,
+      version: adapter.version(),
+      estimatedBytes,
+      heavy: Boolean(adapter.heavy),
+    };
+
+    consentItems = [item];
+    consentOpen = true;
+    const decision = await new Promise<{ approved: boolean; dontAskAgain: boolean }>(
+      (resolve) => {
+        consentResolve = resolve;
+      },
+    );
+
+    if (!decision.approved) {
+      const engineName = isTranslationKey(adapter.displayNameKey)
+        ? $t(adapter.displayNameKey)
+        : adapter.id;
+      needsEngineState = {
+        engineId: adapter.id,
+        engineName,
+        estimatedBytes,
+      };
+      return false;
+    }
+
+    needsEngineState = null;
+    if (decision.dontAskAgain) {
+      await onUpdateSettings({
+        ...settings,
+        engineConsentSkip: {
+          ...settings.engineConsentSkip,
+          [adapter.id]: true,
+        },
+      });
+    }
+    return true;
+  }
+
   function stopActiveRun(): void {
     runSeq += 1;
+    finishConsentDialog(false, false);
     if (activeStdinHost) {
       activeStdinHost.abort();
       activeStdinHost = null;
@@ -357,6 +431,7 @@
     activeTrace = null;
     traceError = null;
     traceInstallProgress = null;
+    needsEngineState = null;
     tracing = false;
     errorBanner = null;
     resetConsoleOutput();
@@ -494,8 +569,30 @@
     const currentRun = ++runSeq;
     running = true;
     waitingForStdin = false;
+    needsEngineState = null;
 
     try {
+      if (!(await adapter.isInstalled())) {
+        const approved = await ensureEngineDownloadConsent(adapter);
+        if (!approved || currentRun !== runSeq) {
+          running = false;
+          const missing = needsEngineState as NeedsEngineInfo | null;
+          if (!approved && missing) {
+            appendConsoleLine(
+              'info',
+              $t('consent.needsEngineDesc', {
+                name: missing.engineName,
+                size: formatExactDownloadSize(
+                  missing.estimatedBytes,
+                  $localeStore,
+                ),
+              }),
+            );
+          }
+          return;
+        }
+      }
+
       await engineManager?.prepareAdapterForRun(adapter.id);
       if (currentRun !== runSeq) {
         return;
@@ -626,8 +723,16 @@
     activeTrace = null;
     traceError = null;
     traceInstallProgress = null;
+    needsEngineState = null;
 
     try {
+      if (!(await adapter.isInstalled())) {
+        const approved = await ensureEngineDownloadConsent(adapter);
+        if (!approved) {
+          return;
+        }
+      }
+
       await engineManager?.prepareAdapterForRun(adapter.id);
       if (!(await adapter.isInstalled())) {
         const onProgress = (progress: EngineInstallProgress) => {
@@ -1133,6 +1238,8 @@
           {stdinBuffer}
           stdinPresets={projectConfig?.stdinPresets ?? []}
           {installProgress}
+          needsEngine={needsEngineState}
+          onRetryEngineDownload={handleRun}
           onClear={resetConsoleOutput}
           onStop={handleStop}
           onSelectDiagnostic={handleSelectDiagnostic}
@@ -1168,9 +1275,11 @@
           trace={activeTrace}
           {tracing}
           installProgress={traceInstallProgress}
+          needsEngine={needsEngineState}
           engineName={$t(adapters[project.lang]?.displayNameKey ?? 'engine.python.name')}
           error={traceError}
           onStartTrace={handleStartTrace}
+          onRetryEngineDownload={handleStartTrace}
         />
       </div>
     {/if}
@@ -1304,6 +1413,13 @@
     quickOpen = false;
   }}
   onSelectFile={(path) => void openFile(path)}
+/>
+
+<EngineConsentModal
+  open={consentOpen}
+  items={consentItems}
+  onApprove={(dontAskAgain) => finishConsentDialog(true, dontAskAgain)}
+  onCancel={() => finishConsentDialog(false, false)}
 />
 
 <style>

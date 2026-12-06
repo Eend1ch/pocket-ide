@@ -1,4 +1,9 @@
-import { expect, persistentTest, replaceCodeEditorContent } from './fixtures';
+import {
+  acceptEngineConsentIfVisible,
+  expect,
+  persistentTest,
+  replaceCodeEditorContent,
+} from './fixtures';
 
 persistentTest.describe('Phase 3: Python (Pyodide 0.29.5)', () => {
   persistentTest(
@@ -29,6 +34,7 @@ persistentTest.describe('Phase 3: Python (Pyodide 0.29.5)', () => {
 
       // 1. Starter execution (downloads & caches Pyodide 0.29.5 on first run).
       await page.getByTestId('run-btn').click();
+      await acceptEngineConsentIfVisible(page);
       await expect(page.getByTestId('tab-panel-output')).toBeVisible();
       await expect(page.getByTestId('console-output')).toContainText(
         'factorial(5) = 120',

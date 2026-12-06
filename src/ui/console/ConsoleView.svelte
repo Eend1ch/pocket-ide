@@ -1,7 +1,8 @@
 <script lang="ts">
   import { tick } from 'svelte';
+  import { formatExactDownloadSize } from '../../core/engines/consent';
   import type { Diagnostic, EngineInstallProgress } from '../../core/engines/types';
-  import { t } from '../../core/i18n';
+  import { localeStore, t } from '../../core/i18n';
   import {
     parseDiagnosticsFromText,
     parseLocationToken,
@@ -16,6 +17,12 @@
     diagnostic?: Diagnostic;
   }
 
+  export interface NeedsEngineInfo {
+    engineId: string;
+    engineName: string;
+    estimatedBytes: number;
+  }
+
   interface Props {
     lines: ConsoleLine[];
     diagnostics?: Diagnostic[];
@@ -24,6 +31,8 @@
     stdinBuffer?: string;
     stdinPresets?: string[];
     installProgress?: EngineInstallProgress | null;
+    needsEngine?: NeedsEngineInfo | null;
+    onRetryEngineDownload?: () => void | Promise<void>;
     onClear: () => void;
     onStop: () => void;
     onSelectDiagnostic: (diag: Diagnostic) => void;
@@ -40,6 +49,8 @@
     stdinBuffer = '',
     stdinPresets = [],
     installProgress = null,
+    needsEngine = null,
+    onRetryEngineDownload,
     onClear,
     onStop,
     onSelectDiagnostic,
@@ -153,6 +164,37 @@
 
   {#if installProgress}
     <EngineDownloadSkeleton progress={installProgress} />
+  {/if}
+
+  {#if needsEngine && !running && !installProgress}
+    <div
+      class="needs-engine-banner"
+      role="status"
+      data-testid="needs-engine-banner"
+      data-engine-id={needsEngine.engineId}
+    >
+      <div class="needs-engine-copy">
+        <strong class="needs-engine-title">
+          {$t('consent.needsEngineTitle', { name: needsEngine.engineName })}
+        </strong>
+        <p class="needs-engine-desc">
+          {$t('consent.needsEngineDesc', {
+            name: needsEngine.engineName,
+            size: formatExactDownloadSize(needsEngine.estimatedBytes, $localeStore),
+          })}
+        </p>
+      </div>
+      {#if onRetryEngineDownload}
+        <button
+          type="button"
+          class="needs-engine-btn touch-target"
+          data-testid="needs-engine-download-btn"
+          onclick={() => void onRetryEngineDownload()}
+        >
+          {$t('consent.needsEngineAction', { name: needsEngine.engineName })}
+        </button>
+      {/if}
+    </div>
   {/if}
 
   {#if stdinPanelOpen}
@@ -559,5 +601,47 @@
     color: var(--text-primary);
     font-size: 0.84rem;
     line-height: 1.45;
+  }
+
+  .needs-engine-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+    padding: var(--space-3);
+    background-color: var(--color-amber-soft);
+    border-bottom: 1px solid var(--border-hairline);
+  }
+
+  .needs-engine-copy {
+    flex: 1 1 200px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .needs-engine-title {
+    font-size: 0.875rem;
+    font-weight: 650;
+    color: var(--text-primary);
+  }
+
+  .needs-engine-desc {
+    font-size: 0.8125rem;
+    line-height: 1.45;
+    color: var(--text-secondary);
+  }
+
+  .needs-engine-btn {
+    min-height: var(--touch-target);
+    padding: 0 var(--space-3);
+    border-radius: var(--radius-sm);
+    background-color: var(--accent);
+    color: #ffffff;
+    font-size: 0.84375rem;
+    font-weight: 600;
+    flex-shrink: 0;
   }
 </style>

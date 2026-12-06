@@ -344,4 +344,24 @@ export const en: TranslationDict = {
   'visualizer.event.call': 'call',
   'visualizer.event.return': 'return',
   'visualizer.event.exception': 'exception',
+
+  'consent.title': 'Download Language Runtime?',
+  'consent.body':
+    'To run or trace this code offline on your device, PocketIDE needs to download and cache {name}.',
+  'consent.multiBody':
+    'PocketIDE will download {count} selected runtimes and cache them on your device for offline use.',
+  'consent.sizeLabel': 'Download size',
+  'consent.totalSizeLabel': 'Total download size',
+  'consent.cellularWarning':
+    'You appear to be on cellular data. Downloading {size} may use mobile data allowance.',
+  'consent.saveDataWarning':
+    'Data Saver is enabled on this connection. Downloading {size} will use network data.',
+  'consent.dontAskAgain': "Don't ask again for {name}",
+  'consent.downloadBtn': 'Download',
+  'consent.cancelBtn': 'Cancel',
+  'consent.needsEngineTitle': 'Needs {name} Runtime',
+  'consent.needsEngineDesc':
+    'Download cancelled. You can keep editing files, or download {name} ({size}) when ready to run.',
+  'consent.needsEngineAction': 'Download {name}',
+  'storage.consentSkipLabel': "Skip download prompt (don't ask again)",
 };

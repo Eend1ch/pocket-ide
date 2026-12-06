@@ -317,6 +317,21 @@ export interface TranslationDict {
   'visualizer.event.call': string;
   'visualizer.event.return': string;
   'visualizer.event.exception': string;
+
+  'consent.title': string;
+  'consent.body': string;
+  'consent.multiBody': string;
+  'consent.sizeLabel': string;
+  'consent.totalSizeLabel': string;
+  'consent.cellularWarning': string;
+  'consent.saveDataWarning': string;
+  'consent.dontAskAgain': string;
+  'consent.downloadBtn': string;
+  'consent.cancelBtn': string;
+  'consent.needsEngineTitle': string;
+  'consent.needsEngineDesc': string;
+  'consent.needsEngineAction': string;
+  'storage.consentSkipLabel': string;
 }
 
 export type TranslationKey = keyof TranslationDict;

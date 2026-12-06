@@ -1,10 +1,12 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
+  import { formatExactDownloadSize } from '../../core/engines/consent';
   import type { EngineInstallProgress } from '../../core/engines/types';
-  import { t } from '../../core/i18n';
+  import { localeStore, t } from '../../core/i18n';
   import type { ProjectLang } from '../../core/projects/types';
   import { findNextCallStep } from '../../core/trace/diff';
   import type { Trace } from '../../core/trace/types';
+  import type { NeedsEngineInfo } from '../console/ConsoleView.svelte';
   import EngineDownloadSkeleton from '../common/EngineDownloadSkeleton.svelte';
   import CodeTracePane from './CodeTracePane.svelte';
   import MemoryDiagram from './MemoryDiagram.svelte';
@@ -17,9 +19,11 @@
     trace: Trace | null;
     tracing?: boolean;
     installProgress?: EngineInstallProgress | null;
+    needsEngine?: NeedsEngineInfo | null;
     engineName?: string;
     error?: string | null;
     onStartTrace: () => void | Promise<void>;
+    onRetryEngineDownload?: () => void | Promise<void>;
   }
 
   let {
@@ -27,9 +31,11 @@
     trace,
     tracing = false,
     installProgress = null,
+    needsEngine = null,
     engineName,
     error = null,
     onStartTrace,
+    onRetryEngineDownload,
   }: Props = $props();
 
   const SIDE_BY_SIDE_BREAKPOINT = 700;
@@ -266,6 +272,37 @@
   {#if installProgress}
     <div class="install-wrap" data-engine={engineName || undefined}>
       <EngineDownloadSkeleton progress={installProgress} />
+    </div>
+  {/if}
+
+  {#if needsEngine && !tracing && !installProgress}
+    <div
+      class="visualizer-banner is-warning needs-engine-row"
+      role="status"
+      data-testid="needs-engine-banner"
+      data-engine-id={needsEngine.engineId}
+    >
+      <div class="needs-engine-text">
+        <strong>
+          {$t('consent.needsEngineTitle', { name: needsEngine.engineName })}
+        </strong>
+        <span>
+          {$t('consent.needsEngineDesc', {
+            name: needsEngine.engineName,
+            size: formatExactDownloadSize(needsEngine.estimatedBytes, $localeStore),
+          })}
+        </span>
+      </div>
+      {#if onRetryEngineDownload}
+        <button
+          type="button"
+          class="trace-btn touch-target"
+          data-testid="needs-engine-download-btn"
+          onclick={() => void onRetryEngineDownload()}
+        >
+          {$t('consent.needsEngineAction', { name: needsEngine.engineName })}
+        </button>
+      {/if}
     </div>
   {/if}
 
@@ -533,6 +570,22 @@
   .visualizer-banner.is-error {
     background-color: var(--color-crimson-soft);
     color: var(--color-crimson);
+  }
+
+  .needs-engine-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .needs-engine-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex: 1 1 200px;
+    min-width: 0;
   }
 
   .visualizer-empty {

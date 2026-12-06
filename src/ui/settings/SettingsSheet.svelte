@@ -293,6 +293,8 @@
           <StorageView
             {engineManager}
             {workspace}
+            {settings}
+            {onUpdateSettings}
             open={open && activeTab === 'storage'}
             onExportAll={onExportAll ?? (() => {})}
             {onAfterDeleteAll}

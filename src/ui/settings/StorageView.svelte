@@ -1,5 +1,10 @@
 <script lang="ts">
   import { untrack } from 'svelte';
+  import {
+    getEngineConsentItem,
+    shouldAskEngineConsent,
+    type EngineConsentItem,
+  } from '../../core/engines/consent';
   import type {
     EngineInfo,
     EngineManager,
@@ -9,14 +14,18 @@
   } from '../../core/engines/manager';
   import type { EngineInstallProgress } from '../../core/engines/types';
   import { isTranslationKey, t } from '../../core/i18n';
+  import type { AppSettings } from '../../core/meta/types';
   import type { Workspace } from '../../core/workspace/types';
   import ConfirmDialog from '../common/ConfirmDialog.svelte';
+  import EngineConsentModal from '../common/EngineConsentModal.svelte';
   import { formatBytes } from '../common/format';
   import DangerDeleteModal from './DangerDeleteModal.svelte';
 
   interface Props {
     engineManager: EngineManager;
     workspace: Workspace | null;
+    settings?: AppSettings;
+    onUpdateSettings?: (next: AppSettings) => void | Promise<void>;
     open?: boolean;
     onExportAll: () => void | Promise<void>;
     onAfterDeleteAll?: () => void | Promise<void>;
@@ -25,6 +34,8 @@
   let {
     engineManager,
     workspace,
+    settings,
+    onUpdateSettings,
     open = true,
     onExportAll,
     onAfterDeleteAll,
@@ -39,6 +50,10 @@
   let selectedOfflineIds = $state<string[]>([]);
   let confirmMode = $state<'build-cache' | 'remove-all-engines' | null>(null);
   let dangerModalOpen = $state(false);
+  let consentOpen = $state(false);
+  let consentItems = $state<EngineConsentItem[]>([]);
+  let consentResolve: ((result: { approved: boolean; dontAskAgain: boolean }) => void) | null =
+    null;
   let statusNotice = $state<string | null>(null);
   let errorNotice = $state<string | null>(null);
 
@@ -206,8 +221,55 @@
     }
   }
 
+  function askConsent(items: EngineConsentItem[]): Promise<{ approved: boolean; dontAskAgain: boolean }> {
+    if (items.length === 0) {
+      return Promise.resolve({ approved: true, dontAskAgain: false });
+    }
+    consentItems = items;
+    consentOpen = true;
+    return new Promise((resolve) => {
+      consentResolve = resolve;
+    });
+  }
+
+  function finishConsent(approved: boolean, dontAskAgain: boolean): void {
+    consentOpen = false;
+    const resolve = consentResolve;
+    consentResolve = null;
+    resolve?.({ approved, dontAskAgain });
+  }
+
+  async function persistConsentSkip(engineId: string, skip: boolean): Promise<void> {
+    if (!settings || !onUpdateSettings) return;
+    await onUpdateSettings({
+      ...settings,
+      engineConsentSkip: {
+        ...settings.engineConsentSkip,
+        [engineId]: skip,
+      },
+    });
+  }
+
   async function handleInstallEngine(engine: EngineInfo): Promise<void> {
     if (actionBusy) return;
+
+    if (shouldAskEngineConsent(engine.id, settings)) {
+      const item = getEngineConsentItem(engine.id) ?? {
+        id: engine.id,
+        displayNameKey: engine.displayNameKey,
+        version: engine.version,
+        estimatedBytes: engine.estimatedBytes,
+        heavy: engine.heavy,
+      };
+      const decision = await askConsent([item]);
+      if (!decision.approved) {
+        return;
+      }
+      if (decision.dontAskAgain) {
+        await persistConsentSkip(engine.id, true);
+      }
+    }
+
     actionBusy = true;
     statusNotice = null;
     errorNotice = null;
@@ -253,6 +315,35 @@
   async function handleInstallOfflineBundle(): Promise<void> {
     if (actionBusy || selectedPendingIds.length === 0) return;
     const ids = [...selectedPendingIds];
+
+    const needsConsent = ids.some((id) => shouldAskEngineConsent(id, settings));
+    if (needsConsent) {
+      const items = ids
+        .map((id) => {
+          const info = engines.find((e) => e.id === id);
+          return (
+            getEngineConsentItem(id) ??
+            (info
+              ? {
+                  id: info.id,
+                  displayNameKey: info.displayNameKey,
+                  version: info.version,
+                  estimatedBytes: info.estimatedBytes,
+                  heavy: info.heavy,
+                }
+              : null)
+          );
+        })
+        .filter((x): x is EngineConsentItem => x !== null);
+      const decision = await askConsent(items);
+      if (!decision.approved) {
+        return;
+      }
+      if (decision.dontAskAgain && ids.length === 1 && ids[0]) {
+        await persistConsentSkip(ids[0], true);
+      }
+    }
+
     const totalEstimated = selectedEstimatedBytes;
     actionBusy = true;
     statusNotice = null;
@@ -538,6 +629,23 @@
                 </button>
               {/if}
             </div>
+
+            {#if settings && onUpdateSettings}
+              <label class="consent-skip-toggle touch-target">
+                <input
+                  type="checkbox"
+                  checked={settings.engineConsentSkip?.[engine.id] === true}
+                  onchange={(e) =>
+                    void persistConsentSkip(
+                      engine.id,
+                      (e.currentTarget as HTMLInputElement).checked,
+                    )
+                  }
+                  data-testid={`engine-consent-skip-${engine.id}`}
+                />
+                <span>{$t('storage.consentSkipLabel')}</span>
+              </label>
+            {/if}
           </li>
         {/each}
       </ul>
@@ -706,6 +814,13 @@
   onClose={() => {
     if (!actionBusy) dangerModalOpen = false;
   }}
+/>
+
+<EngineConsentModal
+  open={consentOpen}
+  items={consentItems}
+  onApprove={(dontAskAgain) => finishConsent(true, dontAskAgain)}
+  onCancel={() => finishConsent(false, false)}
 />
 
 <style>
@@ -1165,5 +1280,23 @@
 
   .btn-danger:hover:not(:disabled) {
     opacity: 0.92;
+  }
+
+  .consent-skip-toggle {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--touch-target);
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .consent-skip-toggle input {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--accent);
+    flex-shrink: 0;
   }
 </style>

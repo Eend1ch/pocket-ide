@@ -1,4 +1,4 @@
-import { expect, persistentTest } from './fixtures';
+import { acceptEngineConsentIfVisible, expect, persistentTest } from './fixtures';
 
 persistentTest.describe('Phase 5: Engine Manager & Storage UI', () => {
   persistentTest(
@@ -26,6 +26,7 @@ persistentTest.describe('Phase 5: Engine Manager & Storage UI', () => {
 
       await expect(page.getByTestId('project-workspace')).toBeVisible();
       await page.getByTestId('run-btn').click();
+      await acceptEngineConsentIfVisible(page);
       await expect(page.getByTestId('console-output')).toContainText(
         'factorial(5) = 120',
         { timeout: 45_000 },
@@ -72,6 +73,7 @@ persistentTest.describe('Phase 5: Engine Manager & Storage UI', () => {
       // 4. Return and re-run Python -> engine re-downloads and executes cleanly.
       await page.getByTestId('settings-sheet-close').click();
       await page.getByTestId('run-btn').click();
+      await acceptEngineConsentIfVisible(page);
       await expect(page.getByTestId('console-output')).toContainText(
         'factorial(5) = 120',
         { timeout: 45_000 },
@@ -120,6 +122,7 @@ persistentTest.describe('Phase 5: Engine Manager & Storage UI', () => {
         await tsCheckbox.check();
       }
       await page.getByTestId('offline-bundle-download-btn').click();
+      await acceptEngineConsentIfVisible(page);
       await expect(page.getByTestId('engine-status-typescript')).toHaveText('Installed', {
         timeout: 30_000,
       });

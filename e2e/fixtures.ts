@@ -51,4 +51,25 @@ export async function replaceCodeEditorContent(
   await page.keyboard.press('Meta+s');
 }
 
+export async function acceptEngineConsentIfVisible(
+  page: Page,
+  options?: { dontAskAgain?: boolean; timeout?: number },
+): Promise<boolean> {
+  const modal = page.getByTestId('engine-consent-modal');
+  try {
+    await modal.waitFor({ state: 'visible', timeout: options?.timeout ?? 3000 });
+  } catch {
+    return false;
+  }
+
+  if (options?.dontAskAgain) {
+    const checkbox = page.getByTestId('consent-dont-ask-checkbox');
+    if (await checkbox.isVisible()) {
+      await checkbox.check();
+    }
+  }
+  await page.getByTestId('consent-download-btn').click();
+  return true;
+}
+
 export { expect } from '@playwright/test';

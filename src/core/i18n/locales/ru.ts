@@ -345,4 +345,24 @@ export const ru: TranslationDict = {
   'visualizer.event.call': 'вызов',
   'visualizer.event.return': 'возврат',
   'visualizer.event.exception': 'исключение',
+
+  'consent.title': 'Скачать движок языка?',
+  'consent.body':
+    'Чтобы запускать и трассировать код офлайн на устройстве, PocketIDE нужно скачать и закэшировать {name}.',
+  'consent.multiBody':
+    'PocketIDE скачает выбранные движки ({count}) и сохранит их на устройстве для работы офлайн.',
+  'consent.sizeLabel': 'Размер загрузки',
+  'consent.totalSizeLabel': 'Общий размер загрузки',
+  'consent.cellularWarning':
+    'Обнаружена сотовая сеть. Загрузка {size} израсходует мобильный трафик.',
+  'consent.saveDataWarning':
+    'Включена экономия трафика. Загрузка {size} использует сетевые данные.',
+  'consent.dontAskAgain': 'Больше не спрашивать для {name}',
+  'consent.downloadBtn': 'Скачать',
+  'consent.cancelBtn': 'Отмена',
+  'consent.needsEngineTitle': 'Нужен движок {name}',
+  'consent.needsEngineDesc':
+    'Загрузка отменена. Вы можете редактировать файлы или скачать {name} ({size}), когда будете готовы к запуску.',
+  'consent.needsEngineAction': 'Скачать {name}',
+  'storage.consentSkipLabel': 'Не спрашивать перед скачиванием',
 };

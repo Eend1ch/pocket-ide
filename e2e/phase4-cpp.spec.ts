@@ -1,4 +1,9 @@
-import { expect, persistentTest, replaceCodeEditorContent } from './fixtures';
+import {
+  acceptEngineConsentIfVisible,
+  expect,
+  persistentTest,
+  replaceCodeEditorContent,
+} from './fixtures';
 
 function extractBuildMs(consoleText: string): number {
   const matches = [...consoleText.matchAll(/\[build\]\s+built in\s+(\d+)ms/g)];
@@ -35,6 +40,7 @@ persistentTest.describe('Phase 4: C / C++ (@yowasp/clang + browser_wasi_shim)', 
 
       // 1. Cold build + run (downloads & caches @yowasp/clang 22.0.0-git20695-13, compiles all 3 TUs).
       await page.getByTestId('run-btn').click();
+      await acceptEngineConsentIfVisible(page);
       await expect(page.getByTestId('tab-panel-output')).toBeVisible();
       await expect(page.getByTestId('console-output')).toContainText(
         '[PocketIDE C++20] Multi-file Build',

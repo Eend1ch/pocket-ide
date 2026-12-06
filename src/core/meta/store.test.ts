@@ -74,6 +74,7 @@ describe('MetaStore', () => {
       locale: 'uk',
       accessoryBarMode: 'always',
       traceMaxSteps: 5000,
+      engineConsentSkip: { python: true },
     });
     expect(updated2).toEqual({
       theme: 'dark',
@@ -81,6 +82,7 @@ describe('MetaStore', () => {
       fontSize: 16,
       accessoryBarMode: 'always',
       traceMaxSteps: 5000,
+      engineConsentSkip: { python: true },
     });
     expect(await store.getSettings()).toEqual(updated2);
   });

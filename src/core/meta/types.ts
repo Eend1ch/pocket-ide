@@ -7,6 +7,7 @@ export interface AppSettings {
   fontSize: number;
   accessoryBarMode: AccessoryBarMode;
   traceMaxSteps: number;
+  engineConsentSkip: Record<string, boolean>;
 }
 
 export interface ProjectMeta {
@@ -34,4 +35,5 @@ export const DEFAULT_APP_SETTINGS: Readonly<AppSettings> = {
   fontSize: 14,
   accessoryBarMode: 'auto',
   traceMaxSteps: 20_000,
+  engineConsentSkip: {},
 };

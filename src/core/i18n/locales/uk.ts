@@ -345,4 +345,24 @@ export const uk: TranslationDict = {
   'visualizer.event.call': 'виклик',
   'visualizer.event.return': 'повернення',
   'visualizer.event.exception': 'виняток',
+
+  'consent.title': 'Завантажити рушій мови?',
+  'consent.body':
+    'Щоб запускати та трасувати код офлайн на пристрої, PocketIDE потрібно завантажити й закешувати {name}.',
+  'consent.multiBody':
+    'PocketIDE завантажить вибрані рушії ({count}) і збереже їх на пристрої для роботи офлайн.',
+  'consent.sizeLabel': 'Розмір завантаження',
+  'consent.totalSizeLabel': 'Загальний розмір',
+  'consent.cellularWarning':
+    'Схоже, використовується мобільна мережа. Завантаження {size} витратить мобільний трафік.',
+  'consent.saveDataWarning':
+    'Увімкнено економію даних. Завантаження {size} використає мережевий трафік.',
+  'consent.dontAskAgain': 'Більше не питати для {name}',
+  'consent.downloadBtn': 'Завантажити',
+  'consent.cancelBtn': 'Скасувати',
+  'consent.needsEngineTitle': 'Потрібен рушій {name}',
+  'consent.needsEngineDesc':
+    'Завантаження скасовано. Ви можете далі редагувати файли або завантажити {name} ({size}), коли будете готові.',
+  'consent.needsEngineAction': 'Завантажити {name}',
+  'storage.consentSkipLabel': 'Не питати перед завантаженням',
 };

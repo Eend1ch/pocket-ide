@@ -167,6 +167,10 @@ export class MetaStore {
     return {
       ...DEFAULT_APP_SETTINGS,
       ...(stored ? cloneValue(stored) : {}),
+      engineConsentSkip: {
+        ...DEFAULT_APP_SETTINGS.engineConsentSkip,
+        ...(stored?.engineConsentSkip ? cloneValue(stored.engineConsentSkip) : {}),
+      },
     };
   }
 
@@ -179,6 +183,9 @@ export class MetaStore {
       fontSize: partial.fontSize ?? current.fontSize,
       accessoryBarMode: partial.accessoryBarMode ?? current.accessoryBarMode,
       traceMaxSteps: partial.traceMaxSteps ?? current.traceMaxSteps,
+      engineConsentSkip: cloneValue(
+        partial.engineConsentSkip ?? current.engineConsentSkip,
+      ),
     };
 
     if (this.usingMemory || !this.db) {

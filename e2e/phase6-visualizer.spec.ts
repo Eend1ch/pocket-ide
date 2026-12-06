@@ -1,4 +1,9 @@
-import { expect, persistentTest, replaceCodeEditorContent } from './fixtures';
+import {
+  acceptEngineConsentIfVisible,
+  expect,
+  persistentTest,
+  replaceCodeEditorContent,
+} from './fixtures';
 
 persistentTest.describe('Phase 6: Python Memory Visualizer', () => {
   persistentTest(
@@ -49,6 +54,7 @@ print("fact=", res)
         'tabbed',
       );
       await page.getByTestId('visualizer-trace-btn').click();
+      await acceptEngineConsentIfVisible(page);
 
       await expect(page.getByTestId('timeline-controls')).toBeVisible({
         timeout: 60_000,

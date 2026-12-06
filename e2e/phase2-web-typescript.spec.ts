@@ -1,4 +1,9 @@
-import { expect, persistentTest, replaceCodeEditorContent } from './fixtures';
+import {
+  acceptEngineConsentIfVisible,
+  expect,
+  persistentTest,
+  replaceCodeEditorContent,
+} from './fixtures';
 
 persistentTest.describe('Phase 2: Web Live Preview & TypeScript (esbuild-wasm)', () => {
   persistentTest(
@@ -111,6 +116,7 @@ persistentTest.describe('Phase 2: Web Live Preview & TypeScript (esbuild-wasm)',
 
       // 1. Hello World + multi-file import execution.
       await page.getByTestId('run-btn').click();
+      await acceptEngineConsentIfVisible(page);
       await expect(page.getByTestId('tab-panel-output')).toBeVisible();
       await expect(page.getByTestId('console-output')).toContainText(
         'Hello from TypeScript inside PocketIDE!',
