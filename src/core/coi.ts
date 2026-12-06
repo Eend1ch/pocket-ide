@@ -217,7 +217,9 @@ export async function initCoi(
         sharedArrayBuffer: hasSharedArrayBuffer(),
         serviceWorkerReady: swReady,
       });
-      window.location.reload();
+      setTimeout(() => {
+        window.location.reload();
+      }, 60);
       return reloadingStatus;
     }
 

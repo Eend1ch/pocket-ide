@@ -371,6 +371,37 @@
   data-coi-state={coiStatus.state}
   data-sw-ready={String(coiStatus.serviceWorkerReady)}
 >
+  {#if !coiStatus.crossOriginIsolated}
+    <div
+      class="coi-banner safe-x"
+      class:is-error={Boolean(coiStatus.error) || coiStatus.state === 'unsupported'}
+      role={coiStatus.error || coiStatus.state === 'unsupported' ? 'alert' : 'status'}
+      data-testid="coi-status-banner"
+    >
+      <span class="coi-banner-text">
+        {#if coiStatus.state === 'reloading'}
+          {$t('coi.detail.reloading')}
+        {:else if coiStatus.error}
+          {$t('coi.errorDetail', { message: coiStatus.error })}
+        {:else if coiStatus.state === 'unsupported'}
+          {$t('phase.summaryUnsupported')}
+        {:else}
+          {$t('phase.summaryPending')}
+        {/if}
+      </span>
+      {#if coiStatus.error}
+        <button
+          type="button"
+          class="coi-reload-btn"
+          data-testid="coi-manual-reload-btn"
+          onclick={() => window.location.reload()}
+        >
+          {$t('preview.refresh')}
+        </button>
+      {/if}
+    </div>
+  {/if}
+
   {#if activeProject && workspace && metaStore}
     <ProjectWorkspace
       {workspace}
@@ -441,5 +472,42 @@
     min-height: 100%;
     width: 100%;
     background-color: var(--bg-primary);
+  }
+
+  .coi-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-4);
+    background-color: var(--bg-elevated);
+    border-bottom: 1px solid var(--border-subtle);
+    color: var(--text-secondary);
+    font-size: 0.8125rem;
+    line-height: 1.4;
+  }
+
+  .coi-banner.is-error {
+    background-color: var(--danger-subtle);
+    border-bottom-color: var(--danger);
+    color: var(--text-primary);
+  }
+
+  .coi-banner-text {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .coi-reload-btn {
+    flex-shrink: 0;
+    min-height: 36px;
+    padding: 0 var(--space-3);
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-subtle);
+    background-color: var(--bg-surface-secondary);
+    color: var(--text-primary);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    cursor: pointer;
   }
 </style>

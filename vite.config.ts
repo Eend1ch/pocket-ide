@@ -77,9 +77,42 @@ function pocketIdeDevMiddleware() {
   };
 }
 
+function pocketIdePagesManifestPlugin() {
+  return {
+    name: 'pocket-ide-pages-manifest',
+    closeBundle() {
+      const distDir = path.resolve(process.cwd(), 'dist');
+      if (!fs.existsSync(distDir)) return;
+
+      const normalizedBase = base.endsWith('/') ? base : `${base}/`;
+      const manifestPath = path.join(distDir, 'manifest.webmanifest');
+      if (fs.existsSync(manifestPath)) {
+        const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as {
+          id?: string;
+          start_url?: string;
+          scope?: string;
+          icons?: Array<{ src: string; sizes?: string; type?: string; purpose?: string }>;
+        };
+        manifest.id = normalizedBase;
+        manifest.start_url = normalizedBase;
+        manifest.scope = normalizedBase;
+        if (Array.isArray(manifest.icons)) {
+          manifest.icons = manifest.icons.map((icon) => ({
+            ...icon,
+            src: `${normalizedBase}${icon.src.replace(/^(?:\.\/|\/)+/, '')}`,
+          }));
+        }
+        fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+      }
+
+      fs.writeFileSync(path.join(distDir, '.nojekyll'), '', 'utf8');
+    },
+  };
+}
+
 export default defineConfig({
   base,
-  plugins: [svelte(), pocketIdeDevMiddleware()],
+  plugins: [svelte(), pocketIdeDevMiddleware(), pocketIdePagesManifestPlugin()],
   worker: {
     format: 'es',
   },

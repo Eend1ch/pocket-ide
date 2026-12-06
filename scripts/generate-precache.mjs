@@ -18,7 +18,7 @@ function isExcluded(relPosix) {
     return true;
   }
   const baseName = path.posix.basename(relPosix);
-  if (baseName === '.DS_Store') {
+  if (baseName.startsWith('.')) {
     return true;
   }
   return false;

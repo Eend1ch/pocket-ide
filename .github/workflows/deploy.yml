@@ -39,8 +39,41 @@ jobs:
           VITE_BASE: /${{ github.event.repository.name }}/
         run: npm run build
 
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
       - name: Verify core bundle size
         run: npm run size
+
+      - name: Verify GitHub Pages file and artifact size limits
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const path = require("node:path");
+            const MAX_FILE = 100 * 1024 * 1024;
+            const MAX_TOTAL = 1024 * 1024 * 1024;
+            let total = 0;
+            function walk(dir) {
+              for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+                const full = path.join(dir, entry.name);
+                if (entry.isDirectory()) walk(full);
+                else if (entry.isFile()) {
+                  const size = fs.statSync(full).size;
+                  total += size;
+                  if (size >= MAX_FILE) {
+                    throw new Error(`File exceeds GitHub Pages 100 MB limit: ${full} (${size} bytes)`);
+                  }
+                }
+              }
+            }
+            walk("dist");
+            if (total >= MAX_TOTAL) {
+              throw new Error(`Site exceeds GitHub Pages 1 GB limit (${total} bytes)`);
+            }
+            console.log(`GitHub Pages limits OK: total ${(total / (1024 * 1024)).toFixed(2)} MB`);
+          '
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
