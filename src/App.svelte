@@ -516,7 +516,7 @@
 
   .coi-reload-btn {
     flex-shrink: 0;
-    min-height: 36px;
+    min-height: var(--touch-target);
     padding: 0 var(--space-3);
     border-radius: var(--radius-sm);
     border: 1px solid var(--border-subtle);

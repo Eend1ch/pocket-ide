@@ -579,7 +579,7 @@
     padding: 0 var(--space-4);
     border-radius: var(--radius-md);
     background-color: var(--accent);
-    color: #ffffff;
+    color: var(--accent-fg);
     font-size: 0.9375rem;
     font-weight: 600;
     display: inline-flex;

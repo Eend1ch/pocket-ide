@@ -155,6 +155,12 @@
         (settings.accessoryBarMode === 'auto' && !hardwareKeyboardDetected)),
   );
 
+  $effect(() => {
+    if (project.lang !== 'web' && activeTab === 'preview') {
+      activeTab = 'code';
+    }
+  });
+
   function isLikelyBinary(relPath: string, bytes: Uint8Array): boolean {
     const ext = relPath.split('.').pop()?.toLowerCase() ?? '';
     if (BINARY_EXTENSIONS.has(ext)) {
@@ -1086,7 +1092,6 @@
       >
         <span class="file-pill-project">{project.name}</span>
         {#if activeFile}
-          <span class="file-pill-sep">/</span>
           <span class="file-pill-name mono" data-testid="active-file-label">
             {activeFile}
           </span>
@@ -1321,17 +1326,19 @@
       >
         {$t('workspace.tabs.output')}
       </button>
-      <button
-        type="button"
-        role="tab"
-        class="bottom-tab touch-target"
-        class:is-active={activeTab === 'preview'}
-        aria-selected={activeTab === 'preview'}
-        data-testid="tab-preview"
-        onclick={() => void switchTab('preview')}
-      >
-        {$t('workspace.tabs.preview')}
-      </button>
+      {#if project.lang === 'web'}
+        <button
+          type="button"
+          role="tab"
+          class="bottom-tab touch-target"
+          class:is-active={activeTab === 'preview'}
+          aria-selected={activeTab === 'preview'}
+          data-testid="tab-preview"
+          onclick={() => void switchTab('preview')}
+        >
+          {$t('workspace.tabs.preview')}
+        </button>
+      {/if}
       <button
         type="button"
         role="tab"
@@ -1480,13 +1487,17 @@
   .file-pill {
     min-height: var(--touch-target);
     min-width: 0;
-    padding: 0 var(--space-2);
+    max-width: 100%;
+    padding: 4px var(--space-2);
     border-radius: var(--radius-sm);
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 1px;
     color: var(--text-primary);
     overflow: hidden;
+    text-align: left;
   }
 
   .file-pill:hover {
@@ -1494,22 +1505,21 @@
   }
 
   .file-pill-project {
-    font-size: 0.8125rem;
-    font-weight: 600;
-    color: var(--text-secondary);
-    white-space: nowrap;
-    flex-shrink: 0;
-  }
-
-  .file-pill-sep {
+    max-width: 100%;
+    font-size: 0.6875rem;
+    line-height: 1.15;
+    font-weight: 500;
     color: var(--text-muted);
-    font-size: 0.8125rem;
-    flex-shrink: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .file-pill-name {
-    font-size: 0.8125rem;
-    font-weight: 600;
+    max-width: 100%;
+    font-size: 0.875rem;
+    line-height: 1.25;
+    font-weight: 650;
     color: var(--text-primary);
     white-space: nowrap;
     overflow: hidden;
@@ -1544,8 +1554,8 @@
   }
 
   .banner-close {
-    min-width: 36px;
-    min-height: 36px;
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
     font-size: 1.125rem;
     color: inherit;
   }
@@ -1643,7 +1653,7 @@
     padding: 0 var(--space-4);
     border-radius: var(--radius-pill);
     background-color: var(--color-emerald);
-    color: #06210e;
+    color: var(--bg-primary);
     font-size: 0.875rem;
     font-weight: 700;
     display: inline-flex;

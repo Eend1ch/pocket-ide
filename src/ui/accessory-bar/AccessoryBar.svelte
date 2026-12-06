@@ -568,7 +568,7 @@
   .next-btn {
     background-color: var(--accent);
     border-color: var(--accent);
-    color: #ffffff;
+    color: var(--accent-fg);
     font-size: 0.8125rem;
     font-weight: 650;
     padding: 0 12px;
@@ -610,7 +610,7 @@
 
   .variant-btn:active {
     background-color: var(--accent);
-    color: #ffffff;
+    color: var(--accent-fg);
   }
 
   .snippet-popover {
