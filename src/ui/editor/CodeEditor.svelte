@@ -13,7 +13,12 @@
     defaultKeymap,
     history,
     historyKeymap,
+    indentLess,
+    indentMore,
     indentWithTab,
+    copyLineDown,
+    moveLineDown,
+    moveLineUp,
     redo,
     toggleComment,
     undo,
@@ -60,6 +65,8 @@
   import {
     applyAccessoryInsert,
     computeSmartEnterIndent,
+    findLineRangeAt,
+    findWordRangeAt,
     isTouchCoarsePointer,
     normalizeSmartPunctuation,
   } from './mobile-input';
@@ -499,7 +506,71 @@
       });
     }
 
+    let multiTapCount = 0;
+    let lastMultiTapMs = 0;
+    let lastMultiTapX = 0;
+    let lastMultiTapY = 0;
+    let multiTapTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const handleContentTouchEnd = (event: TouchEvent) => {
+      if (event.touches.length > 0 || event.changedTouches.length !== 1 || !view) {
+        multiTapCount = 0;
+        return;
+      }
+      const touch = event.changedTouches[0];
+      if (!touch) return;
+      const now = Date.now();
+      const nearPrev =
+        now - lastMultiTapMs <= 340 &&
+        Math.hypot(touch.clientX - lastMultiTapX, touch.clientY - lastMultiTapY) <= 28;
+      multiTapCount = nearPrev ? multiTapCount + 1 : 1;
+      lastMultiTapMs = now;
+      lastMultiTapX = touch.clientX;
+      lastMultiTapY = touch.clientY;
+
+      if (multiTapCount < 2 || multiTapCount > 3) return;
+      const targetTapCount = multiTapCount;
+      const coords = { x: touch.clientX, y: touch.clientY };
+      if (multiTapTimer !== null) {
+        clearTimeout(multiTapTimer);
+      }
+      multiTapTimer = setTimeout(() => {
+        multiTapTimer = null;
+        if (!view || !view.hasFocus) return;
+        const main = view.state.selection.main;
+        const pos = view.posAtCoords(coords) ?? main.head;
+        const docStr = view.state.doc.toString();
+        if (targetTapCount === 2 && main.empty) {
+          const wordRange = findWordRangeAt(docStr, pos);
+          if (wordRange.to > wordRange.from) {
+            view.dispatch({
+              selection: EditorSelection.range(wordRange.from, wordRange.to),
+            });
+          }
+        } else if (targetTapCount === 3) {
+          const lineRange = findLineRangeAt(docStr, pos);
+          if (
+            lineRange.to > lineRange.from &&
+            (main.empty ||
+              main.to - main.from < lineRange.to - lineRange.from)
+          ) {
+            view.dispatch({
+              selection: EditorSelection.range(lineRange.from, lineRange.to),
+            });
+          }
+        }
+      }, 45);
+    };
+
+    view.contentDOM.addEventListener('touchend', handleContentTouchEnd, {
+      passive: true,
+    });
+
     return () => {
+      if (multiTapTimer !== null) {
+        clearTimeout(multiTapTimer);
+      }
+      view?.contentDOM.removeEventListener('touchend', handleContentTouchEnd);
       detachPinchMove();
       if (containerEl) {
         containerEl.removeEventListener('touchstart', handleTouchStart);
@@ -633,7 +704,9 @@
       scrollIntoView: true,
       userEvent: 'input.type',
     });
-    view.focus();
+    if (!view.hasFocus) {
+      view.focus();
+    }
   }
 
   export function getSelectionInfo(): { from: number; to: number; text: string } {
@@ -662,32 +735,98 @@
         cursorLineDown(view);
         break;
     }
-    view.focus();
+    if (!view.hasFocus) {
+      view.focus();
+    }
   }
 
   export function undoAction(): void {
     if (!view || readOnly || isBinaryContent) return;
     undo(view);
-    view.focus();
+    if (!view.hasFocus) {
+      view.focus();
+    }
   }
 
   export function redoAction(): void {
     if (!view || readOnly || isBinaryContent) return;
     redo(view);
-    view.focus();
+    if (!view.hasFocus) {
+      view.focus();
+    }
+  }
+
+  export function indentSelection(): void {
+    if (!view || readOnly || isBinaryContent) return;
+    indentMore(view);
+    if (!view.hasFocus) {
+      view.focus();
+    }
+  }
+
+  export function outdentSelection(): void {
+    if (!view || readOnly || isBinaryContent) return;
+    indentLess(view);
+    if (!view.hasFocus) {
+      view.focus();
+    }
+  }
+
+  export function toggleCommentSelection(): void {
+    if (!view || readOnly || isBinaryContent) return;
+    toggleComment(view);
+    if (!view.hasFocus) {
+      view.focus();
+    }
+  }
+
+  export function duplicateLineAction(): void {
+    if (!view || readOnly || isBinaryContent) return;
+    copyLineDown(view);
+    if (!view.hasFocus) {
+      view.focus();
+    }
+  }
+
+  export function moveLineUpAction(): void {
+    if (!view || readOnly || isBinaryContent) return;
+    moveLineUp(view);
+    if (!view.hasFocus) {
+      view.focus();
+    }
+  }
+
+  export function moveLineDownAction(): void {
+    if (!view || readOnly || isBinaryContent) return;
+    moveLineDown(view);
+    if (!view.hasFocus) {
+      view.focus();
+    }
+  }
+
+  export function scrollCaretIntoView(): void {
+    if (!view || isBinaryContent) return;
+    const head = view.state.selection.main.head;
+    view.dispatch({
+      effects: EditorView.scrollIntoView(head, { y: 'center' }),
+    });
   }
 
   export function insertSnippetKind(kind: SnippetKind): void {
     if (!view || readOnly || isBinaryContent) return;
     const lang = detectEditorLang(filePath);
     applySnippet(view, lang, kind);
-    view.focus();
+    if (!view.hasFocus) {
+      view.focus();
+    }
   }
 
   export function nextSnippetTabstop(): void {
     if (!view || readOnly || isBinaryContent) return;
     nextSnippetField(view);
-    view.focus();
+    if (!view.hasFocus) {
+      view.focus();
+    }
   }
 
   export function jumpToLine(line: number, col?: number): void {
@@ -763,6 +902,12 @@
   .cm-host :global(.cm-editor) {
     height: 100%;
     width: 100%;
+  }
+
+  .cm-host :global(.cm-content),
+  .cm-host :global(.cm-line) {
+    -webkit-user-select: text;
+    user-select: text;
   }
 
   .font-size-hud {

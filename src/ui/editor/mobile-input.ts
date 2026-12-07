@@ -176,3 +176,66 @@ export function isTouchCoarsePointer(): boolean {
   }
   return false;
 }
+
+export interface TextRange {
+  from: number;
+  to: number;
+}
+
+function isWordChar(ch: string): boolean {
+  return /[A-Za-z0-9_$]/.test(ch);
+}
+
+/**
+ * Computes word boundaries around a cursor offset cleanly (falling back to
+ * contiguous non-whitespace characters if tapping punctuation or symbols).
+ */
+export function findWordRangeAt(doc: string, rawPos: number): TextRange {
+  if (!doc) return { from: 0, to: 0 };
+  const pos = Math.max(0, Math.min(rawPos, doc.length));
+
+  let anchor = pos;
+  if (anchor === doc.length && anchor > 0) {
+    anchor -= 1;
+  } else if (
+    anchor > 0 &&
+    !isWordChar(doc[anchor] ?? '') &&
+    isWordChar(doc[anchor - 1] ?? '')
+  ) {
+    anchor -= 1;
+  }
+
+  const ch = doc[anchor] ?? '';
+  if (/\s/.test(ch)) {
+    return { from: pos, to: pos };
+  }
+
+  const matcher = isWordChar(ch)
+    ? isWordChar
+    : (c: string) => Boolean(c) && !/\s/.test(c) && !isWordChar(c);
+
+  let from = anchor;
+  while (from > 0 && matcher(doc[from - 1] ?? '')) {
+    from -= 1;
+  }
+  let to = anchor + 1;
+  while (to < doc.length && matcher(doc[to] ?? '')) {
+    to += 1;
+  }
+  return { from, to };
+}
+
+/**
+ * Computes start-to-end character offsets of the line containing `rawPos`
+ * (excluding the trailing newline character).
+ */
+export function findLineRangeAt(doc: string, rawPos: number): TextRange {
+  if (!doc) return { from: 0, to: 0 };
+  const pos = Math.max(0, Math.min(rawPos, doc.length));
+  const prevNl = doc.lastIndexOf('\n', Math.max(0, pos - 1));
+  const from = prevNl === -1 ? 0 : prevNl + 1;
+  const nextNl = doc.indexOf('\n', pos);
+  const to = nextNl === -1 ? doc.length : nextNl;
+  return { from, to };
+}
+

@@ -538,4 +538,11 @@ export const en: TranslationDict = {
   'perf.fps': 'FPS',
   'perf.longTasks': 'Long tasks',
   'perf.inputDelay': 'Input delay',
+
+  'editor.sel.indent': 'Indent',
+  'editor.sel.outdent': 'Outdent',
+  'editor.sel.comment': 'Comment',
+  'editor.sel.duplicate': 'Duplicate',
+  'editor.sel.moveUp': 'Move ↑',
+  'editor.sel.moveDown': 'Move ↓',
 };

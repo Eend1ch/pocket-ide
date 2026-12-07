@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   applyAccessoryInsert,
   computeSmartEnterIndent,
+  findLineRangeAt,
+  findWordRangeAt,
   normalizeSmartPunctuation,
 } from './mobile-input';
 
@@ -71,5 +73,14 @@ describe('mobile code input helpers', () => {
       insert: '(',
       cursorOffset: 1,
     });
+  });
+
+  it('finds word and full-line selection bounds accurately', () => {
+    const code = 'def hello_world(arg):\n  return arg + 1';
+    expect(findWordRangeAt(code, 6)).toEqual({ from: 4, to: 15 });
+    expect(findWordRangeAt(code, 15)).toEqual({ from: 4, to: 15 });
+    expect(findWordRangeAt(code, 20)).toEqual({ from: 19, to: 21 });
+    expect(findLineRangeAt(code, 6)).toEqual({ from: 0, to: 21 });
+    expect(findLineRangeAt(code, 25)).toEqual({ from: 22, to: 38 });
   });
 });

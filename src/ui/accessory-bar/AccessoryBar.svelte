@@ -15,6 +15,7 @@
   interface Props {
     lang: string;
     visible: boolean;
+    selectionVisible?: boolean;
     hasNextTabstop?: boolean;
     keyboardOpen?: boolean;
     keyboardInset?: number;
@@ -25,11 +26,18 @@
     onTriggerSnippet?: (kind: SnippetKind) => void;
     onNextTabstop?: () => void;
     onDismissKeyboard?: () => void;
+    onIndent?: () => void;
+    onOutdent?: () => void;
+    onToggleComment?: () => void;
+    onDuplicateLine?: () => void;
+    onMoveLineUp?: () => void;
+    onMoveLineDown?: () => void;
   }
 
   let {
     lang,
     visible,
+    selectionVisible = false,
     hasNextTabstop = false,
     keyboardOpen = false,
     keyboardInset = 0,
@@ -40,6 +48,12 @@
     onTriggerSnippet,
     onNextTabstop,
     onDismissKeyboard,
+    onIndent,
+    onOutdent,
+    onToggleComment,
+    onDuplicateLine,
+    onMoveLineUp,
+    onMoveLineDown,
   }: Props = $props();
 
   const LONG_PRESS_MS = 380;
@@ -222,8 +236,8 @@
   });
 </script>
 
-{#if visible}
-  {#if variantPicker}
+{#if visible || selectionVisible}
+  {#if visible && variantPicker}
     <div
       class="variant-picker"
       bind:this={variantPickerEl}
@@ -256,7 +270,7 @@
     data-testid="accessory-bar"
     style:bottom={keyboardOpen ? `${keyboardInset}px` : undefined}
   >
-    {#if snippetMenuOpen}
+    {#if visible && snippetMenuOpen}
       <div
         class="snippet-popover"
         role="menu"
@@ -280,7 +294,73 @@
       </div>
     {/if}
 
-    <div class="accessory-strip" data-testid="accessory-symbol-strip">
+    {#if selectionVisible}
+      <div class="selection-strip" role="toolbar" data-testid="selection-strip">
+        <button
+          type="button"
+          class="sel-btn"
+          tabindex="-1"
+          data-testid="selection-indent"
+          onmousedown={preventToolbarFocusLoss}
+          onclick={() => onIndent?.()}
+        >
+          {$t('editor.sel.indent')}
+        </button>
+        <button
+          type="button"
+          class="sel-btn"
+          tabindex="-1"
+          data-testid="selection-outdent"
+          onmousedown={preventToolbarFocusLoss}
+          onclick={() => onOutdent?.()}
+        >
+          {$t('editor.sel.outdent')}
+        </button>
+        <button
+          type="button"
+          class="sel-btn"
+          tabindex="-1"
+          data-testid="selection-comment"
+          onmousedown={preventToolbarFocusLoss}
+          onclick={() => onToggleComment?.()}
+        >
+          {$t('editor.sel.comment')}
+        </button>
+        <button
+          type="button"
+          class="sel-btn"
+          tabindex="-1"
+          data-testid="selection-duplicate"
+          onmousedown={preventToolbarFocusLoss}
+          onclick={() => onDuplicateLine?.()}
+        >
+          {$t('editor.sel.duplicate')}
+        </button>
+        <button
+          type="button"
+          class="sel-btn"
+          tabindex="-1"
+          data-testid="selection-move-up"
+          onmousedown={preventToolbarFocusLoss}
+          onclick={() => onMoveLineUp?.()}
+        >
+          {$t('editor.sel.moveUp')}
+        </button>
+        <button
+          type="button"
+          class="sel-btn"
+          tabindex="-1"
+          data-testid="selection-move-down"
+          onmousedown={preventToolbarFocusLoss}
+          onclick={() => onMoveLineDown?.()}
+        >
+          {$t('editor.sel.moveDown')}
+        </button>
+      </div>
+    {/if}
+
+    {#if visible}
+      <div class="accessory-strip" data-testid="accessory-symbol-strip">
       <button
         type="button"
         class="key-btn icon-btn"
@@ -447,6 +527,7 @@
         </button>
       {/if}
     </div>
+    {/if}
   </div>
 {/if}
 
@@ -471,6 +552,46 @@
     right: 0;
     z-index: 60;
     padding-bottom: 4px;
+  }
+
+  .selection-strip {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    touch-action: pan-x;
+    padding: 1px 2px 3px;
+  }
+
+  .selection-strip::-webkit-scrollbar {
+    display: none;
+  }
+
+  .sel-btn {
+    flex: 0 0 auto;
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
+    height: var(--touch-target);
+    padding: 0 11px;
+    border-radius: var(--radius-pill);
+    background-color: var(--accent-soft);
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    font-size: 0.78rem;
+    font-weight: 650;
+    white-space: nowrap;
+    touch-action: pan-x;
+  }
+
+  .sel-btn:active {
+    background-color: var(--accent);
+    color: var(--accent-fg);
   }
 
   .accessory-strip {

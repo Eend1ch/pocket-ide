@@ -181,6 +181,27 @@
     activeTab === 'code' && editorFocused && keyboardOpen,
   );
 
+  const selectionStripVisible = $derived(
+    activeTab === 'code' &&
+      activeFile !== null &&
+      !isBinaryFile &&
+      !drawerOpen &&
+      !quickOpen &&
+      !consentOpen &&
+      hasEditorSelection,
+  );
+
+  let wasKeyboardOpen = false;
+  $effect(() => {
+    const isNowOpen = keyboardOpen;
+    if (isNowOpen && !wasKeyboardOpen && editorFocused && activeTab === 'code') {
+      window.requestAnimationFrame(() => {
+        editorRef?.scrollCaretIntoView();
+      });
+    }
+    wasKeyboardOpen = isNowOpen;
+  });
+
   $effect(() => {
     if (project.lang !== 'web' && activeTab === 'preview') {
       activeTab = 'code';
@@ -1338,7 +1359,7 @@
   <main
     class="ws-stage"
     style:padding-bottom={keyboardOpen && activeTab === 'code'
-      ? `${keyboardInset + (accessoryVisible ? 54 : 0)}px`
+      ? `${keyboardInset + (accessoryVisible ? 54 : 0) + (selectionStripVisible ? 50 : 0)}px`
       : undefined}
   >
     <div class="stage-pane" class:is-hidden={activeTab !== 'code'}>
@@ -1487,6 +1508,7 @@
   <AccessoryBar
     lang={project.lang}
     visible={accessoryVisible}
+    selectionVisible={selectionStripVisible}
     {hasNextTabstop}
     {keyboardOpen}
     {keyboardInset}
@@ -1497,6 +1519,12 @@
     onTriggerSnippet={(kind: SnippetKind) => editorRef?.insertSnippetKind(kind)}
     onNextTabstop={() => editorRef?.nextSnippetTabstop()}
     onDismissKeyboard={() => editorRef?.blur()}
+    onIndent={() => editorRef?.indentSelection()}
+    onOutdent={() => editorRef?.outdentSelection()}
+    onToggleComment={() => editorRef?.toggleCommentSelection()}
+    onDuplicateLine={() => editorRef?.duplicateLineAction()}
+    onMoveLineUp={() => editorRef?.moveLineUpAction()}
+    onMoveLineDown={() => editorRef?.moveLineDownAction()}
   />
 
   <nav

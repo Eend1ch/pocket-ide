@@ -494,6 +494,13 @@ export interface TranslationDict {
   'perf.fps': string;
   'perf.longTasks': string;
   'perf.inputDelay': string;
+
+  'editor.sel.indent': string;
+  'editor.sel.outdent': string;
+  'editor.sel.comment': string;
+  'editor.sel.duplicate': string;
+  'editor.sel.moveUp': string;
+  'editor.sel.moveDown': string;
 }
 
 export type TranslationKey = keyof TranslationDict;

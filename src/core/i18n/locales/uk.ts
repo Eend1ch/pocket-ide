@@ -539,4 +539,11 @@ export const uk: TranslationDict = {
   'perf.fps': 'FPS',
   'perf.longTasks': 'Довгі завдання',
   'perf.inputDelay': 'Затримка вводу',
+
+  'editor.sel.indent': 'Відступ +',
+  'editor.sel.outdent': 'Відступ −',
+  'editor.sel.comment': 'Комент.',
+  'editor.sel.duplicate': 'Дубл. ряд.',
+  'editor.sel.moveUp': 'Вгору ↑',
+  'editor.sel.moveDown': 'Донизу ↓',
 };
