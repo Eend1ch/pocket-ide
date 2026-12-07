@@ -792,8 +792,13 @@
 
 <style>
   .app-root {
-    min-height: 100%;
+    position: fixed;
+    inset: 0;
+    height: 100dvh;
     width: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
     background-color: var(--bg-primary);
   }
 

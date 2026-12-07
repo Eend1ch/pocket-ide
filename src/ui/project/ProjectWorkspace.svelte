@@ -1619,7 +1619,9 @@
 
 <style>
   .workspace-shell {
-    height: 100dvh;
+    flex: 1 1 auto;
+    min-height: 0;
+    height: 100%;
     width: 100%;
     display: flex;
     flex-direction: column;
@@ -1633,8 +1635,10 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-2);
-    min-height: 52px;
-    padding: 4px var(--space-2);
+    min-height: calc(52px + env(safe-area-inset-top, 0px));
+    padding: calc(4px + env(safe-area-inset-top, 0px))
+      calc(var(--space-2) + env(safe-area-inset-right, 0px)) 4px
+      calc(var(--space-2) + env(safe-area-inset-left, 0px));
     background-color: var(--bg-header);
     border-bottom: 1px solid var(--border-hairline);
     backdrop-filter: blur(16px);
@@ -1818,7 +1822,9 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-2);
-    padding: 6px var(--space-3);
+    padding: 6px calc(var(--space-3) + env(safe-area-inset-right, 0px))
+      calc(6px + env(safe-area-inset-bottom, 0px))
+      calc(var(--space-3) + env(safe-area-inset-left, 0px));
     background-color: var(--bg-header);
     border-top: 1px solid var(--border-hairline);
     backdrop-filter: blur(16px);

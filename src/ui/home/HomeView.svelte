@@ -506,9 +506,12 @@
 
 <style>
   .home-shell {
-    min-height: 100%;
+    flex: 1 1 auto;
+    min-height: 0;
+    height: 100%;
     display: flex;
     flex-direction: column;
+    overflow: hidden;
     background-color: var(--bg-primary);
   }
 
@@ -525,9 +528,11 @@
   }
 
   .top-bar {
-    position: sticky;
-    top: 0;
+    flex: 0 0 auto;
     z-index: 20;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
     background-color: var(--bg-header);
     backdrop-filter: blur(18px);
     -webkit-backdrop-filter: blur(18px);
@@ -668,11 +673,16 @@
   }
 
   .home-main {
-    flex: 1 0 auto;
+    flex: 1 1 auto;
+    min-height: 0;
     width: 100%;
     max-width: 760px;
     margin: 0 auto;
-    padding: var(--space-4);
+    padding: var(--space-4) calc(var(--space-4) + env(safe-area-inset-right, 0px))
+      calc(var(--space-6) + env(safe-area-inset-bottom, 0px))
+      calc(var(--space-4) + env(safe-area-inset-left, 0px));
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
     display: flex;
     flex-direction: column;
     gap: var(--space-4);
