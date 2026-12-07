@@ -9,7 +9,7 @@ Run this checklist on a physical iPhone (iOS 18+ Safari) against the deployed Gi
 
 - **1.1 First visit & automatic reload**
   - Open `https://eend1ch.github.io/pocket-ide/` in Safari (fresh tab / cleared website data).
-  - Verify the isolation banner briefly appears (`Applying isolation headers…`) and the page automatically reloads once into an isolated session (banner disappears).
+  - Verify the isolation banner briefly appears (`Applying isolation headers...`) and the page automatically reloads once into an isolated session (banner disappears).
   - Result: `[ ] Pass  [ ] Fail`
   - Notes: ________________________________________________
 
@@ -55,7 +55,7 @@ Run this checklist on a physical iPhone (iOS 18+ Safari) against the deployed Gi
 
 - **3.2 Interactive `std::cin`**
   - Run a program reading from `std::cin` (e.g., the **C++ Console** template without pre-filled stdin, or a simple `std::string name; std::cin >> name; std::cout << "Hi " << name << "\n";`).
-  - Verify the **Program is waiting for input…** banner appears, type input into the stdin prompt, tap **Send**, and confirm the program resumes and prints the expected output.
+  - Verify the **Program is waiting for input...** banner appears, type input into the stdin prompt, tap **Send**, and confirm the program resumes and prints the expected output.
   - Result: `[ ] Pass  [ ] Fail`
   - Notes: ________________________________________________
 

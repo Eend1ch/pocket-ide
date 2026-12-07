@@ -393,7 +393,7 @@
 
                     <div class="card-meta">
                       <span>{$t('home.filesCount', { count: project.fileCount ?? 0 })}</span>
-                      <span class="meta-sep" aria-hidden="true">·</span>
+                      <span class="meta-sep" aria-hidden="true">|</span>
                       <span>
                         {$t('home.lastOpenedAt', {
                           time: formatRelativeTime(

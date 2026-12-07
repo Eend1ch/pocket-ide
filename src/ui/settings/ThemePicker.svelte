@@ -186,7 +186,7 @@
           <button
             type="button"
             class="preview-mode-btn"
-            aria-label={`${theme.name} · ${cardPreviewMode === 'dark' ? $t('settings.themeVariantDark') : $t('settings.themeVariantLight')}`}
+            aria-label={`${theme.name} | ${cardPreviewMode === 'dark' ? $t('settings.themeVariantDark') : $t('settings.themeVariantLight')}`}
             data-testid={`theme-preview-toggle-${theme.id}`}
             onclick={() => toggleCardPreviewMode(theme.id)}
           >

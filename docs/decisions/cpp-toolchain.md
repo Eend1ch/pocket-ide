@@ -18,7 +18,7 @@ PocketIDE v1 must compile and execute single- and multi-file C and C++20 project
 1. **`@yowasp/clang` (`22.0.0-git20695-13`) + `@bjorn3/browser_wasi_shim` (`0.4.2`)**
    - Ships an upstream LLVM/Clang 22 WASI toolchain (`clang`, `clang++`, `wasm-ld`, `ar`, etc.) with `wasi-libc` and `libc++` sysroot in `llvm-resources.tar` plus four compiled WebAssembly modules (`llvm.core.wasm` + `llvm.core2..4.wasm`).
    - Runs clang driver (`-c`, multi-TU `.o` compilation, link to `.wasm`) over an in-memory file tree with `stdout`/`stderr` byte callbacks.
-   - Pairs cleanly with `@bjorn3/browser_wasi_shim` (~10–12 KB gzipped) to execute the compiled WASI `.wasm` binary with custom synchronous `StdinFd` and streaming `StdoutFd`/`StderrFd`.
+   - Pairs cleanly with `@bjorn3/browser_wasi_shim` (~10-12 KB gzipped) to execute the compiled WASI `.wasm` binary with custom synchronous `StdinFd` and streaming `StdoutFd`/`StderrFd`.
 2. **`wasm-clang` (`binji` / `schell/wasm-clang`)**
    - Uses an older LLVM ~8/10 build without modern C++20 standard library parity and relies on bespoke Emscripten glue / MemFS conventions rather than maintained npm ES modules.
 3. **Emscripten WASM ports / remote compilation**

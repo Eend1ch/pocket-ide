@@ -559,7 +559,7 @@
                 <span class="engine-version mono">
                   {$t('storage.versionLabel', { version: engine.version })}
                 </span>
-                <span class="meta-dot" aria-hidden="true">·</span>
+                <span class="meta-dot" aria-hidden="true">|</span>
                 <span class="engine-size mono" data-testid={`engine-size-${engine.id}`}>
                   {#if engine.status === 'not_installed'}
                     {$t('storage.estimatedSize', {
@@ -701,7 +701,7 @@
                 {$t('storage.installing')} {getEngineNameById(bundleProgress.currentEngineId)}
               </span>
               <span class="progress-stats mono">
-                {bundleProgress.completedCount}/{bundleProgress.totalCount} · {formatBytes(bundleProgress.loadedBytes)} / {formatBytes(bundleProgress.totalBytes)} ({bundlePct}%)
+                {bundleProgress.completedCount}/{bundleProgress.totalCount} | {formatBytes(bundleProgress.loadedBytes)} / {formatBytes(bundleProgress.totalBytes)} ({bundlePct}%)
               </span>
             </div>
             <div

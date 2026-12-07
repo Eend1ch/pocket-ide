@@ -121,7 +121,7 @@
       <span class="offline-hint">
         {#if progress.currentFile}
           <span class="current-file mono">{progress.currentFile}</span>
-          <span aria-hidden="true"> · </span>
+          <span aria-hidden="true"> | </span>
         {/if}
         {$t('engine.downloadOfflineHint')}
       </span>

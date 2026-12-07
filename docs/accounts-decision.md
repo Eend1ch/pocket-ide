@@ -8,21 +8,21 @@ This document compares PocketIDE's **zero-backend GitHub Fine-Grained PAT privat
 
 | Dimension | GitHub Fine-Grained PAT (Current / Zero Backend) | Supabase (Auth + Postgres + Storage) | Firebase (Auth + Firestore + Cloud Storage) |
 | --- | --- | --- | --- |
-| **Backend infrastructure** | **None** — direct browser HTTPS calls to `https://api.github.com` | Managed project + Postgres RLS policies + Storage buckets | Managed Google Cloud project + Security Rules |
+| **Backend infrastructure** | **None** - direct browser HTTPS calls to `https://api.github.com` | Managed project + Postgres RLS policies + Storage buckets | Managed Google Cloud project + Security Rules |
 | **Account friction (iPhone PWA)** | Optional; developer pastes a single-repo PAT | Email/OTP or OAuth flow inside standalone PWA | Email/OTP or OAuth flow inside standalone PWA |
 | **Credential scope & blast radius** | Restricted to **1 named private repo**, `Contents: Read and write` only | User JWT scoped via Row-Level Security (RLS) to `auth.uid()` | Firebase ID token scoped via Firestore/Storage Rules |
 | **Data ownership & portability** | Plain UTF-8/JSON files inside a standard Git repo owned by the user | Exportable SQL/Storage via PocketIDE or Supabase APIs | Proprietary document schema + Cloud Storage blobs |
 | **Offline-first & conflict handling** | Full OPFS/IDB offline work; SHA-256 baseline + Last-Write-Wins hint + Keep Mine / Keep Remote modal | Custom local queue + timestamp/vector conflict resolver | Built-in Firestore offline cache (for metadata), still needs custom workspace file merge UI |
 | **Recurring cost & maintenance** | **\$0/month**, zero servers, zero SLA burden on PocketIDE | Free tier pauses inactive projects after 7 days; \$25+/mo Pro for production | Generous Spark free tier (no pause); Blaze pay-as-you-go if Storage scales |
 | **Privacy & CSP posture** | Strict CSP (`connect-src` allows `api.github.com` only); zero third-party SDK scripts | Requires Supabase SDK or direct REST + `*.supabase.co` in CSP | Requires Firebase SDK (`gstatic` / `googleapis.com` / `firebaseapp.com`) and larger bundle |
-| **Binary / large project limits** | GitHub Contents API ~1 MB–100 MB per file; slower per-file HTTP PUTs for large repos | Multi-GB Storage buckets with resumable/signed uploads | Multi-GB Cloud Storage buckets |
+| **Binary / large project limits** | GitHub Contents API ~1 MB-100 MB per file; slower per-file HTTP PUTs for large repos | Multi-GB Storage buckets with resumable/signed uploads | Multi-GB Cloud Storage buckets |
 
 ---
 
 ## Option 1: GitHub Fine-Grained PAT Sync (Implemented in Section G)
 
 ### How it works
-1. PocketIDE remains **100% usable with zero account** — all projects live locally in OPFS (`IdbWorkspace` fallback on private browsing).
+1. PocketIDE remains **100% usable with zero account** - all projects live locally in OPFS (`IdbWorkspace` fallback on private browsing).
 2. If the user opts in under **Settings -> Sync**:
    - The user creates a **Fine-grained Personal Access Token** scoped to:
      - **Repository access**: *Only select repositories* -> **1 private repository**
@@ -33,8 +33,8 @@ This document compares PocketIDE's **zero-backend GitHub Fine-Grained PAT privat
 
 ### Strengths
 - **Zero backend ops**: Zero auth server, zero database migrations, zero privacy-policy/GDPR data-controller footprint, and **$0 cost forever** on GitHub Pages.
-- **Git version history for free**: Every sync is a real Git commit on the user's private repo — even accidental overwrites can be recovered in Git history.
-- **Tiny bundle footprint**: ~3–5 KB gzip lazy-loaded chunk; no vendor auth SDK in the critical path.
+- **Git version history for free**: Every sync is a real Git commit on the user's private repo - even accidental overwrites can be recovered in Git history.
+- **Tiny bundle footprint**: ~3-5 KB gzip lazy-loaded chunk; no vendor auth SDK in the critical path.
 - **CSP cleanliness**: No third-party scripts or iframes needed.
 
 ### Limitations
@@ -65,7 +65,7 @@ This document compares PocketIDE's **zero-backend GitHub Fine-Grained PAT privat
 - **Mature identity UI & Apple Sign-In**: Works smoothly if you eventually ship a wrapped Capacitor/native iOS app alongside the PWA.
 
 ### Weaknesses / Trade-offs
-- **Heavy SDK footprint & CSP impact**: Firebase Web SDK is noticeably heavier than REST calls, and popup/redirect OAuth flows require subtle COOP/COEP workarounds! Crucially, PocketIDE sets `Cross-Origin-Opener-Policy: same-origin` for `SharedArrayBuffer` / WASI / Pyodide — **COOP `same-origin` breaks cross-origin OAuth popups (`window.opener` is severed)** unless a separate non-isolated callback flow or OTP code exchange is built.
+- **Heavy SDK footprint & CSP impact**: Firebase Web SDK is noticeably heavier than REST calls, and popup/redirect OAuth flows require subtle COOP/COEP workarounds! Crucially, PocketIDE sets `Cross-Origin-Opener-Policy: same-origin` for `SharedArrayBuffer` / WASI / Pyodide - **COOP `same-origin` breaks cross-origin OAuth popups (`window.opener` is severed)** unless a separate non-isolated callback flow or OTP code exchange is built.
 - **NoSQL query limits & billing unpredictability**: Poorly throttled auto-sync loops on mobile Safari can spike Firestore document write charges quickly.
 
 ---

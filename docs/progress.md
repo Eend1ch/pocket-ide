@@ -1,9 +1,9 @@
 # PocketIDE Implementation Progress
 
-## Phase 0 — Project Skeleton, PWA, Unified COI Service Worker, 3-Language i18n & CI Deploy
+## Phase 0 - Project Skeleton, PWA, Unified COI Service Worker, 3-Language i18n & CI Deploy
 
 ### Summary of What Was Built
-- Placed specification in `CLAUDE.md` with project directives (English engineering/docs, 3-language UI `en`/`ru`/`uk`, self-hosted engine asset layout, Phases 0–6 guardrail).
+- Placed specification in `CLAUDE.md` with project directives (English engineering/docs, 3-language UI `en`/`ru`/`uk`, self-hosted engine asset layout, Phases 0-6 guardrail).
 - Scaffolded Svelte 5 + Vite 8 + TypeScript 5.9 (`strict: true`, `noUncheckedIndexedAccess: true`) project with Vitest 5 and Playwright 1.65.2 (`webkit` iPhone 15 emulation).
 - Implemented unified classic-IIFE Service Worker (`src/sw.ts`, `src/sw.helpers.ts`) built via `vite.sw.config.ts`:
   - Injects `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp`, and `Cross-Origin-Resource-Policy: same-origin` on non-opaque same-origin responses so `SharedArrayBuffer` works on GitHub Pages without custom server headers.
@@ -22,9 +22,9 @@
 - `npm run check`: 0 errors, 0 warnings.
 - `npm test`: 29/29 unit tests passed (`sw.helpers.test.ts`, `i18n.test.ts`).
 - `npm run size`: Core bundle **27.67 KB gzip** (82.73 KB raw; limit 500.00 KB gzip).
-- `npm run test:e2e`: WebKit iPhone 15 passed (`e2e/phase0-pwa-coi.spec.ts` — verified `crossOriginIsolated === true`, `SharedArrayBuffer`, manifest/icons, `EN/RU/UK` switching, zero horizontal overflow, and offline reload isolation).
+- `npm run test:e2e`: WebKit iPhone 15 passed (`e2e/phase0-pwa-coi.spec.ts` - verified `crossOriginIsolated === true`, `SharedArrayBuffer`, manifest/icons, `EN/RU/UK` switching, zero horizontal overflow, and offline reload isolation).
 
-## Phase 1 — Workspace (OPFS + IDB Fallback), MetaStore, Projects, CodeMirror 6, Accessory Bar & Import/Export
+## Phase 1 - Workspace (OPFS + IDB Fallback), MetaStore, Projects, CodeMirror 6, Accessory Bar & Import/Export
 
 ### Summary of What Was Built
 - Implemented strict `Workspace` abstraction (`src/core/workspace/`):
@@ -48,7 +48,7 @@
 - `npm run size`: Core bundle **317.40 KB gzip** (954.98 KB raw; limit 500.00 KB gzip).
 - `npm run test:e2e`: 3/3 WebKit iPhone 15 tests passed (`phase0-pwa-coi.spec.ts` + `phase1-files-editor.spec.ts` covering OPFS reload persistence, path traversal rejection, Private Browsing IDB fallback, and EN/RU/UK switching).
 
-## Phase 2 — Live Web Preview (Service Worker OPFS) & TypeScript (`esbuild-wasm`)
+## Phase 2 - Live Web Preview (Service Worker OPFS) & TypeScript (`esbuild-wasm`)
 
 ### Summary of What Was Built
 - Extended Service Worker (`src/sw.ts`, `src/sw.helpers.ts`) with full `/preview/<projectId>/<relPath...>` handling:
@@ -73,7 +73,7 @@
 - `npm run size`: Core bundle **338.84 KB gzip** (1026.94 KB raw; limit 500.00 KB gzip).
 - `npm run test:e2e`: 5/5 WebKit iPhone 15 tests passed (`phase0-pwa-coi.spec.ts`, `phase1-files-editor.spec.ts`, `phase2-web-typescript.spec.ts`).
 
-## Phase 3 — Python Runtime (`pyodide@0.29.5`), Interactive `input()`, Stop & Project I/O
+## Phase 3 - Python Runtime (`pyodide@0.29.5`), Interactive `input()`, Stop & Project I/O
 
 ### Summary of What Was Built
 - Installed `pyodide@0.29.5` and updated `scripts/copy-engines.mjs` to copy its 5 self-hosted runtime files (`pyodide.mjs`, `pyodide.asm.js`, `pyodide.asm.wasm`, `python_stdlib.zip`, `pyodide-lock.json`) into `dist/engines/python-0.29.5/`.
@@ -94,11 +94,11 @@
 - `npm run size`: Core bundle **345.71 KB gzip** (1052.90 KB raw; limit 500.00 KB gzip).
 - `npm run test:e2e`: 6/6 WebKit iPhone 15 tests passed (`phase0-pwa-coi.spec.ts`, `phase1-files-editor.spec.ts`, `phase2-web-typescript.spec.ts`, `phase3-python.spec.ts`).
 
-## Phase 4 — C / C++ Toolchain (`@yowasp/clang` + `@bjorn3/browser_wasi_shim`)
+## Phase 4 - C / C++ Toolchain (`@yowasp/clang` + `@bjorn3/browser_wasi_shim`)
 
 ### Summary of What Was Built
 - Evaluated WebKit-compatible C/C++ browser toolchains and recorded the ADR in `docs/decisions/cpp-toolchain.md`.
-- Installed `@yowasp/clang@^22.0.0-git20695-13` and `@bjorn3/browser_wasi_shim@^0.4.2`, updated `scripts/copy-engines.mjs` to copy the 6 self-hosted Clang/LLVM assets (`bundle.js`, `llvm.core{,2,3,4}.wasm`, `llvm-resources.tar` — 104,399,981 bytes total) into `dist/engines/cpp-22.0.0-git20695-13/`, added `.tar` MIME handling in `vite.config.ts` and `src/core/engines/cache.ts`, and registered `cpp` in `src/core/engines/manifest.ts`.
+- Installed `@yowasp/clang@^22.0.0-git20695-13` and `@bjorn3/browser_wasi_shim@^0.4.2`, updated `scripts/copy-engines.mjs` to copy the 6 self-hosted Clang/LLVM assets (`bundle.js`, `llvm.core{,2,3,4}.wasm`, `llvm-resources.tar` - 104,399,981 bytes total) into `dist/engines/cpp-22.0.0-git20695-13/`, added `.tar` MIME handling in `vite.config.ts` and `src/core/engines/cache.ts`, and registered `cpp` in `src/core/engines/manifest.ts`.
 - Optimized `src/core/engines/cache.ts` to prefer `Content-Length` headers over full buffer reads and store downloaded chunks via single-allocation `Blob` responses, keeping peak memory near 1x for 74 MB+ WASM assets.
 - Implemented incremental compilation & caching (`src/adapters/cpp/{build-cache,compiler,diagnostics}.ts`):
   - Resolves `sources` globs (`src/**/*.cpp`), discovers transitive `#include "..."` dependencies recursively, and hashes compiler version, compiler mode, normalized flags, source bytes, and transitive header bytes with SHA-256 into `.cache/build/<projectId>/<hash>.o`.
@@ -118,7 +118,7 @@
 - `npm run size`: Core bundle **358.78 KB gzip** (1103.91 KB raw; limit 500.00 KB gzip).
 - `PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright npm run test:e2e`: 7/7 WebKit iPhone 15 tests passed (`phase0-pwa-coi.spec.ts` through `phase4-cpp.spec.ts`).
 
-## Phase 5 — Engine Manager, Storage UI & Heavy-Worker Eviction
+## Phase 5 - Engine Manager, Storage UI & Heavy-Worker Eviction
 
 ### Summary of What Was Built
 - Extended `src/core/engines/cache.ts` with cache inventory & cleanup utilities (`parseEngineCacheNameInfo`, `measureCacheSizeByName` honoring `Content-Length` without buffering huge WASM assets, `listEngineCachesForId`, `removeStaleEngineCaches`, `removeEngineCachesForId`, and `clearAllEngineCaches`).
@@ -139,7 +139,7 @@
 - `npm run size`: Core bundle **369.18 KB gzip** (1151.50 KB raw; limit 500.00 KB gzip).
 - `PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright npm run test:e2e`: 8/8 WebKit iPhone 15 tests passed (`phase0-pwa-coi.spec.ts` through `phase5-engine-manager.spec.ts`).
 
-## Phase 6 — Python Memory Visualizer (`sys.settrace` & SVG Reference Graph)
+## Phase 6 - Python Memory Visualizer (`sys.settrace` & SVG Reference Graph)
 
 ### Summary of What Was Built
 - Designed language-agnostic execution trace schema (`src/core/trace/types.ts`) and step-diff / navigation helpers (`src/core/trace/diff.ts`, `diff.test.ts`), and added optional `trace?(project, ws, io, limits)` on `LanguageAdapter` (`src/core/engines/types.ts`).
