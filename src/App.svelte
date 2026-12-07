@@ -17,6 +17,7 @@
     parseNavHash,
     type NavState,
   } from './core/navigation/history';
+  import { createTapCounter } from './core/perf/metrics';
   import { registerPreviewBridge } from './core/preview/sw-bridge';
   import {
     THEME_SNAPSHOT_STORAGE_KEY,
@@ -43,6 +44,7 @@
     resolveProjectPath,
   } from './core/workspace/path';
   import type { Workspace } from './core/workspace/types';
+  import PerfDebugOverlay from './ui/common/PerfDebugOverlay.svelte';
   import HomeView from './ui/home/HomeView.svelte';
   import NewProjectModal from './ui/home/NewProjectModal.svelte';
   import type { StarterTemplateId } from './ui/home/StarterCards.svelte';
@@ -67,6 +69,8 @@
   let busy = $state(false);
   let newProjectOpen = $state(false);
   let settingsOpen = $state(false);
+  let perfOverlayOpen = $state(false);
+  const versionTapCounter = createTapCounter(5, 2500);
   let statusMessage = $state<string | null>(null);
   let errorMessage = $state<string | null>(null);
 
@@ -785,9 +789,22 @@
     onExportAll={handleExportAll}
     onAfterDeleteAll={handleAfterDeleteAll}
     onProjectsSynced={handleProjectsSynced}
+    onVersionTap={() => {
+      if (versionTapCounter.recordTap()) {
+        perfOverlayOpen = !perfOverlayOpen;
+      }
+    }}
     onClose={() => closeSettingsModal(false)}
     onUpdateSettings={handleUpdateSettings}
   />
+
+  {#if perfOverlayOpen}
+    <PerfDebugOverlay
+      onClose={() => {
+        perfOverlayOpen = false;
+      }}
+    />
+  {/if}
 </div>
 
 <style>

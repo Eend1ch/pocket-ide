@@ -533,4 +533,9 @@ export const en: TranslationDict = {
   'workspace.leaveRunningConfirm': 'Stop & Leave',
 
   'accessory.dismissKeyboard': 'Hide keyboard',
+
+  'settings.versionLabel': 'PocketIDE v0.1.0',
+  'perf.fps': 'FPS',
+  'perf.longTasks': 'Long tasks',
+  'perf.inputDelay': 'Input delay',
 };

@@ -489,6 +489,11 @@ export interface TranslationDict {
   'workspace.leaveRunningConfirm': string;
 
   'accessory.dismissKeyboard': string;
+
+  'settings.versionLabel': string;
+  'perf.fps': string;
+  'perf.longTasks': string;
+  'perf.inputDelay': string;
 }
 
 export type TranslationKey = keyof TranslationDict;

@@ -534,4 +534,9 @@ export const ru: TranslationDict = {
   'workspace.leaveRunningConfirm': 'Остановить и выйти',
 
   'accessory.dismissKeyboard': 'Скрыть клавиатуру',
+
+  'settings.versionLabel': 'PocketIDE v0.1.0',
+  'perf.fps': 'FPS',
+  'perf.longTasks': 'Долгие задачи',
+  'perf.inputDelay': 'Задержка ввода',
 };

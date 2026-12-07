@@ -79,6 +79,8 @@
     readOnly?: boolean;
     isBinary?: boolean;
     onChange?: (nextValue: string) => void;
+    onDirty?: () => void;
+    onHasSelectionChange?: (hasSelection: boolean) => void;
     onSave?: () => void;
     onRun?: () => void;
     onQuickOpen?: () => void;
@@ -97,6 +99,8 @@
     readOnly = false,
     isBinary = false,
     onChange,
+    onDirty,
+    onHasSelectionChange,
     onSave,
     onRun,
     onQuickOpen,
@@ -123,6 +127,7 @@
   let lastFilePath = '';
   let languageLoadToken = 0;
   let lastSnippetActive = false;
+  let lastHasSelection = false;
   let lastHardwareKeyboard: boolean | null = null;
 
   let pinchStartDistance: number | null = null;
@@ -407,14 +412,24 @@
             Boolean(tr.annotation(externalSyncAnnotation)),
           );
           if (update.docChanged && !isExternal) {
-            onChange?.(update.state.doc.toString());
+            onDirty?.();
+            if (onChange) {
+              onChange(update.state.doc.toString());
+            }
           }
           if (update.selectionSet || update.docChanged) {
             const range = update.state.selection.main;
-            const text = range.empty
-              ? ''
-              : update.state.sliceDoc(range.from, range.to);
-            onSelectionChange?.({ from: range.from, to: range.to, text });
+            const hasSel = !range.empty;
+            if (hasSel !== lastHasSelection) {
+              lastHasSelection = hasSel;
+              onHasSelectionChange?.(hasSel);
+            }
+            if (onSelectionChange) {
+              const text = range.empty
+                ? ''
+                : update.state.sliceDoc(range.from, range.to);
+              onSelectionChange({ from: range.from, to: range.to, text });
+            }
           }
           reportSnippetActive(hasNextSnippetField(update.state));
         }),
@@ -479,7 +494,9 @@
     }
 
     if (typeof window !== 'undefined' && window.visualViewport) {
-      window.visualViewport.addEventListener('resize', handleVisualViewportResize);
+      window.visualViewport.addEventListener('resize', handleVisualViewportResize, {
+        passive: true,
+      });
     }
 
     return () => {
@@ -573,9 +590,17 @@
         view.scrollDOM.scrollTop = 0;
         view.scrollDOM.scrollLeft = 0;
         reportSnippetActive(false);
+        if (lastHasSelection) {
+          lastHasSelection = false;
+          onHasSelectionChange?.(false);
+        }
       }
     }
   });
+
+  export function getValue(): string {
+    return view ? view.state.doc.toString() : value;
+  }
 
   export function focus(): void {
     view?.focus();

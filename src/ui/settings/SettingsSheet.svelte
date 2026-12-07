@@ -33,6 +33,7 @@
     onExportAll?: () => void | Promise<void>;
     onAfterDeleteAll?: () => void | Promise<void>;
     onProjectsSynced?: () => void | Promise<void>;
+    onVersionTap?: () => void;
   }
 
   let {
@@ -48,6 +49,7 @@
     onExportAll,
     onAfterDeleteAll,
     onProjectsSynced,
+    onVersionTap,
   }: Props = $props();
 
   const effectiveResolvedTheme = $derived(
@@ -329,6 +331,17 @@
           </div>
           <p class="setting-hint">{$t('settings.traceMaxStepsHint')}</p>
         </div>
+
+        <div class="version-row">
+          <button
+            type="button"
+            class="version-tap-btn mono"
+            data-testid="settings-version-label"
+            onclick={() => onVersionTap?.()}
+          >
+            {$t('settings.versionLabel')}
+          </button>
+        </div>
       </div>
     {:else if activeTab === 'ai'}
       <div class="tab-panel" role="tabpanel" data-testid="settings-panel-ai">
@@ -596,5 +609,21 @@
     font-size: 0.8125rem;
     color: var(--text-muted);
     line-height: 1.4;
+  }
+
+  .version-row {
+    display: flex;
+    justify-content: center;
+    padding-top: var(--space-2);
+  }
+
+  .version-tap-btn {
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
+    padding: 0 var(--space-3);
+    border-radius: var(--radius-sm);
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    background: transparent;
   }
 </style>

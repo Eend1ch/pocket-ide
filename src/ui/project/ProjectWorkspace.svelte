@@ -100,7 +100,7 @@
     'a',
     'pdf',
   ]);
-  const AUTOSAVE_DELAY_MS = 500;
+  const AUTOSAVE_DELAY_MS = 750;
   const textDecoder = new TextDecoder();
 
   let activeTab = $state<WorkspaceTab>('code');
@@ -117,6 +117,7 @@
   let activeFile = $state<string | null>(null);
   let fileContent = $state('');
   let editorSelection = $state<{ from: number; to: number; text: string } | null>(null);
+  let hasEditorSelection = $state(false);
   let isBinaryFile = $state(false);
   let binaryByteLength = $state(0);
   let saveState = $state<'saved' | 'saving' | 'dirty'>('saved');
@@ -300,12 +301,18 @@
 
   async function flushPendingSave(): Promise<void> {
     clearSaveTimer();
-    if (!dirtyFilePath || dirtyText === null) {
+    if (!dirtyFilePath) {
       return;
     }
 
     const targetRelPath = dirtyFilePath;
-    const contentToSave = dirtyText;
+    const isActiveBuffer = targetRelPath === activeFile && !isBinaryFile;
+    const contentToSave =
+      dirtyText !== null
+        ? dirtyText
+        : isActiveBuffer && editorRef
+          ? editorRef.getValue()
+          : fileContent;
     dirtyFilePath = null;
     dirtyText = null;
     saveState = 'saving';
@@ -313,7 +320,16 @@
     try {
       const fullPath = resolveProjectPath(project.id, targetRelPath);
       await workspace.write(fullPath, contentToSave);
-      await refreshEntriesOnly();
+      if (isActiveBuffer) {
+        fileContent = contentToSave;
+      }
+
+      const contentByteLen = new TextEncoder().encode(contentToSave).length;
+      if (entries.some((entry) => entry.path === targetRelPath)) {
+        entries = entries.map((entry) =>
+          entry.path === targetRelPath ? { ...entry, size: contentByteLen } : entry,
+        );
+      }
 
       const updated: ProjectMeta = {
         ...project,
@@ -325,6 +341,8 @@
       onProjectMetaChange?.(updated);
       saveState = 'saved';
     } catch (err) {
+      dirtyFilePath = targetRelPath;
+      dirtyText = contentToSave;
       saveState = 'dirty';
       errorBanner = err instanceof Error ? err.message : String(err);
     }
@@ -540,17 +558,27 @@
     }
   });
 
-  function handleEditorChange(nextValue: string): void {
+  function handleEditorDirty(): void {
     if (!activeFile || isBinaryFile) return;
-    fileContent = nextValue;
     dirtyFilePath = activeFile;
-    dirtyText = nextValue;
-    saveState = 'saving';
+    dirtyText = null;
+    if (saveState !== 'saving') {
+      saveState = 'saving';
+    }
 
     clearSaveTimer();
     saveTimer = setTimeout(() => {
       void flushPendingSave();
     }, AUTOSAVE_DELAY_MS);
+  }
+
+  function handleApplyAiCode(nextValue: string): void {
+    if (!activeFile || isBinaryFile) return;
+    fileContent = nextValue;
+    dirtyFilePath = activeFile;
+    dirtyText = nextValue;
+    saveState = 'saving';
+    void flushPendingSave();
   }
 
   async function handleSaveNow(): Promise<void> {
@@ -561,6 +589,14 @@
     if (activeTab === next) return;
     if (activeTab === 'code') {
       await flushPendingSave();
+    }
+    if (next === 'ai') {
+      if (editorRef) {
+        fileContent = editorRef.getValue();
+        editorSelection = editorRef.getSelectionInfo();
+      } else {
+        editorSelection = null;
+      }
     }
     if (next === 'preview') {
       previewMounted = true;
@@ -1326,7 +1362,7 @@
             fontSize={settings.fontSize}
             theme={resolvedTheme}
             isBinary={isBinaryFile}
-            onChange={handleEditorChange}
+            onDirty={handleEditorDirty}
             onSave={handleSaveNow}
             onRun={handleRun}
             onQuickOpen={() => {
@@ -1341,8 +1377,8 @@
             onHardwareKeyboardDetected={(detected) => {
               hardwareKeyboardDetected = detected;
             }}
-            onSelectionChange={(sel) => {
-              editorSelection = sel;
+            onHasSelectionChange={(hasSel) => {
+              hasEditorSelection = hasSel;
             }}
             onFocusChange={(focused) => {
               editorFocused = focused;
@@ -1439,7 +1475,7 @@
             {fileContent}
             selection={editorSelection}
             onApplyCode={(nextDoc) => {
-              handleEditorChange(nextDoc);
+              handleApplyAiCode(nextDoc);
             }}
             {onOpenSettings}
           />
