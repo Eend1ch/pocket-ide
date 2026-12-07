@@ -26,9 +26,22 @@
   let importError = $state<string | null>(null);
   let statusNotice = $state<string | null>(null);
   let exportedJsonText = $state<string | null>(null);
+  let previewModeOverrides = $state<Record<string, ResolvedThemeMode>>({});
 
   const allThemes = $derived(getAllThemes(settings.customThemes));
   const activeTheme = $derived(resolveActiveTheme(settings.themeId, settings.customThemes));
+
+  function getCardPreviewMode(themeId: string): ResolvedThemeMode {
+    return previewModeOverrides[themeId] ?? resolvedMode;
+  }
+
+  function toggleCardPreviewMode(themeId: string): void {
+    const current = getCardPreviewMode(themeId);
+    previewModeOverrides = {
+      ...previewModeOverrides,
+      [themeId]: current === 'dark' ? 'light' : 'dark',
+    };
+  }
 
   async function selectThemePreset(themeId: string): Promise<void> {
     statusNotice = null;
@@ -137,34 +150,75 @@
 
   <div class="theme-grid">
     {#each allThemes as theme (theme.id)}
+      {@const cardPreviewMode = getCardPreviewMode(theme.id)}
       {@const palette = theme[resolvedMode]}
+      {@const previewPalette = theme[cardPreviewMode]}
       {@const isSelected = activeTheme.id === theme.id}
       <div class="theme-card-wrap" class:is-selected={isSelected}>
-        <button
-          type="button"
-          class="theme-card"
-          aria-pressed={isSelected}
-          data-testid={`theme-card-${theme.id}`}
-          onclick={() => selectThemePreset(theme.id)}
-        >
-          <div class="swatches" aria-hidden="true">
-            <span class="swatch-dot" style:background-color={palette.bgPrimary}></span>
-            <span class="swatch-dot" style:background-color={palette.accent}></span>
-            <span class="swatch-dot" style:background-color={palette.synKeyword}></span>
-            <span class="swatch-dot" style:background-color={palette.synString}></span>
-            <span class="swatch-dot" style:background-color={palette.synFunction}></span>
-          </div>
-          <div class="theme-info">
-            <div class="theme-title-row">
-              <span class="theme-name">{theme.name}</span>
-              {#if theme.custom}
-                <span class="custom-pill">{$t('settings.themeCustomBadge')}</span>
+        <div class="theme-card-top">
+          <button
+            type="button"
+            class="theme-card"
+            aria-pressed={isSelected}
+            data-testid={`theme-card-${theme.id}`}
+            onclick={() => selectThemePreset(theme.id)}
+          >
+            <div class="swatches" aria-hidden="true">
+              <span class="swatch-dot" style:background-color={palette.bgPrimary}></span>
+              <span class="swatch-dot" style:background-color={palette.accent}></span>
+              <span class="swatch-dot" style:background-color={palette.synKeyword}></span>
+              <span class="swatch-dot" style:background-color={palette.synString}></span>
+              <span class="swatch-dot" style:background-color={palette.synFunction}></span>
+            </div>
+            <div class="theme-info">
+              <div class="theme-title-row">
+                <span class="theme-name">{theme.name}</span>
+                {#if theme.custom}
+                  <span class="custom-pill">{$t('settings.themeCustomBadge')}</span>
+                {/if}
+              </div>
+              {#if theme.descriptionKey}
+                <span class="theme-desc">{$t(theme.descriptionKey)}</span>
               {/if}
             </div>
-            {#if theme.descriptionKey}
-              <span class="theme-desc">{$t(theme.descriptionKey)}</span>
-            {/if}
-          </div>
+          </button>
+
+          <button
+            type="button"
+            class="preview-mode-btn"
+            aria-label={`${theme.name} · ${cardPreviewMode === 'dark' ? $t('settings.themeVariantDark') : $t('settings.themeVariantLight')}`}
+            data-testid={`theme-preview-toggle-${theme.id}`}
+            onclick={() => toggleCardPreviewMode(theme.id)}
+          >
+            {cardPreviewMode === 'dark'
+              ? $t('settings.themeVariantDark')
+              : $t('settings.themeVariantLight')}
+          </button>
+        </div>
+
+        <button
+          type="button"
+          class="mini-code-preview mono"
+          aria-label={theme.name}
+          data-testid={`theme-code-preview-${theme.id}`}
+          data-preview-mode={cardPreviewMode}
+          style:background-color={previewPalette.bgPrimary}
+          style:color={previewPalette.textPrimary}
+          style:border-color={previewPalette.borderHairline}
+          onclick={() => selectThemePreset(theme.id)}
+        >
+          <span class="mini-line">
+            <span class="mini-ln" style:background-color={previewPalette.bgSurfaceSecondary} style:color={previewPalette.textMuted}>1</span>
+            <span><span style:color={previewPalette.synKeyword}>def</span> <span style:color={previewPalette.synFunction}>greet</span>(n):</span>
+          </span>
+          <span class="mini-line">
+            <span class="mini-ln" style:background-color={previewPalette.bgSurfaceSecondary} style:color={previewPalette.textMuted}>2</span>
+            <span>  msg <span style:color={previewPalette.synOperator}>=</span> <span style:color={previewPalette.synString}>"hi"</span></span>
+          </span>
+          <span class="mini-line">
+            <span class="mini-ln" style:background-color={previewPalette.bgSurfaceSecondary} style:color={previewPalette.textMuted}>3</span>
+            <span>  <span style:color={previewPalette.synKeyword}>return</span> msg, <span style:color={previewPalette.synNumber}>{42}</span></span>
+          </span>
         </button>
 
         {#if theme.custom || isSelected}
@@ -319,18 +373,41 @@
     box-shadow: 0 0 0 1px var(--accent);
   }
 
+  .theme-card-top {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 4px 8px 0 0;
+  }
+
   .theme-card {
-    width: 100%;
+    flex: 1 1 auto;
+    min-width: 0;
     min-height: 52px;
-    padding: 10px 12px;
+    padding: 8px 8px 8px 12px;
     border: none;
     background: transparent;
     color: var(--text-primary);
     display: flex;
-    align-items: center;
-    gap: 12px;
+    align-items: flex-start;
+    gap: 10px;
     text-align: left;
     cursor: pointer;
+  }
+
+  .preview-mode-btn {
+    flex: 0 0 auto;
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
+    margin-top: 2px;
+    padding: 0 10px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-hairline);
+    background-color: var(--bg-surface-secondary);
+    color: var(--text-secondary);
+    font-size: 0.72rem;
+    font-weight: 650;
+    white-space: nowrap;
   }
 
   .swatches {
@@ -338,6 +415,7 @@
     align-items: center;
     gap: 4px;
     flex-shrink: 0;
+    margin-top: 4px;
   }
 
   .swatch-dot {
@@ -350,7 +428,7 @@
   .theme-info {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 3px;
     min-width: 0;
     flex: 1;
   }
@@ -378,10 +456,44 @@
 
   .theme-desc {
     font-size: 12px;
-    color: var(--text-muted);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    line-height: 1.4;
+    color: var(--text-secondary);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .mini-code-preview {
+    width: calc(100% - 24px);
+    min-height: 44px;
+    margin: 4px 12px 10px;
+    padding: 6px 8px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-hairline);
+    font-size: 11.5px;
+    line-height: 1.45;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 1px;
+    text-align: left;
+    overflow-x: auto;
+  }
+
+  .mini-line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: pre;
+  }
+
+  .mini-ln {
+    display: inline-block;
+    min-width: 16px;
+    padding: 0 4px;
+    border-radius: 3px;
+    text-align: right;
+    font-size: 10.5px;
+    user-select: none;
   }
 
   .card-actions {

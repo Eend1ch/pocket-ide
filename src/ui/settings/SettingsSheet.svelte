@@ -417,8 +417,16 @@
   }
 
   .tabs-bar {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
     padding: 3px;
     border-radius: var(--radius-md);
     background-color: var(--bg-surface-secondary);
@@ -426,16 +434,19 @@
     gap: 4px;
   }
 
+  .tabs-bar::-webkit-scrollbar {
+    display: none;
+  }
+
   .tab-btn {
-    min-width: 0;
+    flex: 1 0 auto;
+    min-width: var(--touch-target);
     min-height: var(--touch-target);
     padding: 0 var(--space-3);
     border-radius: 9px;
     font-size: 0.875rem;
     font-weight: 600;
     color: var(--text-secondary);
-    overflow: hidden;
-    text-overflow: ellipsis;
     white-space: nowrap;
   }
 
