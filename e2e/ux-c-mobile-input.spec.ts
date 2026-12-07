@@ -5,6 +5,14 @@ test.describe('UX Round 1 Section C — Mobile code input audit (iPhone 15 WebKi
     persistentPage: page,
   }) => {
     await page.goto('/');
+    await expect(page.locator('.app-root')).toHaveAttribute('data-ready', 'true', {
+      timeout: 15_000,
+    });
+
+    // Headless WebKit does not open a virtual soft keyboard, so switch Accessory Bar to Always to inspect the compact strip
+    await page.getByTestId('open-settings-btn').click();
+    await page.getByTestId('settings-accessory-always').click();
+    await page.getByTestId('settings-sheet-close').click();
 
     // Create a Python project so accessory bar shows Python symbols and 4-space smart indent works
     await page.getByTestId('new-project-btn').click();

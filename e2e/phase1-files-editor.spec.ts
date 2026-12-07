@@ -94,7 +94,7 @@ persistentTest.describe(
           timeout: 5_000,
         });
 
-        // Reload browser page completely and verify project + files + edits survive.
+        // Reload browser page completely and verify last open project, active file, and edits restore directly.
         await page.reload();
         await expect(page.locator('.app-root')).toHaveAttribute(
           'data-coi-isolated',
@@ -106,10 +106,6 @@ persistentTest.describe(
           'true',
           { timeout: 15_000 },
         );
-
-        const card = page.getByTestId('project-card-multi-file-demo');
-        await expect(card).toBeVisible();
-        await card.locator('.project-card-main').click();
 
         await expect(page.getByTestId('project-workspace')).toBeVisible();
         await expect(page.getByTestId('active-file-label')).toHaveText(
