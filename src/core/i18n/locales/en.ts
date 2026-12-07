@@ -525,4 +525,10 @@ export const en: TranslationDict = {
     'You appear to be offline. Sync requires a network connection; your local edits are safe.',
   'sync.errorMissingFields': 'Enter owner, repository, branch, and token.',
   'sync.errorGeneric': 'Sync failed: {message}',
+
+  'workspace.closeProject': 'Close Project',
+  'workspace.leaveRunningTitle': 'Stop running program?',
+  'workspace.leaveRunningMessage':
+    'A program is currently running with console output that will be cleared when you leave. Stop it and close the project?',
+  'workspace.leaveRunningConfirm': 'Stop & Leave',
 };

@@ -30,6 +30,7 @@
     onExportFile: (path: string) => void | Promise<void>;
     onExportProject: () => void | Promise<void>;
     onImportFiles: (files: FileList) => void | Promise<void>;
+    onCloseProject?: () => void | Promise<void>;
   }
 
   let {
@@ -48,6 +49,7 @@
     onExportFile,
     onExportProject,
     onImportFiles,
+    onCloseProject,
   }: Props = $props();
 
   const LONG_PRESS_MS = 460;
@@ -687,6 +689,35 @@
           </div>
         </div>
       {/if}
+
+      {#if onCloseProject}
+        <footer class="drawer-footer">
+          <button
+            type="button"
+            class="close-project-btn"
+            data-testid="close-project-btn"
+            disabled={busy}
+            onclick={() => onCloseProject()}
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+              <polyline points="16 17 21 12 16 7" />
+              <line x1="21" y1="12" x2="9" y2="12" />
+            </svg>
+            <span>{$t('workspace.closeProject')}</span>
+          </button>
+        </footer>
+      {/if}
     </div>
   </div>
 {/if}
@@ -1043,5 +1074,32 @@
     background-color: transparent;
     color: var(--text-secondary);
     justify-content: center;
+  }
+
+  .drawer-footer {
+    flex: 0 0 auto;
+    padding: var(--space-3);
+    border-top: 1px solid var(--border-hairline);
+    background-color: var(--bg-surface);
+  }
+
+  .close-project-btn {
+    width: 100%;
+    min-height: var(--touch-target);
+    padding: 0 var(--space-3);
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-strong);
+    background-color: var(--bg-surface-secondary);
+    color: var(--text-primary);
+    font-size: 0.875rem;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .close-project-btn:hover {
+    background-color: var(--bg-control-hover);
   }
 </style>

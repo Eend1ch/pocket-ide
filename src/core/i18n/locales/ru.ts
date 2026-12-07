@@ -526,4 +526,10 @@ export const ru: TranslationDict = {
     'Нет сети. Для синхронизации нужен интернет; локальные изменения в безопасности.',
   'sync.errorMissingFields': 'Укажите владельца, репозиторий, ветку и токен.',
   'sync.errorGeneric': 'Ошибка синхронизации: {message}',
+
+  'workspace.closeProject': 'Закрыть проект',
+  'workspace.leaveRunningTitle': 'Остановить программу?',
+  'workspace.leaveRunningMessage':
+    'Программа сейчас выполняется, и её вывод в консоли будет очищен при выходе. Остановить и закрыть проект?',
+  'workspace.leaveRunningConfirm': 'Остановить и выйти',
 };

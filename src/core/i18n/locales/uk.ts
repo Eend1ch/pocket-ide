@@ -526,4 +526,10 @@ export const uk: TranslationDict = {
     'Схоже, ви офлайн. Для синхронізації потрібен інтернет; локальні зміни збережено.',
   'sync.errorMissingFields': 'Вкажіть власника, репозиторій, гілку й токен.',
   'sync.errorGeneric': 'Помилка синхронізації: {message}',
+
+  'workspace.closeProject': 'Закрити проєкт',
+  'workspace.leaveRunningTitle': 'Зупинити програму?',
+  'workspace.leaveRunningMessage':
+    'Програма зараз виконується, і вивід у консолі буде очищено після виходу. Зупинити та закрити проєкт?',
+  'workspace.leaveRunningConfirm': 'Зупинити й вийти',
 };

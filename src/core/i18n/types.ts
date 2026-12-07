@@ -482,6 +482,11 @@ export interface TranslationDict {
   'sync.errorOffline': string;
   'sync.errorMissingFields': string;
   'sync.errorGeneric': string;
+
+  'workspace.closeProject': string;
+  'workspace.leaveRunningTitle': string;
+  'workspace.leaveRunningMessage': string;
+  'workspace.leaveRunningConfirm': string;
 }
 
 export type TranslationKey = keyof TranslationDict;

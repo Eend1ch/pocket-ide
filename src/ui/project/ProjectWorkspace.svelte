@@ -29,10 +29,12 @@
   import type { ProjectConfig, ProjectLang } from '../../core/projects/types';
   import { parseDiagnosticsFromText } from '../../core/runner/diagnostics';
   import { StdinHost } from '../../core/runner/stdin-channel';
+  import { hasUnrecoverableRunOutput } from '../../core/navigation/history';
   import { normalizeWorkspacePath, resolveProjectPath } from '../../core/workspace/path';
   import type { Workspace } from '../../core/workspace/types';
   import type { Trace } from '../../core/trace/types';
   import AccessoryBar from '../accessory-bar/AccessoryBar.svelte';
+  import ConfirmDialog from '../common/ConfirmDialog.svelte';
   import EngineConsentModal from '../common/EngineConsentModal.svelte';
   import ConsoleView, {
     type ConsoleLine,
@@ -141,6 +143,8 @@
   let consentItems = $state<EngineConsentItem[]>([]);
   let consentResolve: ((result: { approved: boolean; dontAskAgain: boolean }) => void) | null =
     null;
+  let leaveConfirmOpen = $state(false);
+  let leaveConfirmResolve: ((confirmed: boolean) => void) | null = null;
 
   let editorRef = $state<CodeEditor | null>(null);
   let saveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -554,9 +558,35 @@
     activeTab = next;
   }
 
-  async function handleBack(): Promise<void> {
+  export function needsLeaveConfirmation(): boolean {
+    return hasUnrecoverableRunOutput(running, consoleLines);
+  }
+
+  function finishLeaveConfirm(confirmed: boolean): void {
+    leaveConfirmOpen = false;
+    const resolve = leaveConfirmResolve;
+    leaveConfirmResolve = null;
+    resolve?.(confirmed);
+  }
+
+  export async function requestLeave(): Promise<boolean> {
+    if (needsLeaveConfirmation()) {
+      leaveConfirmOpen = true;
+      const confirmed = await new Promise<boolean>((resolve) => {
+        leaveConfirmResolve = resolve;
+      });
+      if (!confirmed) {
+        return false;
+      }
+    }
     stopActiveRun();
     await flushPendingSave();
+    return true;
+  }
+
+  async function handleBack(): Promise<void> {
+    const ok = await requestLeave();
+    if (!ok) return;
     await onBackHome();
   }
 
@@ -1041,6 +1071,7 @@
   });
 
   onDestroy(() => {
+    finishLeaveConfirm(false);
     stopActiveRun();
     void flushPendingSave();
   });
@@ -1124,13 +1155,33 @@
     </div>
 
     <div class="ws-topbar-right">
-      <span
-        class="save-pill"
-        class:is-saving={saveState !== 'saved'}
-        data-testid="save-status"
-      >
-        {saveState === 'saved' ? $t('workspace.saved') : $t('workspace.saving')}
-      </span>
+      {#if running}
+        <button
+          type="button"
+          class="topbar-stop-btn touch-target"
+          data-testid="topbar-stop-btn"
+          onclick={handleStop}
+        >
+          <svg
+            width="12"
+            height="12"
+            viewBox="0 0 24 24"
+            fill="currentColor"
+            aria-hidden="true"
+          >
+            <rect x="5" y="5" width="14" height="14" rx="2" />
+          </svg>
+          <span>{$t('workspace.stop')}</span>
+        </button>
+      {:else}
+        <span
+          class="save-pill"
+          class:is-saving={saveState !== 'saved'}
+          data-testid="save-status"
+        >
+          {saveState === 'saved' ? $t('workspace.saved') : $t('workspace.saving')}
+        </span>
+      {/if}
 
       {#if activeTab === 'code' && activeFile && !isBinaryFile}
         <button
@@ -1474,6 +1525,7 @@
   onExportFile={handleExportSingleFile}
   onExportProject={handleExportProjectArchive}
   onImportFiles={handleImportIntoProject}
+  onCloseProject={handleBack}
 />
 
 <QuickOpenModal
@@ -1491,6 +1543,17 @@
   items={consentItems}
   onApprove={(dontAskAgain) => finishConsentDialog(true, dontAskAgain)}
   onCancel={() => finishConsentDialog(false, false)}
+/>
+
+<ConfirmDialog
+  open={leaveConfirmOpen}
+  title={$t('workspace.leaveRunningTitle')}
+  message={$t('workspace.leaveRunningMessage')}
+  confirmLabel={$t('workspace.leaveRunningConfirm')}
+  destructive={true}
+  testId="leave-running-dialog"
+  onConfirm={() => finishLeaveConfirm(true)}
+  onClose={() => finishLeaveConfirm(false)}
 />
 
 <style>
@@ -1588,6 +1651,20 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  .topbar-stop-btn {
+    min-height: var(--touch-target);
+    padding: 0 12px;
+    border-radius: var(--radius-pill);
+    background-color: var(--color-crimson);
+    color: var(--accent-fg);
+    font-size: 0.78rem;
+    font-weight: 650;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
   }
 
   .save-pill {

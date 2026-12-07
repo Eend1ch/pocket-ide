@@ -10,6 +10,13 @@
   import { setLocale, t } from './core/i18n';
   import { MetaStore } from './core/meta/store';
   import { DEFAULT_APP_SETTINGS, type AppSettings, type ProjectMeta } from './core/meta/types';
+  import {
+    LAST_PROJECT_STORAGE_KEY,
+    encodeNavHash,
+    getParentNavState,
+    parseNavHash,
+    type NavState,
+  } from './core/navigation/history';
   import { registerPreviewBridge } from './core/preview/sw-bridge';
   import {
     THEME_SNAPSHOT_STORAGE_KEY,
@@ -47,11 +54,14 @@
   let engineManager = $state.raw<EngineManager | null>(null);
   let projects = $state<ProjectMeta[]>([]);
   let activeProject = $state<ProjectMeta | null>(null);
+  let workspaceRef = $state<ProjectWorkspace | null>(null);
   let pendingInitialAction = $state<'trace' | 'run' | null>(null);
   let settings = $state<AppSettings>({ ...DEFAULT_APP_SETTINGS });
   let coiStatus = $state<CoiStatus>(getCoiStatus());
   let systemLight = $state(false);
   let settingsLoaded = $state(false);
+  let navDepth = 0;
+  let ignoringPopstate = false;
 
   let loading = $state(true);
   let busy = $state(false);
@@ -102,18 +112,118 @@
     };
   }
 
+  function persistLastProjectId(projectId: string | null): void {
+    if (typeof localStorage === 'undefined') return;
+    try {
+      if (projectId) {
+        localStorage.setItem(LAST_PROJECT_STORAGE_KEY, projectId);
+      } else {
+        localStorage.removeItem(LAST_PROJECT_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage errors in restricted contexts
+    }
+  }
+
+  function currentNavState(): NavState {
+    if (activeProject) {
+      return settingsOpen
+        ? { screen: 'workspace', projectId: activeProject.id, modal: 'settings' }
+        : { screen: 'workspace', projectId: activeProject.id };
+    }
+    if (settingsOpen) return { screen: 'home', modal: 'settings' };
+    if (newProjectOpen) return { screen: 'home', modal: 'new-project' };
+    return { screen: 'home' };
+  }
+
+  function pushNav(next: NavState): void {
+    if (typeof window === 'undefined' || !window.history) return;
+    try {
+      window.history.pushState({ __pocketNav: true, ...next }, '', encodeNavHash(next));
+      navDepth += 1;
+    } catch {
+      // Ignore History API errors
+    }
+  }
+
+  function replaceNav(next: NavState): void {
+    if (typeof window === 'undefined' || !window.history) return;
+    try {
+      window.history.replaceState({ __pocketNav: true, ...next }, '', encodeNavHash(next));
+    } catch {
+      // Ignore History API errors
+    }
+  }
+
+  function popNavOneLevel(): void {
+    if (typeof window === 'undefined' || !window.history) return;
+    const parent = getParentNavState(currentNavState());
+    if (navDepth > 0) {
+      ignoringPopstate = true;
+      navDepth = Math.max(0, navDepth - 1);
+      window.history.back();
+      queueMicrotask(() => {
+        setTimeout(() => {
+          ignoringPopstate = false;
+        }, 60);
+      });
+    } else if (parent) {
+      replaceNav(parent);
+    }
+  }
+
+  function openSettingsModal(): void {
+    if (settingsOpen) return;
+    settingsOpen = true;
+    pushNav(
+      activeProject
+        ? { screen: 'workspace', projectId: activeProject.id, modal: 'settings' }
+        : { screen: 'home', modal: 'settings' },
+    );
+  }
+
+  function closeSettingsModal(fromPopstate = false): void {
+    if (!settingsOpen) return;
+    settingsOpen = false;
+    if (!fromPopstate) {
+      popNavOneLevel();
+    }
+  }
+
+  function openNewProjectModal(): void {
+    if (newProjectOpen) return;
+    errorMessage = null;
+    newProjectOpen = true;
+    pushNav({ screen: 'home', modal: 'new-project' });
+  }
+
+  function closeNewProjectModal(fromPopstate = false): void {
+    if (!newProjectOpen) return;
+    newProjectOpen = false;
+    if (!fromPopstate) {
+      popNavOneLevel();
+    }
+  }
+
   async function reloadProjects(): Promise<void> {
     if (!metaStore) return;
     projects = await listProjects(metaStore);
   }
 
-  async function handleOpenProject(project: ProjectMeta): Promise<void> {
+  async function handleOpenProject(
+    project: ProjectMeta,
+    options?: { skipHistory?: boolean },
+  ): Promise<void> {
     if (!metaStore) return;
     busy = true;
     errorMessage = null;
     try {
       const updated = await openProject(metaStore, project.id);
       activeProject = updated;
+      persistLastProjectId(updated.id);
+      if (!options?.skipHistory) {
+        pushNav({ screen: 'workspace', projectId: updated.id });
+      }
       await reloadProjects();
     } catch (err) {
       errorMessage = err instanceof Error ? err.message : String(err);
@@ -137,6 +247,12 @@
       newProjectOpen = false;
       pendingInitialAction = null;
       activeProject = created;
+      persistLastProjectId(created.id);
+      if (navDepth > 0) {
+        replaceNav({ screen: 'workspace', projectId: created.id });
+      } else {
+        pushNav({ screen: 'workspace', projectId: created.id });
+      }
       await reloadProjects();
     } catch (err) {
       errorMessage = err instanceof Error ? err.message : String(err);
@@ -167,6 +283,8 @@
             ? 'run'
             : null;
       activeProject = created;
+      persistLastProjectId(created.id);
+      pushNav({ screen: 'workspace', projectId: created.id });
       await reloadProjects();
     } catch (err) {
       errorMessage = err instanceof Error ? err.message : String(err);
@@ -213,6 +331,12 @@
     errorMessage = null;
     try {
       await deleteProject(workspace, metaStore, project.id);
+      if (
+        typeof localStorage !== 'undefined' &&
+        localStorage.getItem(LAST_PROJECT_STORAGE_KEY) === project.id
+      ) {
+        persistLastProjectId(null);
+      }
       if (activeProject?.id === project.id) {
         activeProject = null;
       }
@@ -309,8 +433,14 @@
     }
   }
 
-  async function handleBackHome(): Promise<void> {
+  async function handleBackHome(fromPopstate = false): Promise<void> {
     activeProject = null;
+    persistLastProjectId(null);
+    if (!fromPopstate) {
+      popNavOneLevel();
+    } else {
+      replaceNav({ screen: 'home' });
+    }
     await reloadProjects();
   }
 
@@ -327,6 +457,7 @@
   async function handleAfterDeleteAll(): Promise<void> {
     activeProject = null;
     projects = [];
+    persistLastProjectId(null);
     if (typeof localStorage !== 'undefined') {
       try {
         localStorage.removeItem(THEME_SNAPSHOT_STORAGE_KEY);
@@ -350,12 +481,75 @@
     statusMessage = null;
     errorMessage = null;
     settingsOpen = false;
+    replaceNav({ screen: 'home' });
+    navDepth = 0;
     await reloadProjects();
   }
 
   onMount(() => {
     let active = true;
     let unregisterPreviewBridge: (() => void) | null = null;
+
+    const handlePopState = (event: PopStateEvent) => {
+      if (!active) return;
+      if (ignoringPopstate) {
+        ignoringPopstate = false;
+        return;
+      }
+      navDepth = Math.max(0, navDepth - 1);
+      const rawState = event.state as (Partial<NavState> & { __pocketNav?: boolean }) | null;
+      const target: NavState =
+        rawState && rawState.__pocketNav && (rawState.screen === 'home' || rawState.screen === 'workspace')
+          ? {
+              screen: rawState.screen,
+              ...(rawState.projectId ? { projectId: rawState.projectId } : {}),
+              ...(rawState.modal ? { modal: rawState.modal } : {}),
+            }
+          : parseNavHash(window.location.hash);
+
+      if (settingsOpen && target.modal !== 'settings') {
+        settingsOpen = false;
+        return;
+      }
+      if (newProjectOpen && target.modal !== 'new-project') {
+        newProjectOpen = false;
+        return;
+      }
+
+      if (activeProject && target.screen === 'home') {
+        if (workspaceRef?.needsLeaveConfirmation()) {
+          pushNav({ screen: 'workspace', projectId: activeProject.id });
+          void workspaceRef.requestLeave().then((ok) => {
+            if (active && ok) {
+              void handleBackHome(false);
+            }
+          });
+        } else {
+          void (workspaceRef ? workspaceRef.requestLeave() : Promise.resolve(true)).then(
+            (ok) => {
+              if (active && ok) {
+                void handleBackHome(true);
+              }
+            },
+          );
+        }
+        return;
+      }
+
+      if (!activeProject && target.screen === 'workspace' && target.projectId) {
+        const match = projects.find((item) => item.id === target.projectId);
+        if (match) {
+          void handleOpenProject(match, { skipHistory: true });
+        }
+      }
+
+      settingsOpen = target.modal === 'settings';
+      newProjectOpen = target.modal === 'new-project';
+    };
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('popstate', handlePopState);
+    }
 
     const media =
       typeof window !== 'undefined' && typeof window.matchMedia === 'function'
@@ -410,11 +604,66 @@
           return;
         }
 
+        const initialHashNav =
+          typeof window !== 'undefined'
+            ? parseNavHash(window.location.hash)
+            : ({ screen: 'home' } as NavState);
+        let restoreCandidate: ProjectMeta | null = null;
+        if (initialHashNav.screen === 'workspace' && initialHashNav.projectId) {
+          restoreCandidate =
+            loadedProjects.find((item) => item.id === initialHashNav.projectId) ?? null;
+        } else if (
+          initialHashNav.screen === 'home' &&
+          !initialHashNav.modal &&
+          typeof localStorage !== 'undefined'
+        ) {
+          const savedProjectId = localStorage.getItem(LAST_PROJECT_STORAGE_KEY);
+          if (savedProjectId) {
+            restoreCandidate =
+              loadedProjects.find((item) => item.id === savedProjectId) ?? null;
+          }
+        }
+
+        let restoredProject: ProjectMeta | null = null;
+        if (restoreCandidate) {
+          try {
+            restoredProject = await openProject(store, restoreCandidate.id);
+          } catch {
+            persistLastProjectId(null);
+            restoredProject = null;
+          }
+        }
+
         workspace = ws;
         metaStore = store;
         engineManager = manager;
         settings = syncedSettings;
-        projects = loadedProjects;
+        projects = await listProjects(store);
+
+        if (restoredProject) {
+          activeProject = restoredProject;
+          replaceNav({ screen: 'home' });
+          pushNav({ screen: 'workspace', projectId: restoredProject.id });
+          if (initialHashNav.modal === 'settings') {
+            settingsOpen = true;
+            pushNav({
+              screen: 'workspace',
+              projectId: restoredProject.id,
+              modal: 'settings',
+            });
+          }
+        } else {
+          persistLastProjectId(null);
+          replaceNav({ screen: 'home' });
+          if (initialHashNav.modal === 'settings') {
+            settingsOpen = true;
+            pushNav({ screen: 'home', modal: 'settings' });
+          } else if (initialHashNav.modal === 'new-project') {
+            newProjectOpen = true;
+            pushNav({ screen: 'home', modal: 'new-project' });
+          }
+        }
+
         exposeDebugHook(ws, store, manager);
       } catch (err) {
         if (active) {
@@ -430,6 +679,9 @@
 
     return () => {
       active = false;
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('popstate', handlePopState);
+      }
       unregisterPreviewBridge?.();
     };
   });
@@ -475,6 +727,7 @@
 
   {#if activeProject && workspace && metaStore}
     <ProjectWorkspace
+      bind:this={workspaceRef}
       {workspace}
       {metaStore}
       {adapters}
@@ -486,10 +739,8 @@
       onInitialActionHandled={() => {
         pendingInitialAction = null;
       }}
-      onBackHome={handleBackHome}
-      onOpenSettings={() => {
-        settingsOpen = true;
-      }}
+      onBackHome={() => handleBackHome(false)}
+      onOpenSettings={openSettingsModal}
       onUpdateSettings={handleUpdateSettings}
       onProjectMetaChange={(next) => {
         activeProject = next;
@@ -504,10 +755,7 @@
       {statusMessage}
       {errorMessage}
       onOpenProject={handleOpenProject}
-      onNewProject={() => {
-        errorMessage = null;
-        newProjectOpen = true;
-      }}
+      onNewProject={openNewProjectModal}
       onLaunchStarter={handleLaunchStarter}
       onDismissWelcome={handleDismissWelcome}
       onRenameProject={handleRenameProject}
@@ -515,9 +763,7 @@
       onExportProject={handleExportProject}
       onExportAll={handleExportAll}
       onImportFiles={handleImportFiles}
-      onOpenSettings={() => {
-        settingsOpen = true;
-      }}
+      onOpenSettings={openSettingsModal}
     />
   {/if}
 
@@ -525,9 +771,7 @@
     open={newProjectOpen}
     {busy}
     {errorMessage}
-    onClose={() => {
-      newProjectOpen = false;
-    }}
+    onClose={() => closeNewProjectModal(false)}
     onCreate={handleCreateProject}
   />
 
@@ -541,9 +785,7 @@
     onExportAll={handleExportAll}
     onAfterDeleteAll={handleAfterDeleteAll}
     onProjectsSynced={handleProjectsSynced}
-    onClose={() => {
-      settingsOpen = false;
-    }}
+    onClose={() => closeSettingsModal(false)}
     onUpdateSettings={handleUpdateSettings}
   />
 </div>
