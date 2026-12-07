@@ -532,4 +532,6 @@ export const ru: TranslationDict = {
   'workspace.leaveRunningMessage':
     'Программа сейчас выполняется, и её вывод в консоли будет очищен при выходе. Остановить и закрыть проект?',
   'workspace.leaveRunningConfirm': 'Остановить и выйти',
+
+  'accessory.dismissKeyboard': 'Скрыть клавиатуру',
 };

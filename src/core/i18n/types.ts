@@ -487,6 +487,8 @@ export interface TranslationDict {
   'workspace.leaveRunningTitle': string;
   'workspace.leaveRunningMessage': string;
   'workspace.leaveRunningConfirm': string;
+
+  'accessory.dismissKeyboard': string;
 }
 
 export type TranslationKey = keyof TranslationDict;

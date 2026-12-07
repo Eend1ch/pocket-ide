@@ -86,6 +86,7 @@
     onSnippetActiveChange?: (active: boolean) => void;
     onHardwareKeyboardDetected?: (detected: boolean) => void;
     onSelectionChange?: (selection: { from: number; to: number; text: string }) => void;
+    onFocusChange?: (focused: boolean) => void;
   }
 
   let {
@@ -103,6 +104,7 @@
     onSnippetActiveChange,
     onHardwareKeyboardDetected,
     onSelectionChange,
+    onFocusChange,
   }: Props = $props();
 
   const externalSyncAnnotation = Annotation.define<boolean>();
@@ -417,6 +419,12 @@
           reportSnippetActive(hasNextSnippetField(update.state));
         }),
         EditorView.domEventObservers({
+          focus() {
+            onFocusChange?.(true);
+          },
+          blur() {
+            onFocusChange?.(false);
+          },
           touchstart() {
             reportHardwareKeyboard(false);
           },
@@ -571,6 +579,10 @@
 
   export function focus(): void {
     view?.focus();
+  }
+
+  export function blur(): void {
+    view?.contentDOM.blur();
   }
 
   export function insertText(text: string): void {

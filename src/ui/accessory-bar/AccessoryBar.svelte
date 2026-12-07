@@ -16,24 +16,30 @@
     lang: string;
     visible: boolean;
     hasNextTabstop?: boolean;
+    keyboardOpen?: boolean;
+    keyboardInset?: number;
     onInsertSymbol?: (insert: string) => void;
     onMoveCursor?: (dir: 'left' | 'right' | 'up' | 'down') => void;
     onUndo?: () => void;
     onRedo?: () => void;
     onTriggerSnippet?: (kind: SnippetKind) => void;
     onNextTabstop?: () => void;
+    onDismissKeyboard?: () => void;
   }
 
   let {
     lang,
     visible,
     hasNextTabstop = false,
+    keyboardOpen = false,
+    keyboardInset = 0,
     onInsertSymbol,
     onMoveCursor,
     onUndo,
     onRedo,
     onTriggerSnippet,
     onNextTabstop,
+    onDismissKeyboard,
   }: Props = $props();
 
   const LONG_PRESS_MS = 380;
@@ -47,7 +53,6 @@
 
   let barEl: HTMLElement | null = $state(null);
   let variantPickerEl: HTMLDivElement | null = $state(null);
-  let bottomOffset = $state(0);
   let snippetMenuOpen = $state(false);
   let variantPicker = $state<VariantPickerState | null>(null);
   let variantPickerLeft = $state(8);
@@ -68,16 +73,6 @@
     }
   }
 
-  function updateViewportOffset(): void {
-    if (typeof window === 'undefined') return;
-    const vv = window.visualViewport;
-    if (!vv) {
-      bottomOffset = 0;
-      return;
-    }
-    bottomOffset = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
-  }
-
   async function clampVariantPickerPosition(): Promise<void> {
     await tick();
     if (typeof window === 'undefined' || !variantPicker || !variantPickerEl) {
@@ -91,10 +86,11 @@
     );
   }
 
+  function preventToolbarFocusLoss(event: MouseEvent): void {
+    event.preventDefault();
+  }
+
   function handleSymbolPointerDown(event: PointerEvent, btn: SymbolButton): void {
-    if (event.pointerType === 'mouse') {
-      event.preventDefault();
-    }
     clearLongPressTimer();
 
     longPressTriggered = false;
@@ -170,12 +166,6 @@
     onInsertSymbol?.(variant.insert);
   }
 
-  function handleControlPointerDown(event: PointerEvent): void {
-    if (event.pointerType === 'mouse') {
-      event.preventDefault();
-    }
-  }
-
   function toggleSnippetMenu(): void {
     variantPicker = null;
     snippetMenuOpen = !snippetMenuOpen;
@@ -208,18 +198,10 @@
   }
 
   onMount(() => {
-    updateViewportOffset();
-    const vv = window.visualViewport;
-    vv?.addEventListener('resize', updateViewportOffset);
-    vv?.addEventListener('scroll', updateViewportOffset);
-    window.addEventListener('resize', updateViewportOffset);
-    window.addEventListener('pointerdown', handleGlobalPointerDown);
+    window.addEventListener('pointerdown', handleGlobalPointerDown, { passive: true });
     window.addEventListener('keydown', handleGlobalKeyDown);
 
     return () => {
-      vv?.removeEventListener('resize', updateViewportOffset);
-      vv?.removeEventListener('scroll', updateViewportOffset);
-      window.removeEventListener('resize', updateViewportOffset);
       window.removeEventListener('pointerdown', handleGlobalPointerDown);
       window.removeEventListener('keydown', handleGlobalKeyDown);
     };
@@ -255,7 +237,8 @@
           type="button"
           class="variant-btn mono"
           role="menuitem"
-          onpointerdown={handleControlPointerDown}
+          tabindex="-1"
+          onmousedown={preventToolbarFocusLoss}
           onclick={() => handleSelectVariant(variant)}
         >
           {variant.label}
@@ -266,12 +249,12 @@
 
   <div
     class="accessory-bar"
-    class:is-docked-above-keyboard={bottomOffset > 20}
+    class:is-docked-above-keyboard={keyboardOpen}
     bind:this={barEl}
     role="toolbar"
     aria-label={$t('workspace.tabs.code')}
     data-testid="accessory-bar"
-    style:bottom={bottomOffset > 20 ? `${bottomOffset}px` : undefined}
+    style:bottom={keyboardOpen ? `${keyboardInset}px` : undefined}
   >
     {#if snippetMenuOpen}
       <div
@@ -285,8 +268,9 @@
             type="button"
             class="snippet-item"
             role="menuitem"
+            tabindex="-1"
             data-testid={`snippet-${kind}`}
-            onpointerdown={handleControlPointerDown}
+            onmousedown={preventToolbarFocusLoss}
             onclick={() => handleSelectSnippet(kind)}
           >
             <span class="snippet-name">{$t(`accessory.snippet.${kind}`)}</span>
@@ -296,148 +280,172 @@
       </div>
     {/if}
 
-    <div class="accessory-layout">
-      <div class="symbol-strip" data-testid="accessory-symbol-strip">
-        {#each symbols as btn (btn.label)}
-          <button
-            type="button"
-            class="key-btn symbol-btn mono"
-            class:has-variants={Boolean(btn.variants?.length)}
-            class:is-tab={btn.label === 'Tab'}
-            aria-label={btn.label === 'Tab' ? $t('accessory.tab') : btn.label}
-            data-symbol={btn.label}
-            onpointerdown={(e) => handleSymbolPointerDown(e, btn)}
-            onpointermove={handleSymbolPointerMove}
-            onpointerup={handleSymbolPointerUp}
-            onpointercancel={handleSymbolPointerCancel}
-            onclick={() => handleSymbolClick(btn)}
-          >
-            <span>{btn.label === 'Tab' ? $t('accessory.tab') : btn.label}</span>
-            {#if btn.variants?.length}
-              <span class="variant-dot" aria-hidden="true"></span>
-            {/if}
-          </button>
-        {/each}
-      </div>
+    <div class="accessory-strip" data-testid="accessory-symbol-strip">
+      <button
+        type="button"
+        class="key-btn icon-btn"
+        tabindex="-1"
+        aria-label={$t('accessory.undo')}
+        title={$t('accessory.undo')}
+        data-testid="accessory-undo"
+        onmousedown={preventToolbarFocusLoss}
+        onclick={() => onUndo?.()}
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M9 14 4 9l5-5" />
+          <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+        </svg>
+      </button>
 
-      <div class="quick-controls">
+      <button
+        type="button"
+        class="key-btn icon-btn"
+        tabindex="-1"
+        aria-label={$t('accessory.redo')}
+        title={$t('accessory.redo')}
+        data-testid="accessory-redo"
+        onmousedown={preventToolbarFocusLoss}
+        onclick={() => onRedo?.()}
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m15 14 5-5-5-5" />
+          <path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />
+        </svg>
+      </button>
+
+      {#each symbols as btn (btn.label)}
         <button
           type="button"
-          class="key-btn icon-btn"
-          aria-label={$t('accessory.undo')}
-          title={$t('accessory.undo')}
-          data-testid="accessory-undo"
-          onpointerdown={handleControlPointerDown}
-          onclick={() => onUndo?.()}
+          class="key-btn symbol-btn mono"
+          class:has-variants={Boolean(btn.variants?.length)}
+          class:is-tab={btn.label === 'Tab'}
+          tabindex="-1"
+          aria-label={btn.label === 'Tab' ? $t('accessory.tab') : btn.label}
+          data-symbol={btn.label}
+          onmousedown={preventToolbarFocusLoss}
+          onpointerdown={(e) => handleSymbolPointerDown(e, btn)}
+          onpointermove={handleSymbolPointerMove}
+          onpointerup={handleSymbolPointerUp}
+          onpointercancel={handleSymbolPointerCancel}
+          onclick={() => handleSymbolClick(btn)}
+        >
+          <span>{btn.label === 'Tab' ? $t('accessory.tab') : btn.label}</span>
+          {#if btn.variants?.length}
+            <span class="variant-dot" aria-hidden="true"></span>
+          {/if}
+        </button>
+      {/each}
+
+      <button
+        type="button"
+        class="key-btn icon-btn"
+        tabindex="-1"
+        aria-label={$t('accessory.arrowLeft')}
+        data-testid="accessory-left"
+        onmousedown={preventToolbarFocusLoss}
+        onclick={() => onMoveCursor?.('left')}
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m15 18-6-6 6-6" />
+        </svg>
+      </button>
+
+      <button
+        type="button"
+        class="key-btn icon-btn"
+        tabindex="-1"
+        aria-label={$t('accessory.arrowUp')}
+        data-testid="accessory-up"
+        onmousedown={preventToolbarFocusLoss}
+        onclick={() => onMoveCursor?.('up')}
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m18 15-6-6-6 6" />
+        </svg>
+      </button>
+
+      <button
+        type="button"
+        class="key-btn icon-btn"
+        tabindex="-1"
+        aria-label={$t('accessory.arrowDown')}
+        data-testid="accessory-down"
+        onmousedown={preventToolbarFocusLoss}
+        onclick={() => onMoveCursor?.('down')}
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </button>
+
+      <button
+        type="button"
+        class="key-btn icon-btn"
+        tabindex="-1"
+        aria-label={$t('accessory.arrowRight')}
+        data-testid="accessory-right"
+        onmousedown={preventToolbarFocusLoss}
+        onclick={() => onMoveCursor?.('right')}
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m9 18 6-6-6-6" />
+        </svg>
+      </button>
+
+      <button
+        type="button"
+        class="key-btn snippets-btn"
+        class:is-open={snippetMenuOpen}
+        tabindex="-1"
+        aria-label={$t('accessory.snippets')}
+        aria-expanded={snippetMenuOpen}
+        aria-haspopup="menu"
+        data-testid="accessory-snippets"
+        onmousedown={preventToolbarFocusLoss}
+        onclick={toggleSnippetMenu}
+      >
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="16 18 22 12 16 6" />
+          <polyline points="8 6 2 12 8 18" />
+        </svg>
+        <span class="snippets-label">{$t('accessory.snippets')}</span>
+      </button>
+
+      {#if hasNextTabstop}
+        <button
+          type="button"
+          class="key-btn next-btn"
+          tabindex="-1"
+          aria-label={$t('accessory.next')}
+          data-testid="accessory-next"
+          onmousedown={preventToolbarFocusLoss}
+          onclick={() => onNextTabstop?.()}
+        >
+          <span>{$t('accessory.next')}</span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 12h14" />
+            <path d="m13 5 7 7-7 7" />
+          </svg>
+        </button>
+      {/if}
+
+      {#if keyboardOpen && onDismissKeyboard}
+        <button
+          type="button"
+          class="key-btn icon-btn dismiss-btn"
+          tabindex="-1"
+          aria-label={$t('accessory.dismissKeyboard')}
+          title={$t('accessory.dismissKeyboard')}
+          data-testid="accessory-dismiss"
+          onmousedown={preventToolbarFocusLoss}
+          onclick={() => onDismissKeyboard()}
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M9 14 4 9l5-5" />
-            <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+            <rect x="2" y="5" width="20" height="12" rx="2" />
+            <path d="m9 20 3 3 3-3" />
           </svg>
         </button>
-
-        <button
-          type="button"
-          class="key-btn icon-btn"
-          aria-label={$t('accessory.redo')}
-          title={$t('accessory.redo')}
-          data-testid="accessory-redo"
-          onpointerdown={handleControlPointerDown}
-          onclick={() => onRedo?.()}
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="m15 14 5-5-5-5" />
-            <path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />
-          </svg>
-        </button>
-
-        <button
-          type="button"
-          class="key-btn icon-btn"
-          aria-label={$t('accessory.arrowLeft')}
-          data-testid="accessory-left"
-          onpointerdown={handleControlPointerDown}
-          onclick={() => onMoveCursor?.('left')}
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="m15 18-6-6 6-6" />
-          </svg>
-        </button>
-
-        <button
-          type="button"
-          class="key-btn icon-btn"
-          aria-label={$t('accessory.arrowUp')}
-          data-testid="accessory-up"
-          onpointerdown={handleControlPointerDown}
-          onclick={() => onMoveCursor?.('up')}
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="m18 15-6-6-6 6" />
-          </svg>
-        </button>
-
-        <button
-          type="button"
-          class="key-btn icon-btn"
-          aria-label={$t('accessory.arrowDown')}
-          data-testid="accessory-down"
-          onpointerdown={handleControlPointerDown}
-          onclick={() => onMoveCursor?.('down')}
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="m6 9 6 6 6-6" />
-          </svg>
-        </button>
-
-        <button
-          type="button"
-          class="key-btn icon-btn"
-          aria-label={$t('accessory.arrowRight')}
-          data-testid="accessory-right"
-          onpointerdown={handleControlPointerDown}
-          onclick={() => onMoveCursor?.('right')}
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="m9 18 6-6-6-6" />
-          </svg>
-        </button>
-
-        <button
-          type="button"
-          class="key-btn snippets-btn"
-          class:is-open={snippetMenuOpen}
-          aria-label={$t('accessory.snippets')}
-          aria-expanded={snippetMenuOpen}
-          aria-haspopup="menu"
-          data-testid="accessory-snippets"
-          onpointerdown={handleControlPointerDown}
-          onclick={toggleSnippetMenu}
-        >
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polyline points="16 18 22 12 16 6" />
-            <polyline points="8 6 2 12 8 18" />
-          </svg>
-          <span class="snippets-label">{$t('accessory.snippets')}</span>
-        </button>
-
-        {#if hasNextTabstop}
-          <button
-            type="button"
-            class="key-btn next-btn"
-            aria-label={$t('accessory.next')}
-            data-testid="accessory-next"
-            onpointerdown={handleControlPointerDown}
-            onclick={() => onNextTabstop?.()}
-          >
-            <span>{$t('accessory.next')}</span>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M5 12h14" />
-              <path d="m13 5 7 7-7 7" />
-            </svg>
-          </button>
-        {/if}
-      </div>
+      {/if}
     </div>
   </div>
 {/if}
@@ -453,9 +461,8 @@
     backdrop-filter: blur(20px);
     -webkit-backdrop-filter: blur(20px);
     border-top: 1px solid var(--border-hairline);
-    padding: 5px calc(6px + env(safe-area-inset-right, 0px)) 5px
+    padding: 4px calc(6px + env(safe-area-inset-right, 0px)) 4px
       calc(6px + env(safe-area-inset-left, 0px));
-    transition: bottom var(--duration-fast) var(--ease-ios);
   }
 
   .accessory-bar.is-docked-above-keyboard {
@@ -463,23 +470,16 @@
     left: 0;
     right: 0;
     z-index: 60;
-    padding-bottom: 5px;
+    padding-bottom: 4px;
   }
 
-  .accessory-layout {
+  .accessory-strip {
     display: flex;
+    flex-wrap: nowrap;
     align-items: center;
-    gap: 6px;
+    gap: 4px;
     min-width: 0;
     width: 100%;
-  }
-
-  .symbol-strip {
-    flex: 1 1 auto;
-    min-width: 0;
-    display: flex;
-    align-items: center;
-    gap: 5px;
     overflow-x: auto;
     overflow-y: hidden;
     -webkit-overflow-scrolling: touch;
@@ -488,15 +488,8 @@
     padding: 1px 2px;
   }
 
-  .symbol-strip::-webkit-scrollbar {
+  .accessory-strip::-webkit-scrollbar {
     display: none;
-  }
-
-  .quick-controls {
-    flex: 0 0 auto;
-    display: flex;
-    align-items: center;
-    gap: 4px;
   }
 
   .key-btn {
@@ -518,9 +511,6 @@
     font-size: 0.875rem;
     font-weight: 550;
     white-space: nowrap;
-  }
-
-  .symbol-btn {
     touch-action: pan-x;
   }
 
@@ -577,6 +567,10 @@
   .next-btn:active {
     opacity: 0.88;
     background-color: var(--accent);
+  }
+
+  .dismiss-btn {
+    color: var(--text-secondary);
   }
 
   .variant-picker {
@@ -664,22 +658,6 @@
   }
 
   @media (max-width: 640px) {
-    .accessory-layout {
-      flex-direction: column-reverse;
-      align-items: stretch;
-      gap: 4px;
-    }
-
-    .quick-controls {
-      justify-content: space-between;
-      overflow-x: auto;
-      scrollbar-width: none;
-    }
-
-    .quick-controls::-webkit-scrollbar {
-      display: none;
-    }
-
     .snippets-label {
       display: none;
     }

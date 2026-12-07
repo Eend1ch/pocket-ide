@@ -532,4 +532,6 @@ export const uk: TranslationDict = {
   'workspace.leaveRunningMessage':
     'Програма зараз виконується, і вивід у консолі буде очищено після виходу. Зупинити та закрити проєкт?',
   'workspace.leaveRunningConfirm': 'Зупинити й вийти',
+
+  'accessory.dismissKeyboard': 'Сховати клавіатуру',
 };

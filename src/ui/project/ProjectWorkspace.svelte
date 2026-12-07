@@ -42,6 +42,7 @@
   } from '../console/ConsoleView.svelte';
   import CodeEditor from '../editor/CodeEditor.svelte';
   import type { SnippetKind } from '../editor/snippets';
+  import { computeKeyboardMetrics, shouldShowAccessoryBar } from '../editor/viewport';
   import FileTreeDrawer from '../files/FileTreeDrawer.svelte';
   import QuickOpenModal from '../files/QuickOpenModal.svelte';
   import type { FileTreeEntry } from '../files/tree';
@@ -123,6 +124,9 @@
   let busy = $state(false);
   let hasNextTabstop = $state(false);
   let hardwareKeyboardDetected = $state(false);
+  let editorFocused = $state(false);
+  let keyboardOpen = $state(false);
+  let keyboardInset = $state(0);
   let loadedProjectId = $state<string | null>(null);
 
   // Phase 2 runner, console, and preview state
@@ -161,13 +165,19 @@
   let runSeq = 0;
 
   const accessoryVisible = $derived(
-    activeTab === 'code' &&
-      activeFile !== null &&
-      !isBinaryFile &&
-      !drawerOpen &&
-      !quickOpen &&
-      (settings.accessoryBarMode === 'always' ||
-        (settings.accessoryBarMode === 'auto' && !hardwareKeyboardDetected)),
+    shouldShowAccessoryBar({
+      mode: settings.accessoryBarMode,
+      activeTab,
+      hasTextFile: activeFile !== null && !isBinaryFile,
+      overlayOpen: drawerOpen || quickOpen || consentOpen,
+      editorFocused,
+      keyboardOpen,
+      hardwareKeyboardDetected,
+    }),
+  );
+
+  const headerCollapsed = $derived(
+    activeTab === 'code' && editorFocused && keyboardOpen,
   );
 
   $effect(() => {
@@ -1054,6 +1064,33 @@
   }
 
   onMount(() => {
+    let vvRaf = 0;
+    const syncViewportMetrics = () => {
+      vvRaf = 0;
+      if (typeof window === 'undefined' || !window.visualViewport) {
+        keyboardOpen = false;
+        keyboardInset = 0;
+        return;
+      }
+      const vv = window.visualViewport;
+      const next = computeKeyboardMetrics(window.innerHeight, vv.height, vv.offsetTop);
+      keyboardOpen = next.keyboardOpen;
+      keyboardInset = next.keyboardInset;
+    };
+    const scheduleViewportSync = () => {
+      if (vvRaf) return;
+      vvRaf = window.requestAnimationFrame(syncViewportMetrics);
+    };
+    const onVvScroll = () => {
+      if (!keyboardOpen) return;
+      scheduleViewportSync();
+    };
+
+    syncViewportMetrics();
+    const vv = typeof window !== 'undefined' ? window.visualViewport : null;
+    vv?.addEventListener('resize', scheduleViewportSync, { passive: true });
+    vv?.addEventListener('scroll', onVvScroll, { passive: true });
+
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') {
         void flushPendingSave();
@@ -1062,9 +1099,14 @@
     const onPageHide = () => {
       void flushPendingSave();
     };
-    document.addEventListener('visibilitychange', onVisibility);
-    window.addEventListener('pagehide', onPageHide);
+    document.addEventListener('visibilitychange', onVisibility, { passive: true });
+    window.addEventListener('pagehide', onPageHide, { passive: true });
     return () => {
+      if (vvRaf) {
+        window.cancelAnimationFrame(vvRaf);
+      }
+      vv?.removeEventListener('resize', scheduleViewportSync);
+      vv?.removeEventListener('scroll', onVvScroll);
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', onPageHide);
     };
@@ -1083,8 +1125,12 @@
 
 <svelte:window onkeydown={handleWindowKeydown} />
 
-<div class="workspace-shell" data-testid="project-workspace">
-  <header class="ws-topbar safe-top safe-x">
+<div
+  class="workspace-shell"
+  data-testid="project-workspace"
+  data-keyboard-open={String(keyboardOpen)}
+>
+  <header class="ws-topbar safe-top safe-x" class:is-collapsed={headerCollapsed}>
     <div class="ws-topbar-left">
       <button
         type="button"
@@ -1253,7 +1299,12 @@
     </div>
   {/if}
 
-  <main class="ws-stage">
+  <main
+    class="ws-stage"
+    style:padding-bottom={keyboardOpen && activeTab === 'code'
+      ? `${keyboardInset + (accessoryVisible ? 54 : 0)}px`
+      : undefined}
+  >
     <div class="stage-pane" class:is-hidden={activeTab !== 'code'}>
       {#if activeFile}
         {#if isBinaryFile}
@@ -1292,6 +1343,9 @@
             }}
             onSelectionChange={(sel) => {
               editorSelection = sel;
+            }}
+            onFocusChange={(focused) => {
+              editorFocused = focused;
             }}
           />
         {/if}
@@ -1398,15 +1452,22 @@
     lang={project.lang}
     visible={accessoryVisible}
     {hasNextTabstop}
+    {keyboardOpen}
+    {keyboardInset}
     onInsertSymbol={(text) => editorRef?.insertText(text)}
     onMoveCursor={(dir) => editorRef?.moveCursor(dir)}
     onUndo={() => editorRef?.undoAction()}
     onRedo={() => editorRef?.redoAction()}
     onTriggerSnippet={(kind: SnippetKind) => editorRef?.insertSnippetKind(kind)}
     onNextTabstop={() => editorRef?.nextSnippetTabstop()}
+    onDismissKeyboard={() => editorRef?.blur()}
   />
 
-  <nav class="ws-bottom-bar safe-bottom safe-x" aria-label={project.name}>
+  <nav
+    class="ws-bottom-bar safe-bottom safe-x"
+    class:is-keyboard-hidden={headerCollapsed}
+    aria-label={project.name}
+  >
     <div class="bottom-tabs" role="tablist">
       <button
         type="button"
@@ -1579,6 +1640,10 @@
     backdrop-filter: blur(16px);
     -webkit-backdrop-filter: blur(16px);
     z-index: 15;
+  }
+
+  .ws-topbar.is-collapsed {
+    display: none;
   }
 
   .ws-topbar-left {
@@ -1758,6 +1823,10 @@
     border-top: 1px solid var(--border-hairline);
     backdrop-filter: blur(16px);
     -webkit-backdrop-filter: blur(16px);
+  }
+
+  .ws-bottom-bar.is-keyboard-hidden {
+    display: none;
   }
 
   .bottom-tabs {

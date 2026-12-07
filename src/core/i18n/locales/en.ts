@@ -531,4 +531,6 @@ export const en: TranslationDict = {
   'workspace.leaveRunningMessage':
     'A program is currently running with console output that will be cleared when you leave. Stop it and close the project?',
   'workspace.leaveRunningConfirm': 'Stop & Leave',
+
+  'accessory.dismissKeyboard': 'Hide keyboard',
 };
