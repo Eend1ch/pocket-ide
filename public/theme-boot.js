@@ -34,6 +34,13 @@
           root.style.setProperty(key, val);
         }
       }
+      var headerColor = vars['--bg-header'] || vars['--bg-primary'];
+      if (typeof headerColor === 'string' && headerColor) {
+        var metas = document.querySelectorAll('meta[name="theme-color"]');
+        for (var j = 0; j < metas.length; j += 1) {
+          metas[j].setAttribute('content', headerColor);
+        }
+      }
     }
   } catch (_err) {
     // Ignore storage or JSON errors during early boot

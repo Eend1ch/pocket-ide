@@ -524,8 +524,8 @@
 
 <style>
   .memory-diagram {
-    --warning-subtle: var(--color-amber-soft, rgba(245, 158, 11, 0.16));
-    --warning-accent: var(--color-amber-dot, #f59e0b);
+    --warning-subtle: var(--color-amber-soft);
+    --warning-accent: var(--color-amber-dot);
 
     display: flex;
     flex-direction: column;

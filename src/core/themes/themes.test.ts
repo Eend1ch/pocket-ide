@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BUILTIN_THEMES, DEFAULT_THEME_ID } from './builtins';
-import { contrastRatio, pickContrastingForeground } from './contrast';
+import { compositeOver, contrastRatio, pickContrastingForeground } from './contrast';
 import {
   buildThemeSnapshot,
   exportThemeJson,
@@ -20,11 +20,18 @@ describe('built-in themes', () => {
 
   for (const theme of BUILTIN_THEMES) {
     for (const variant of ['dark', 'light'] as const) {
-      it(`${theme.id} (${variant}) passes WCAG AA (>= 4.5:1) for text, accents, and syntax colors`, () => {
+      it(`${theme.id} (${variant}) passes WCAG AA (>= 4.5:1) across all 6 surfaces, soft tints, fg fills, syntax, and >= 3:1 borders`, () => {
         const tokens = theme[variant];
-        const surfaces = [tokens.bgPrimary, tokens.bgElevated, tokens.bgSurfaceSecondary];
+        const allSurfaces = [
+          tokens.bgPrimary,
+          tokens.bgElevated,
+          tokens.bgSurfaceSecondary,
+          tokens.bgHeader,
+          tokens.bgControl,
+          tokens.bgControlHover,
+        ];
 
-        for (const bg of surfaces) {
+        for (const bg of allSurfaces) {
           expect(
             contrastRatio(tokens.textPrimary, bg),
             `${theme.id}.${variant}.textPrimary on ${bg}`,
@@ -41,17 +48,35 @@ describe('built-in themes', () => {
           ).toBeGreaterThanOrEqual(4.5);
         }
 
+        const softAlpha = variant === 'dark' ? 0.14 : 0.1;
         for (const semantic of ['accent', 'colorEmerald', 'colorAmber', 'colorCrimson'] as const) {
-          for (const bg of [tokens.bgPrimary, tokens.bgElevated]) {
+          for (const bg of [
+            tokens.bgPrimary,
+            tokens.bgElevated,
+            tokens.bgSurfaceSecondary,
+            tokens.bgControl,
+          ]) {
             expect(
               contrastRatio(tokens[semantic], bg),
               `${theme.id}.${variant}.${semantic} on ${bg}`,
             ).toBeGreaterThanOrEqual(4.5);
+
+            const compositedSoft = compositeOver(tokens[semantic], bg, softAlpha);
+            expect(
+              contrastRatio(tokens[semantic], compositedSoft),
+              `${theme.id}.${variant}.${semantic} on soft/${bg} (${compositedSoft})`,
+            ).toBeGreaterThanOrEqual(4.5);
           }
+
+          const fg = pickContrastingForeground(tokens[semantic]);
+          expect(
+            contrastRatio(fg, tokens[semantic]),
+            `${theme.id}.${variant}.fg(${fg}) on ${semantic}`,
+          ).toBeGreaterThanOrEqual(4.5);
         }
 
         for (const synKey of SYNTAX_TOKEN_KEYS) {
-          for (const bg of [tokens.bgPrimary, tokens.bgSurfaceSecondary]) {
+          for (const bg of [tokens.bgPrimary, tokens.bgElevated, tokens.bgSurfaceSecondary]) {
             expect(
               contrastRatio(tokens[synKey], bg),
               `${theme.id}.${variant}.${synKey} on ${bg}`,
@@ -59,11 +84,12 @@ describe('built-in themes', () => {
           }
         }
 
-        const accentFg = pickContrastingForeground(tokens.accent);
-        expect(
-          contrastRatio(accentFg, tokens.accent),
-          `${theme.id}.${variant}.accentFg on accent`,
-        ).toBeGreaterThanOrEqual(4.5);
+        for (const bg of [tokens.bgPrimary, tokens.bgElevated, tokens.bgSurfaceSecondary]) {
+          expect(
+            contrastRatio(tokens.borderStrong, bg),
+            `${theme.id}.${variant}.borderStrong on ${bg}`,
+          ).toBeGreaterThanOrEqual(3.0);
+        }
       });
     }
   }
@@ -107,13 +133,17 @@ describe('custom theme schema validation', () => {
     }
   });
 
-  it('builds complete pre-paint snapshots and CSS variables', () => {
+  it('builds complete pre-paint snapshots with opaque header and semantic fg tokens', () => {
     const theme = resolveActiveTheme('forge-umber');
     const vars = tokensToCssVars(theme.dark, 'dark');
     expect(vars['--bg-primary']).toBe(theme.dark.bgPrimary);
+    expect(vars['--bg-header']).toBe(theme.dark.bgHeader);
     expect(vars['--syn-keyword']).toBe(theme.dark.synKeyword);
     expect(vars['--editor-selection']).toContain('rgba(');
     expect(vars['--accent-fg']).toMatch(/^#[0-9A-F]{6}$/);
+    expect(vars['--danger-fg']).toMatch(/^#[0-9A-F]{6}$/);
+    expect(vars['--emerald-fg']).toMatch(/^#[0-9A-F]{6}$/);
+    expect(vars['--amber-fg']).toMatch(/^#[0-9A-F]{6}$/);
 
     const snapshot = buildThemeSnapshot(theme, 'system');
     expect(snapshot.themeId).toBe('forge-umber');

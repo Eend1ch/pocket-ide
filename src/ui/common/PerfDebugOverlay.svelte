@@ -127,7 +127,7 @@
     border-radius: var(--radius-md);
     background-color: var(--bg-elevated);
     border: 1px solid var(--border-strong);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
+    box-shadow: var(--shadow-elevated);
     color: var(--text-primary);
     font-size: 0.72rem;
     line-height: 1.35;

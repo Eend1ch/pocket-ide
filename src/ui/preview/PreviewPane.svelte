@@ -408,8 +408,6 @@
     padding: 4px var(--space-2);
     background-color: var(--bg-header);
     border-bottom: 1px solid var(--border-hairline);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
     min-width: 0;
   }
 
@@ -534,7 +532,7 @@
     flex: 1 1 auto;
     border: 0;
     display: block;
-    background-color: #ffffff;
+    background-color: var(--preview-canvas);
   }
 
   .preview-empty {

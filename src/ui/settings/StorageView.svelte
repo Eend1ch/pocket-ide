@@ -566,7 +566,7 @@
                   aria-valuemax={100}
                   aria-valuenow={installPct}
                 >
-                  <div class="progress-fill" style:width={`${installPct}%`}></div>
+                  <div class="progress-fill" style:transform={`scaleX(${installPct / 100})`}></div>
                 </div>
               </div>
             {/if}
@@ -685,7 +685,7 @@
               aria-valuemax={100}
               aria-valuenow={bundlePct}
             >
-              <div class="progress-fill" style:width={`${bundlePct}%`}></div>
+              <div class="progress-fill" style:transform={`scaleX(${bundlePct / 100})`}></div>
             </div>
           </div>
         {/if}
@@ -889,7 +889,6 @@
     height: 100%;
     min-width: 0;
     flex: 0 1 auto;
-    transition: width 220ms var(--ease-ios);
   }
 
   .bar-segment.is-nonempty {
@@ -1113,10 +1112,12 @@
   }
 
   .progress-fill {
+    width: 100%;
     height: 100%;
     border-radius: var(--radius-pill);
     background-color: var(--accent);
-    transition: width 180ms var(--ease-ios);
+    transform-origin: left center;
+    transition: transform 180ms var(--ease-ios);
   }
 
   .offline-header {
@@ -1219,7 +1220,7 @@
 
   .btn-primary {
     background-color: var(--accent);
-    color: #ffffff;
+    color: var(--accent-fg);
   }
 
   .btn-primary:hover:not(:disabled) {
@@ -1248,7 +1249,7 @@
 
   .btn-danger {
     background-color: var(--color-crimson);
-    color: #ffffff;
+    color: var(--danger-fg);
   }
 
   .btn-danger:hover:not(:disabled) {

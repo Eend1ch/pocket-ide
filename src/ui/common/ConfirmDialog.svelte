@@ -1,5 +1,6 @@
 <script lang="ts">
   import { t } from '../../core/i18n';
+  import Button from './Button.svelte';
   import ModalDialog from './ModalDialog.svelte';
 
   interface Props {
@@ -39,27 +40,23 @@
     <p class="confirm-message" data-testid={`${testId}-message`}>{message}</p>
 
     <div class="dialog-actions">
-      <button
-        type="button"
-        class="btn btn-secondary"
+      <Button
+        variant="secondary"
         onclick={onClose}
         disabled={busy}
-        data-testid={`${testId}-cancel`}
+        testId={`${testId}-cancel`}
       >
         {cancelLabel ?? $t('common.cancel')}
-      </button>
-      <button
-        type="button"
-        class="btn"
-        class:btn-danger={destructive}
-        class:btn-primary={!destructive}
+      </Button>
+      <Button
+        variant={destructive ? 'destructive' : 'primary'}
+        solidDestructive={destructive}
+        loading={busy}
         onclick={handleConfirm}
-        disabled={busy}
-        aria-busy={busy}
-        data-testid={`${testId}-submit`}
+        testId={`${testId}-submit`}
       >
-        {busy ? $t('common.loading') : (confirmLabel ?? $t('common.confirm'))}
-      </button>
+        {confirmLabel ?? $t('common.confirm')}
+      </Button>
     </div>
   </div>
 </ModalDialog>
@@ -72,7 +69,7 @@
   }
 
   .confirm-message {
-    font-size: 0.9375rem;
+    font-size: var(--text-base);
     line-height: 1.5;
     color: var(--text-secondary);
     overflow-wrap: anywhere;
@@ -83,41 +80,5 @@
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: var(--space-2);
-  }
-
-  .btn {
-    min-height: var(--touch-target);
-    padding: 0 var(--space-4);
-    border-radius: var(--radius-sm);
-    font-size: 0.9375rem;
-    font-weight: 600;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  .btn-secondary {
-    background-color: var(--bg-control);
-    border: 1px solid var(--border-hairline);
-    color: var(--text-primary);
-  }
-
-  .btn-secondary:hover {
-    background-color: var(--bg-control-hover);
-  }
-
-  .btn-primary {
-    background-color: var(--accent);
-    color: #ffffff;
-  }
-
-  .btn-danger {
-    background-color: var(--color-crimson);
-    color: #ffffff;
-  }
-
-  .btn-primary:hover,
-  .btn-danger:hover {
-    opacity: 0.92;
   }
 </style>

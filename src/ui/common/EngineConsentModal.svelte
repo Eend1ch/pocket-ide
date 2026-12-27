@@ -5,6 +5,9 @@
     type EngineConsentItem,
   } from '../../core/engines/consent';
   import { isTranslationKey, localeStore, t } from '../../core/i18n';
+  import Button from './Button.svelte';
+  import Checkbox from './Checkbox.svelte';
+  import Icon from './Icon.svelte';
   import ModalDialog from './ModalDialog.svelte';
 
   interface Props {
@@ -54,14 +57,6 @@
       ? $t(item.displayNameKey)
       : item.id;
   }
-
-  async function handleApprove(): Promise<void> {
-    await onApprove(dontAskAgain);
-  }
-
-  async function handleCancel(): Promise<void> {
-    await onCancel();
-  }
 </script>
 
 <ModalDialog
@@ -70,7 +65,7 @@
   variant="dialog"
   maxWidth="440px"
   testId="engine-consent-modal"
-  onClose={() => void handleCancel()}
+  onClose={() => void onCancel()}
 >
   <div class="consent-body">
     <p class="consent-desc">
@@ -107,21 +102,9 @@
         role="alert"
         data-testid="consent-cellular-warning"
       >
-        <svg
-          width="18"
-          height="18"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" />
-          <line x1="12" y1="9" x2="12" y2="13" />
-          <line x1="12" y1="17" x2="12.01" y2="17" />
-        </svg>
+        <span class="warning-icon">
+          <Icon name="alert" size={18} />
+        </span>
         <span>
           {network.warningKind === 'cellular'
             ? $t('consent.cellularWarning', { size: formattedTotalSize })
@@ -131,34 +114,28 @@
     {/if}
 
     {#if items.length === 1}
-      <label class="consent-checkbox-row touch-target">
-        <input
-          type="checkbox"
-          class="consent-checkbox"
-          bind:checked={dontAskAgain}
-          data-testid="consent-dont-ask-checkbox"
-        />
-        <span>{$t('consent.dontAskAgain', { name: primaryName })}</span>
-      </label>
+      <Checkbox
+        bind:checked={dontAskAgain}
+        label={$t('consent.dontAskAgain', { name: primaryName })}
+        testId="consent-dont-ask-checkbox"
+      />
     {/if}
 
     <div class="consent-actions">
-      <button
-        type="button"
-        class="btn btn-secondary touch-target"
-        data-testid="consent-cancel-btn"
-        onclick={() => void handleCancel()}
+      <Button
+        variant="secondary"
+        testId="consent-cancel-btn"
+        onclick={() => void onCancel()}
       >
         {$t('consent.cancelBtn')}
-      </button>
-      <button
-        type="button"
-        class="btn btn-primary touch-target"
-        data-testid="consent-download-btn"
-        onclick={() => void handleApprove()}
+      </Button>
+      <Button
+        variant="primary"
+        testId="consent-download-btn"
+        onclick={() => void onApprove(dontAskAgain)}
       >
         {$t('consent.downloadBtn')}
-      </button>
+      </Button>
     </div>
   </div>
 </ModalDialog>
@@ -171,7 +148,7 @@
   }
 
   .consent-desc {
-    font-size: 0.9375rem;
+    font-size: var(--text-base);
     line-height: 1.5;
     color: var(--text-secondary);
   }
@@ -182,8 +159,7 @@
     gap: var(--space-2);
     padding: var(--space-3);
     border-radius: var(--radius-md);
-    background-color: var(--bg-surface-secondary);
-    border: 1px solid var(--border-hairline);
+    background-color: var(--bg-primary);
   }
 
   .consent-item {
@@ -195,13 +171,13 @@
   }
 
   .consent-item-name {
-    font-size: 0.9375rem;
-    font-weight: 600;
+    font-size: var(--text-base);
+    font-weight: var(--weight-semibold);
     color: var(--text-primary);
   }
 
   .consent-item-size {
-    font-size: 0.8125rem;
+    font-size: var(--text-xs);
     color: var(--text-secondary);
   }
 
@@ -209,8 +185,8 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    font-size: 0.875rem;
-    font-weight: 600;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
     color: var(--text-primary);
     padding: 0 var(--space-1);
   }
@@ -222,35 +198,16 @@
     padding: var(--space-3);
     border-radius: var(--radius-md);
     background-color: var(--color-amber-soft);
-    border: 1px solid var(--color-amber);
     color: var(--text-primary);
-    font-size: 0.84375rem;
+    font-size: var(--text-sm);
     line-height: 1.45;
   }
 
-  .cellular-warning svg {
+  .warning-icon {
     flex-shrink: 0;
     color: var(--color-amber);
+    display: inline-flex;
     margin-top: 2px;
-  }
-
-  .consent-checkbox-row {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    min-height: var(--touch-target);
-    padding: var(--space-1) 0;
-    font-size: 0.875rem;
-    color: var(--text-secondary);
-    cursor: pointer;
-    user-select: none;
-  }
-
-  .consent-checkbox {
-    width: 20px;
-    height: 20px;
-    accent-color: var(--accent);
-    flex-shrink: 0;
   }
 
   .consent-actions {
@@ -258,27 +215,5 @@
     justify-content: flex-end;
     gap: var(--space-2);
     margin-top: var(--space-1);
-  }
-
-  .btn {
-    min-height: var(--touch-target);
-    padding: 0 var(--space-4);
-    border-radius: var(--radius-md);
-    font-size: 0.9375rem;
-    font-weight: 600;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  .btn-secondary {
-    background-color: var(--bg-control);
-    border: 1px solid var(--border-hairline);
-    color: var(--text-primary);
-  }
-
-  .btn-primary {
-    background-color: var(--accent);
-    color: #ffffff;
   }
 </style>

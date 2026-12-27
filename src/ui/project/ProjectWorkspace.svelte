@@ -1741,8 +1741,6 @@
       calc(var(--space-2) + env(safe-area-inset-left, 0px));
     background-color: var(--bg-header);
     border-bottom: 1px solid var(--border-hairline);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
     z-index: 15;
   }
 
@@ -1913,8 +1911,6 @@
       calc(var(--space-3) + env(safe-area-inset-left, 0px));
     background-color: var(--bg-header);
     border-top: 1px solid var(--border-hairline);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
   }
 
   .ws-bottom-bar.is-keyboard-hidden {
@@ -1967,7 +1963,7 @@
 
   .run-fab.is-stop {
     background-color: var(--color-crimson);
-    color: #ffffff;
+    color: var(--danger-fg);
   }
 
   .run-fab:hover {

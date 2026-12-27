@@ -542,7 +542,7 @@
     padding: 0 var(--space-3);
     border-radius: var(--radius-pill);
     background-color: var(--accent);
-    color: #ffffff;
+    color: var(--accent-fg);
     font-size: 0.84rem;
     font-weight: 650;
     display: inline-flex;
@@ -641,7 +641,7 @@
 
   .empty-icon.is-accent {
     background-color: var(--accent-soft);
-    border-color: rgba(10, 132, 255, 0.25);
+    border-color: var(--accent-border);
     color: var(--accent);
   }
 
@@ -663,7 +663,7 @@
     padding: 0 var(--space-4);
     border-radius: var(--radius-pill);
     background-color: var(--accent);
-    color: #ffffff;
+    color: var(--accent-fg);
     font-size: 0.875rem;
     font-weight: 650;
     display: inline-flex;

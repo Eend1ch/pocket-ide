@@ -539,8 +539,6 @@
     width: 100%;
     max-width: 100vw;
     background-color: var(--bg-header);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
     border-top: 1px solid var(--border-hairline);
     padding: 4px calc(6px + env(safe-area-inset-right, 0px)) 4px
       calc(6px + env(safe-area-inset-left, 0px));
@@ -706,7 +704,7 @@
     border-radius: var(--radius-md);
     background-color: var(--bg-elevated);
     border: 1px solid var(--border-strong);
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.36);
+    box-shadow: var(--shadow-elevated);
   }
 
   .variant-btn {
@@ -740,7 +738,7 @@
     border-radius: var(--radius-md);
     background-color: var(--bg-elevated);
     border: 1px solid var(--border-strong);
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38);
+    box-shadow: var(--shadow-elevated);
     display: flex;
     flex-direction: column;
     gap: 4px;

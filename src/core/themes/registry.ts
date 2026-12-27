@@ -169,16 +169,36 @@ export function tokensToCssVars(
     vars[cssVar] = tokens[key];
   }
 
-  // Translucent chrome, selection washes, and semantic aliases derived from core tokens
-  vars['--bg-header'] = hexToRgba(tokens.bgHeader, 0.88);
-  vars['--accent-soft'] = hexToRgba(tokens.accent, isDark ? 0.18 : 0.12);
+  // Solid opaque chrome, soft washes, and semantic tokens derived from core palette
+  vars['--bg-header'] = tokens.bgHeader;
+  vars['--accent-soft'] = hexToRgba(tokens.accent, isDark ? 0.14 : 0.1);
   vars['--accent-fg'] = pickContrastingForeground(tokens.accent);
+  vars['--accent-border'] = hexToRgba(tokens.accent, isDark ? 0.36 : 0.3);
+
   vars['--color-emerald-dot'] = tokens.colorEmerald;
-  vars['--color-emerald-soft'] = hexToRgba(tokens.colorEmerald, isDark ? 0.16 : 0.12);
+  vars['--color-emerald-soft'] = hexToRgba(tokens.colorEmerald, isDark ? 0.14 : 0.1);
+  vars['--emerald-fg'] = pickContrastingForeground(tokens.colorEmerald);
+  vars['--emerald-border'] = hexToRgba(tokens.colorEmerald, isDark ? 0.36 : 0.3);
+
   vars['--color-amber-dot'] = tokens.colorAmber;
-  vars['--color-amber-soft'] = hexToRgba(tokens.colorAmber, isDark ? 0.16 : 0.12);
+  vars['--color-amber-soft'] = hexToRgba(tokens.colorAmber, isDark ? 0.14 : 0.1);
+  vars['--amber-fg'] = pickContrastingForeground(tokens.colorAmber);
+  vars['--amber-border'] = hexToRgba(tokens.colorAmber, isDark ? 0.36 : 0.3);
+
   vars['--color-crimson-dot'] = tokens.colorCrimson;
-  vars['--color-crimson-soft'] = hexToRgba(tokens.colorCrimson, isDark ? 0.16 : 0.12);
+  vars['--color-crimson-soft'] = hexToRgba(tokens.colorCrimson, isDark ? 0.14 : 0.1);
+  vars['--danger-fg'] = pickContrastingForeground(tokens.colorCrimson);
+  vars['--crimson-border'] = hexToRgba(tokens.colorCrimson, isDark ? 0.36 : 0.3);
+
+  vars['--bg-disabled'] = tokens.bgControl;
+  vars['--text-disabled'] = tokens.textMuted;
+  vars['--scrim'] = isDark ? 'rgba(0, 0, 0, 0.56)' : 'rgba(17, 19, 24, 0.32)';
+  vars['--shimmer-highlight'] = isDark
+    ? 'rgba(255, 255, 255, 0.14)'
+    : 'rgba(17, 19, 24, 0.08)';
+  vars['--shadow-elevated'] = isDark
+    ? '0 12px 32px rgba(0, 0, 0, 0.45)'
+    : '0 12px 32px rgba(17, 19, 24, 0.14)';
 
   vars['--editor-selection'] = hexToRgba(tokens.editorSelection, isDark ? 0.42 : 0.36);
   vars['--editor-active-line'] = hexToRgba(tokens.editorActiveLine, isDark ? 0.65 : 0.6);
@@ -186,9 +206,7 @@ export function tokensToCssVars(
   vars['--editor-bracket-bg'] = hexToRgba(tokens.editorBracketBg, isDark ? 0.28 : 0.24);
   vars['--editor-bracket-outline'] = hexToRgba(tokens.editorBracketOutline, isDark ? 0.65 : 0.55);
   vars['--editor-snippet-bg'] = hexToRgba(tokens.editorSnippetBg, isDark ? 0.32 : 0.26);
-  vars['--editor-tooltip-shadow'] = isDark
-    ? '0 8px 24px rgba(0, 0, 0, 0.45)'
-    : '0 8px 24px rgba(15, 23, 42, 0.12)';
+  vars['--editor-tooltip-shadow'] = vars['--shadow-elevated'];
 
   vars['--border-subtle'] = tokens.borderHairline;
   vars['--danger'] = tokens.colorCrimson;
@@ -209,6 +227,21 @@ export function buildThemeSnapshot(
     darkVars: tokensToCssVars(theme.dark, 'dark'),
     lightVars: tokensToCssVars(theme.light, 'light'),
   };
+}
+
+function syncThemeColorMeta(color: string): void {
+  if (typeof document === 'undefined') return;
+  const metas = document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]');
+  if (metas.length === 0) {
+    const meta = document.createElement('meta');
+    meta.name = 'theme-color';
+    meta.content = color;
+    document.head.appendChild(meta);
+    return;
+  }
+  metas.forEach((meta) => {
+    meta.content = color;
+  });
 }
 
 export function applyThemeToDocument(
@@ -232,6 +265,7 @@ export function applyThemeToDocument(
     for (const [cssVar, value] of Object.entries(activeVars)) {
       root.style.setProperty(cssVar, value);
     }
+    syncThemeColorMeta(activeVars['--bg-header'] ?? activeVars['--bg-primary'] ?? '#0E0F12');
     void root.offsetHeight;
     if (typeof requestAnimationFrame === 'function') {
       requestAnimationFrame(() => {

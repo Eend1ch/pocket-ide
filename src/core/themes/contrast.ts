@@ -61,10 +61,27 @@ export function contrastRatio(foregroundHex: string, backgroundHex: string): num
 }
 
 /**
+ * Alpha-composites an opaque foreground hex color over an opaque background hex color.
+ */
+export function compositeOver(
+  foregroundHex: string,
+  backgroundHex: string,
+  alpha: number,
+): string {
+  const fg = parseHexColor(foregroundHex);
+  const bg = parseHexColor(backgroundHex);
+  const a = Math.max(0, Math.min(1, alpha));
+  const r = Math.round(fg.r * a + bg.r * (1 - a));
+  const g = Math.round(fg.g * a + bg.g * (1 - a));
+  const b = Math.round(fg.b * a + bg.b * (1 - a));
+  return `#${[r, g, b].map((c) => c.toString(16).padStart(2, '0')).join('').toUpperCase()}`;
+}
+
+/**
  * Selects pure white or deep ink foreground text to guarantee maximum readability on a solid fill.
  */
 export function pickContrastingForeground(backgroundHex: string): string {
   const onWhite = contrastRatio('#FFFFFF', backgroundHex);
-  const onInk = contrastRatio('#0B0F17', backgroundHex);
-  return onWhite >= onInk ? '#FFFFFF' : '#0B0F17';
+  const onInk = contrastRatio('#0E0F12', backgroundHex);
+  return onWhite >= onInk ? '#FFFFFF' : '#0E0F12';
 }

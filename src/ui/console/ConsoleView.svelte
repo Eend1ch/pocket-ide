@@ -313,7 +313,7 @@
   </div>
 
   <StdinPrompt
-    {waitingForStdin}
+    waiting={waitingForStdin}
     onSubmitLine={onSubmitStdinLine}
     onSendEof={onSendEof}
   />
@@ -598,13 +598,13 @@
   }
 
   .diag-line-btn.severity-error {
-    border-color: rgba(255, 69, 58, 0.36);
+    border-color: var(--crimson-border);
     background-color: var(--color-crimson-soft);
     color: var(--color-crimson);
   }
 
   .diag-line-btn.severity-warning {
-    border-color: rgba(255, 159, 10, 0.36);
+    border-color: var(--amber-border);
     background-color: var(--color-amber-soft);
     color: var(--color-amber);
   }
@@ -668,7 +668,7 @@
     padding: 0 var(--space-3);
     border-radius: var(--radius-sm);
     background-color: var(--accent);
-    color: #ffffff;
+    color: var(--accent-fg);
     font-size: 0.84375rem;
     font-weight: 600;
     flex-shrink: 0;

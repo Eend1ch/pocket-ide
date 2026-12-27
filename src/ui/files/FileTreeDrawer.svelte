@@ -1,8 +1,11 @@
 <script lang="ts">
   import { t } from '../../core/i18n';
   import type { ProjectMeta } from '../../core/meta/types';
+  import Button from '../common/Button.svelte';
   import ConfirmDialog from '../common/ConfirmDialog.svelte';
+  import Icon from '../common/Icon.svelte';
   import PromptDialog from '../common/PromptDialog.svelte';
+  import { pressable } from '../common/pressable';
   import { formatBytes } from '../common/format';
   import {
     buildFileTree,
@@ -466,9 +469,45 @@
     <div
       class="drawer-panel safe-top safe-bottom"
       role="dialog"
+      tabindex="-1"
       aria-modal="true"
       aria-label={$t('files.title')}
       data-testid="file-tree-drawer"
+      ontouchstart={(e) => {
+        const touch = e.touches[0];
+        if (!touch) return;
+        const el = e.currentTarget as HTMLDivElement;
+        el.dataset.swipeX = String(touch.clientX);
+        el.dataset.swipeY = String(touch.clientY);
+      }}
+      ontouchmove={(e) => {
+        const el = e.currentTarget as HTMLDivElement;
+        const sx = Number(el.dataset.swipeX);
+        const sy = Number(el.dataset.swipeY);
+        const touch = e.touches[0];
+        if (!touch || !Number.isFinite(sx) || !Number.isFinite(sy)) return;
+        const dx = touch.clientX - sx;
+        const dy = touch.clientY - sy;
+        if (dx < -8 && Math.abs(dx) > Math.abs(dy)) {
+          el.style.transition = 'none';
+          el.style.transform = `translateX(${dx}px)`;
+          el.dataset.swiping = '1';
+        }
+      }}
+      ontouchend={(e) => {
+        const el = e.currentTarget as HTMLDivElement;
+        const sx = Number(el.dataset.swipeX);
+        const touch = e.changedTouches[0];
+        const swiping = el.dataset.swiping === '1';
+        delete el.dataset.swipeX;
+        delete el.dataset.swipeY;
+        delete el.dataset.swiping;
+        el.style.transition = '';
+        el.style.transform = '';
+        if (swiping && touch && Number.isFinite(sx) && touch.clientX - sx < -72) {
+          onClose();
+        }
+      }}
     >
       <header class="drawer-header">
         <div class="drawer-title-wrap">
@@ -481,6 +520,7 @@
           class="icon-btn touch-target"
           aria-label={$t('common.close')}
           data-testid="close-drawer-btn"
+          use:pressable={{ mode: 'button' }}
           onclick={onClose}
         >
           <svg
@@ -692,30 +732,16 @@
 
       {#if onCloseProject}
         <footer class="drawer-footer">
-          <button
-            type="button"
-            class="close-project-btn"
-            data-testid="close-project-btn"
+          <Button
+            variant="secondary"
+            fullWidth
+            testId="close-project-btn"
             disabled={busy}
             onclick={() => onCloseProject()}
           >
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-              <polyline points="16 17 21 12 16 7" />
-              <line x1="21" y1="12" x2="9" y2="12" />
-            </svg>
+            <Icon name="logout" size={18} />
             <span>{$t('workspace.closeProject')}</span>
-          </button>
+          </Button>
         </footer>
       {/if}
     </div>
@@ -789,11 +815,10 @@
     position: fixed;
     inset: 0;
     z-index: 45;
-    background-color: rgba(0, 0, 0, 0.5);
-    backdrop-filter: blur(4px);
-    -webkit-backdrop-filter: blur(4px);
+    background-color: var(--scrim);
     display: flex;
     justify-content: flex-start;
+    animation: drawer-fade-in var(--duration-sheet) var(--ease-out);
   }
 
   .drawer-panel {
@@ -801,13 +826,34 @@
     max-width: 100vw;
     height: 100dvh;
     background-color: var(--bg-elevated);
-    border-right: 1px solid var(--border-strong);
-    box-shadow: 12px 0 36px rgba(0, 0, 0, 0.35);
+    box-shadow: var(--shadow-elevated);
     display: flex;
     flex-direction: column;
     position: relative;
     overflow: hidden;
     padding-left: env(safe-area-inset-left, 0px);
+    transition: transform var(--duration-sheet) var(--ease-out);
+    animation: drawer-slide-in var(--duration-sheet) var(--ease-out);
+  }
+
+  @keyframes drawer-fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  @keyframes drawer-slide-in {
+    from {
+      transform: translateX(-28px);
+      opacity: 0.9;
+    }
+    to {
+      transform: translateX(0);
+      opacity: 1;
+    }
   }
 
   .drawer-header {
@@ -1020,7 +1066,7 @@
     z-index: 10;
     background-color: var(--bg-surface-secondary);
     border-top: 1px solid var(--border-strong);
-    box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.32);
+    box-shadow: var(--shadow-elevated);
     padding: var(--space-3);
     padding-bottom: max(var(--space-3), env(safe-area-inset-bottom, 0px));
     display: flex;
@@ -1081,25 +1127,5 @@
     padding: var(--space-3);
     border-top: 1px solid var(--border-hairline);
     background-color: var(--bg-elevated);
-  }
-
-  .close-project-btn {
-    width: 100%;
-    min-height: var(--touch-target);
-    padding: 0 var(--space-3);
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--border-strong);
-    background-color: var(--bg-surface-secondary);
-    color: var(--text-primary);
-    font-size: 0.875rem;
-    font-weight: 600;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-  }
-
-  .close-project-btn:hover {
-    background-color: var(--bg-control-hover);
   }
 </style>

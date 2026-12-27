@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { t } from '../../core/i18n';
+  import Button from './Button.svelte';
   import ModalDialog from './ModalDialog.svelte';
 
   interface Props {
@@ -91,7 +92,7 @@
         bind:this={inputEl}
         type="text"
         class="text-input"
-        value={value}
+        {value}
         oninput={handleInput}
         {placeholder}
         autocomplete="off"
@@ -109,24 +110,22 @@
     </div>
 
     <div class="dialog-actions">
-      <button
-        type="button"
-        class="btn btn-secondary"
+      <Button
+        variant="secondary"
         onclick={onClose}
         disabled={busy}
-        data-testid={`${testId}-cancel`}
+        testId={`${testId}-cancel`}
       >
         {cancelLabel ?? $t('common.cancel')}
-      </button>
-      <button
+      </Button>
+      <Button
         type="submit"
-        class="btn btn-primary"
-        disabled={busy}
-        aria-busy={busy}
-        data-testid={`${testId}-submit`}
+        variant="primary"
+        loading={busy}
+        testId={`${testId}-submit`}
       >
-        {busy ? $t('common.loading') : (confirmLabel ?? $t('common.confirm'))}
-      </button>
+        {confirmLabel ?? $t('common.confirm')}
+      </Button>
     </div>
   </form>
 </ModalDialog>
@@ -146,30 +145,31 @@
   }
 
   .field-label {
-    font-size: 0.875rem;
-    font-weight: 500;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
     color: var(--text-secondary);
   }
 
   .text-input {
     width: 100%;
     min-height: var(--touch-target);
-    padding: 10px var(--space-3);
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--border-strong);
-    background-color: var(--bg-surface-secondary);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-md);
+    border: 1.5px solid var(--border-strong);
+    background-color: var(--bg-primary);
     color: var(--text-primary);
-    font-size: 1rem;
+    font-size: var(--text-input);
     line-height: 1.4;
   }
 
-  .text-input:focus {
-    outline: none;
+  .text-input:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
     border-color: var(--accent);
   }
 
   .field-error {
-    font-size: 0.8125rem;
+    font-size: var(--text-sm);
     line-height: 1.4;
     color: var(--color-crimson);
   }
@@ -179,35 +179,5 @@
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: var(--space-2);
-  }
-
-  .btn {
-    min-height: var(--touch-target);
-    padding: 0 var(--space-4);
-    border-radius: var(--radius-sm);
-    font-size: 0.9375rem;
-    font-weight: 600;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  .btn-secondary {
-    background-color: var(--bg-control);
-    border: 1px solid var(--border-hairline);
-    color: var(--text-primary);
-  }
-
-  .btn-secondary:hover {
-    background-color: var(--bg-control-hover);
-  }
-
-  .btn-primary {
-    background-color: var(--accent);
-    color: #ffffff;
-  }
-
-  .btn-primary:hover {
-    opacity: 0.92;
   }
 </style>

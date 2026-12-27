@@ -219,7 +219,7 @@
 
   .timeline-btn.is-primary:not(:disabled) {
     background-color: var(--accent-soft);
-    border-color: rgba(10, 132, 255, 0.36);
+    border-color: var(--accent-border);
     color: var(--accent);
   }
 

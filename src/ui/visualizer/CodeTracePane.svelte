@@ -204,19 +204,19 @@
 
   .event-pill.is-call {
     background-color: var(--color-emerald-soft);
-    border-color: rgba(48, 209, 88, 0.35);
+    border-color: var(--emerald-border);
     color: var(--color-emerald);
   }
 
   .event-pill.is-return {
     background-color: var(--accent-soft);
-    border-color: rgba(10, 132, 255, 0.35);
+    border-color: var(--accent-border);
     color: var(--accent);
   }
 
   .event-pill.is-exception {
     background-color: var(--color-crimson-soft);
-    border-color: rgba(255, 69, 58, 0.38);
+    border-color: var(--crimson-border);
     color: var(--color-crimson);
   }
 
@@ -228,7 +228,7 @@
     gap: 6px;
     padding: 8px var(--space-3);
     background-color: var(--color-crimson-soft);
-    border-bottom: 1px solid rgba(255, 69, 58, 0.32);
+    border-bottom: 1px solid var(--crimson-border);
     color: var(--color-crimson);
     font-size: 0.82rem;
     line-height: 1.4;

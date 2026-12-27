@@ -1,6 +1,8 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { t } from '../../core/i18n';
+  import Button from '../common/Button.svelte';
+  import Icon from '../common/Icon.svelte';
   import ModalDialog from '../common/ModalDialog.svelte';
 
   interface Props {
@@ -107,55 +109,29 @@
   title={$t('storage.dangerTitle')}
   variant="dialog"
   maxWidth="440px"
+  hasUnsavedChanges={step === 2 && confirmText.trim().length > 0}
   testId="danger-delete-modal"
   onClose={handleClose}
 >
   <div class="danger-modal-body">
     {#if step === 1}
       <div class="danger-callout" role="note">
-        <span class="danger-icon" aria-hidden="true">
-          <svg
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          >
-            <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
-            <line x1="12" y1="9" x2="12" y2="13" />
-            <line x1="12" y1="17" x2="12.01" y2="17" />
-          </svg>
+        <span class="danger-icon">
+          <Icon name="alert" size={20} />
         </span>
         <p class="danger-desc">{$t('storage.dangerStep1Desc')}</p>
       </div>
 
-      <button
-        type="button"
-        class="btn btn-export touch-target"
+      <Button
+        variant="secondary"
+        fullWidth
         disabled={isBusy}
         onclick={handleExportBackup}
-        data-testid="danger-export-zip-btn"
+        testId="danger-export-zip-btn"
       >
-        <svg
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-          <polyline points="7 10 12 15 17 10" />
-          <line x1="12" y1="15" x2="12" y2="3" />
-        </svg>
+        <Icon name="download" size={18} />
         <span>{$t('storage.dangerExportFirstBtn')}</span>
-      </button>
+      </Button>
 
       {#if exported}
         <p class="exported-notice" role="status" data-testid="danger-exported-notice">
@@ -170,24 +146,23 @@
       {/if}
 
       <div class="dialog-actions">
-        <button
-          type="button"
-          class="btn btn-secondary touch-target"
+        <Button
+          variant="secondary"
           disabled={isBusy}
           onclick={handleClose}
-          data-testid="danger-cancel-btn"
+          testId="danger-cancel-btn"
         >
           {$t('common.cancel')}
-        </button>
-        <button
-          type="button"
-          class="btn btn-danger touch-target"
+        </Button>
+        <Button
+          variant="destructive"
+          solidDestructive
           disabled={isBusy}
           onclick={goToStep2}
-          data-testid="danger-next-step-btn"
+          testId="danger-next-step-btn"
         >
           {$t('storage.dangerContinueBtn')}
-        </button>
+        </Button>
       </div>
     {:else}
       <form class="danger-step2-form" onsubmit={handleStep2Submit}>
@@ -218,32 +193,24 @@
         {/if}
 
         <div class="dialog-actions">
-          <button
-            type="button"
-            class="btn btn-secondary touch-target"
+          <Button
+            variant="secondary"
             disabled={isBusy}
             onclick={goToStep1}
-            data-testid="danger-back-btn"
+            testId="danger-back-btn"
           >
             {$t('common.back')}
-          </button>
-          <button
-            type="button"
-            class="btn btn-secondary touch-target"
-            disabled={isBusy}
-            onclick={handleClose}
-            data-testid="danger-cancel-btn"
-          >
-            {$t('common.cancel')}
-          </button>
-          <button
+          </Button>
+          <Button
             type="submit"
-            class="btn btn-danger touch-target"
-            disabled={isBusy || !isConfirmMatch}
-            data-testid="danger-delete-confirm-btn"
+            variant="destructive"
+            solidDestructive
+            loading={isBusy}
+            disabled={!isConfirmMatch}
+            testId="danger-delete-confirm-btn"
           >
-            {isBusy ? $t('common.loading') : $t('storage.dangerDeleteConfirmBtn')}
-          </button>
+            {$t('storage.dangerDeleteConfirmBtn')}
+          </Button>
         </div>
       </form>
     {/if}
@@ -265,19 +232,17 @@
     padding: var(--space-3);
     border-radius: var(--radius-md);
     background-color: var(--color-crimson-soft);
-    border: 1px solid color-mix(in srgb, var(--color-crimson) 30%, var(--border-hairline));
-    min-width: 0;
   }
 
   .danger-icon {
     color: var(--color-crimson);
+    display: inline-flex;
     flex-shrink: 0;
     margin-top: 2px;
-    display: inline-flex;
   }
 
   .danger-desc {
-    font-size: 0.9375rem;
+    font-size: var(--text-base);
     line-height: 1.5;
     color: var(--text-primary);
     overflow-wrap: anywhere;
@@ -286,8 +251,7 @@
   .danger-step2-form {
     display: flex;
     flex-direction: column;
-    gap: var(--space-3);
-    min-width: 0;
+    gap: var(--space-4);
   }
 
   .field {
@@ -300,39 +264,29 @@
   .text-input {
     width: 100%;
     min-height: var(--touch-target);
-    padding: 10px var(--space-3);
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--border-strong);
-    background-color: var(--bg-surface-secondary);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-md);
+    border: 1.5px solid var(--border-strong);
+    background-color: var(--bg-primary);
     color: var(--text-primary);
-    font-size: 1rem;
+    font-size: var(--text-input);
     line-height: 1.4;
   }
 
-  .text-input:focus {
-    outline: none;
-    border-color: var(--color-crimson);
+  .text-input:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-color: var(--accent);
   }
 
   .exported-notice {
-    padding: var(--space-2) var(--space-3);
-    border-radius: var(--radius-sm);
-    background-color: var(--color-emerald-soft);
-    border: 1px solid color-mix(in srgb, var(--color-emerald) 30%, var(--border-hairline));
+    font-size: var(--text-sm);
     color: var(--color-emerald);
-    font-size: 0.875rem;
-    line-height: 1.4;
-    overflow-wrap: anywhere;
   }
 
   .danger-error {
-    padding: var(--space-2) var(--space-3);
-    border-radius: var(--radius-sm);
-    background-color: var(--color-crimson-soft);
+    font-size: var(--text-sm);
     color: var(--color-crimson);
-    font-size: 0.875rem;
-    line-height: 1.4;
-    overflow-wrap: anywhere;
   }
 
   .dialog-actions {
@@ -340,49 +294,5 @@
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: var(--space-2);
-    padding-top: var(--space-1);
-  }
-
-  .btn {
-    min-height: var(--touch-target);
-    padding: 0 var(--space-4);
-    border-radius: var(--radius-sm);
-    font-size: 0.9375rem;
-    font-weight: 600;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--space-2);
-    max-width: 100%;
-  }
-
-  .btn-export {
-    width: 100%;
-    background-color: var(--bg-control);
-    border: 1px solid var(--border-strong);
-    color: var(--text-primary);
-  }
-
-  .btn-export:hover:not(:disabled) {
-    background-color: var(--bg-control-hover);
-  }
-
-  .btn-secondary {
-    background-color: var(--bg-control);
-    border: 1px solid var(--border-hairline);
-    color: var(--text-primary);
-  }
-
-  .btn-secondary:hover:not(:disabled) {
-    background-color: var(--bg-control-hover);
-  }
-
-  .btn-danger {
-    background-color: var(--color-crimson);
-    color: #ffffff;
-  }
-
-  .btn-danger:hover:not(:disabled) {
-    opacity: 0.92;
   }
 </style>
