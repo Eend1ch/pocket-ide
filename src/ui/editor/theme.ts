@@ -305,6 +305,7 @@ function createThemeExtension(mode: EditorThemeMode, fontSize: number): Extensio
         whiteSpace: 'nowrap',
       },
       '.cm-search-icon-btn': {
+        position: 'static',
         flex: '0 0 44px',
         width: '44px',
         height: '44px',
@@ -317,6 +318,14 @@ function createThemeExtension(mode: EditorThemeMode, fontSize: number): Extensio
         alignItems: 'center',
         justifyContent: 'center',
         cursor: 'pointer',
+      },
+      '.cm-panel.cm-search [name=close]': {
+        position: 'static',
+        top: 'auto',
+        right: 'auto',
+        margin: '0',
+        fontSize: 'inherit',
+        color: 'var(--text-primary)',
       },
       '.cm-search-icon-btn:active': {
         backgroundColor: 'var(--bg-control)',

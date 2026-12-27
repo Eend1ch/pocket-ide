@@ -237,7 +237,7 @@
 
     <div class="header-actions">
       <Button
-        variant="primary"
+        variant="secondary"
         disabled={tracing || lang !== 'python'}
         loading={tracing}
         testId="visualizer-trace-btn"
@@ -413,7 +413,7 @@
     display: flex;
     align-items: center;
     min-width: 0;
-    flex: 1 1 auto;
+    flex: 0 0 auto;
   }
 
   .visualizer-title {
@@ -432,8 +432,7 @@
     padding: 2px;
     border-radius: var(--radius-md);
     background-color: var(--bg-control);
-    min-width: 0;
-    max-width: 100%;
+    flex-shrink: 0;
   }
 
   .pane-thumb {

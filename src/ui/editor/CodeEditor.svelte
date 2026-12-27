@@ -659,14 +659,17 @@
       });
 
       if (fileChanged) {
-        view.scrollDOM.scrollTop = 0;
-        view.scrollDOM.scrollLeft = 0;
         reportSnippetActive(false);
         if (lastHasSelection) {
           lastHasSelection = false;
           onHasSelectionChange?.(false);
         }
       }
+    }
+
+    if (fileChanged) {
+      view.scrollDOM.scrollTop = 0;
+      view.scrollDOM.scrollLeft = 0;
     }
   });
 

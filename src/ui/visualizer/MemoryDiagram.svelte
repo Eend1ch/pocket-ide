@@ -131,45 +131,37 @@
       let d: string;
 
       if (srcHeapId !== null && srcHeapId === targetId) {
-        // Self-referencing heap object: curve smoothly back into its own card
+        // Self-referencing heap object: curve neatly along right margin back into its own card
         const x1 = srcRight;
         const y1 = srcCenterY;
-        const x2 = tgtLeft;
+        const x2 = tgtRight;
         const y2 = tgtTop + Math.min(18, tgtHeight * 0.35);
-        const arcTop = Math.max(8, Math.min(y1, y2) - 28);
-        const c1x = Math.min(nextWidth - 6, x1 + 26);
-        const c2x = Math.max(6, x2 - 26);
-        d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${c1x.toFixed(1)} ${arcTop.toFixed(1)}, ${c2x.toFixed(1)} ${arcTop.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
-      } else if (srcHeapId === null && tgtTop > srcBottom - 4) {
-        // Vertical stacked layout: route from stack variable dot downward into target heap card
-        const x1 = srcCenterX;
-        const y1 = srcBottom;
-        const x2 = Math.min(tgtRight - 14, Math.max(tgtLeft + 14, srcCenterX));
-        const y2 = tgtTop;
-        const dy = Math.max(20, Math.min(64, (y2 - y1) * 0.45));
-        d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${x1.toFixed(1)} ${(y1 + dy).toFixed(1)}, ${x2.toFixed(1)} ${(y2 - dy).toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+        const railX = Math.min(nextWidth - 6, Math.max(x1, x2) + 18);
+        d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${railX.toFixed(1)} ${y1.toFixed(1)}, ${railX.toFixed(1)} ${y2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+      } else if (nextWidth < 680 && tgtTop > srcBottom - 4) {
+        // Vertical stacked layout: route from ref dot out to right gutter rail, down, and into target card right edge
+        const railOffset = 10 + (idx % 3) * 6;
+        const railX = Math.min(nextWidth - 4, Math.max(srcRight, tgtRight) + railOffset);
+        const x1 = srcRight;
+        const y1 = srcCenterY;
+        const x2 = tgtRight;
+        const y2 = tgtTop + Math.min(20, Math.max(12, tgtHeight * 0.32));
+        const r = Math.min(10, Math.abs(y2 - y1) / 2);
+        d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} L ${(railX - r).toFixed(1)} ${y1.toFixed(1)} Q ${railX.toFixed(1)} ${y1.toFixed(1)}, ${railX.toFixed(1)} ${(y1 + r).toFixed(1)} L ${railX.toFixed(1)} ${(y2 - r).toFixed(1)} Q ${railX.toFixed(1)} ${y2.toFixed(1)}, ${(railX - r).toFixed(1)} ${y2.toFixed(1)} L ${x2.toFixed(1)} ${y2.toFixed(1)}`;
       } else if (srcHeapId !== null || tgtLeft <= srcRight + 8) {
-        // Same-column / heap-to-heap curve staying inside canvas width
-        const isTargetBelow = tgtTop > srcBottom - 4;
-        if (isTargetBelow && nextWidth < 680) {
-          const x1 = srcCenterX;
-          const y1 = srcBottom;
-          const x2 = Math.min(tgtRight - 14, Math.max(tgtLeft + 14, tgtLeft + 24));
-          const y2 = tgtTop;
-          const dy = Math.max(16, Math.min(48, (y2 - y1) * 0.5));
-          d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${x1.toFixed(1)} ${(y1 + dy).toFixed(1)}, ${x2.toFixed(1)} ${(y2 - dy).toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+        // Same-column / heap-to-heap curve staying inside right gutter rail
+        const railOffset = 10 + (idx % 3) * 6;
+        const railX = Math.min(nextWidth - 4, Math.max(srcRight, tgtRight) + railOffset);
+        const x1 = srcRight;
+        const y1 = srcCenterY;
+        const x2 = tgtRight;
+        const y2 = tgtTop + Math.min(20, Math.max(12, tgtHeight * 0.32));
+        const goingDown = y2 >= y1;
+        const r = Math.min(10, Math.abs(y2 - y1) / 2);
+        if (goingDown) {
+          d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} L ${(railX - r).toFixed(1)} ${y1.toFixed(1)} Q ${railX.toFixed(1)} ${y1.toFixed(1)}, ${railX.toFixed(1)} ${(y1 + r).toFixed(1)} L ${railX.toFixed(1)} ${(y2 - r).toFixed(1)} Q ${railX.toFixed(1)} ${y2.toFixed(1)}, ${(railX - r).toFixed(1)} ${y2.toFixed(1)} L ${x2.toFixed(1)} ${y2.toFixed(1)}`;
         } else {
-          const x1 = srcRight;
-          const y1 = srcCenterY;
-          const x2 = tgtLeft;
-          const y2 = tgtTop + Math.min(20, tgtHeight * 0.35);
-          const c1x = Math.min(nextWidth - 6, x1 + 24);
-          const c2x = Math.max(6, x2 - 24);
-          if (y2 >= y1) {
-            d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${c1x.toFixed(1)} ${(y1 + 14).toFixed(1)}, ${c2x.toFixed(1)} ${(y2 - 14).toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
-          } else {
-            d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${c1x.toFixed(1)} ${(y1 - 24).toFixed(1)}, ${c2x.toFixed(1)} ${(y2 - 22).toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
-          }
+          d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} L ${(railX - r).toFixed(1)} ${y1.toFixed(1)} Q ${railX.toFixed(1)} ${y1.toFixed(1)}, ${railX.toFixed(1)} ${(y1 - r).toFixed(1)} L ${railX.toFixed(1)} ${(y2 + r).toFixed(1)} Q ${railX.toFixed(1)} ${y2.toFixed(1)}, ${(railX - r).toFixed(1)} ${y2.toFixed(1)} L ${x2.toFixed(1)} ${y2.toFixed(1)}`;
         }
       } else {
         // Standard cross-column curve from stack/source to heap target
@@ -578,7 +570,7 @@
     top: 0;
     left: 0;
     pointer-events: none;
-    overflow: visible;
+    overflow: hidden;
     z-index: 2;
   }
 
@@ -609,9 +601,9 @@
     z-index: 1;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-4);
+    gap: var(--space-3);
     align-items: start;
-    padding: var(--space-3);
+    padding: var(--space-2) var(--space-8) var(--space-3) var(--space-3);
     width: 100%;
     max-width: 100%;
     min-width: 0;
@@ -716,7 +708,7 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-2);
-    padding: var(--space-2) var(--space-3);
+    padding: var(--space-1) var(--space-3);
     border-top: 1px solid var(--border-hairline);
     font-size: var(--text-sm);
     min-width: 0;
@@ -907,8 +899,15 @@
     padding: var(--space-2) var(--space-3);
     background-color: var(--bg-elevated);
     border-top: 1px solid var(--border-hairline);
-    max-height: 112px;
+    max-height: 72px;
     overflow-y: auto;
+  }
+
+  @media (max-height: 700px) {
+    .stdout-preview {
+      max-height: 56px;
+      padding: var(--space-1) var(--space-3);
+    }
   }
 
   .stdout-label {

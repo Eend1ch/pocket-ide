@@ -492,7 +492,7 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
     padding: var(--space-1);
     border-radius: var(--radius-md);
-    background-color: var(--bg-elevated);
+    background-color: var(--bg-control);
     min-width: 0;
   }
 
@@ -503,7 +503,8 @@
     left: var(--space-1);
     width: calc((100% - var(--space-2)) / 3);
     border-radius: var(--radius-sm);
-    background-color: var(--bg-control);
+    background-color: var(--bg-elevated);
+    box-shadow: var(--shadow-segment);
     transition: transform var(--duration-fast) var(--ease-out);
     pointer-events: none;
   }
@@ -627,7 +628,15 @@
     background-color: var(--bg-primary);
     color: var(--text-primary);
     font-size: var(--text-input);
-    text-align: right;
+    text-align: center;
+    appearance: textfield;
+    -moz-appearance: textfield;
+  }
+
+  .number-input::-webkit-inner-spin-button,
+  .number-input::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
   }
 
   .number-input:focus-visible {

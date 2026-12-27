@@ -63,7 +63,7 @@
     />
     <Button
       type="submit"
-      variant="primary"
+      variant={waiting ? 'primary' : 'secondary'}
       {disabled}
       testId="stdin-send-btn"
     >
@@ -157,6 +157,7 @@
 
   .stdin-input:focus-visible {
     outline: 2px solid var(--accent);
-    outline-offset: 2px;
+    outline-offset: 0;
+    border-color: var(--accent);
   }
 </style>

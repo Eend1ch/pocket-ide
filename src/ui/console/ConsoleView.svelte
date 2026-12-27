@@ -169,16 +169,6 @@
         {/if}
       </Button>
 
-      {#if running}
-        <Button
-          variant="destructive"
-          testId="console-stop-btn"
-          onclick={onStop}
-        >
-          {$t('workspace.stop')}
-        </Button>
-      {/if}
-
       <Button
         variant="quiet"
         testId="console-clear-btn"

@@ -206,15 +206,17 @@
     <div class="preview-header">
       <span class="setting-label">{activeTheme.name}</span>
       <Button
-        variant="quiet"
+        variant="secondary"
         testId={`theme-preview-toggle-${activeTheme.id}`}
         onclick={() => {
           previewModeOverride = previewMode === 'dark' ? 'light' : 'dark';
         }}
       >
-        {previewMode === 'dark'
-          ? $t('settings.themeVariantDark')
-          : $t('settings.themeVariantLight')}
+        <span>
+          {previewMode === 'dark'
+            ? $t('settings.themeVariantDark')
+            : $t('settings.themeVariantLight')}
+        </span>
       </Button>
     </div>
 
@@ -375,7 +377,7 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
     padding: var(--space-1);
     border-radius: var(--radius-md);
-    background-color: var(--bg-elevated);
+    background-color: var(--bg-control);
   }
 
   .segmented-thumb {
@@ -385,7 +387,8 @@
     left: var(--space-1);
     width: calc((100% - var(--space-2)) / 3);
     border-radius: var(--radius-sm);
-    background-color: var(--bg-control);
+    background-color: var(--bg-elevated);
+    box-shadow: var(--shadow-segment);
     transition: transform var(--duration-fast) var(--ease-out);
     pointer-events: none;
   }
@@ -492,16 +495,16 @@
   }
 
   .active-actions {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
     gap: var(--space-2);
   }
 
   .picker-footer {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--space-2);
-    padding-top: var(--space-2);
+    padding-top: var(--space-3);
     border-top: 1px solid var(--border-hairline);
   }
 

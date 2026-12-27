@@ -22,7 +22,9 @@
 
   {#if showIosHint}
     <p class="ios-install-hint" data-testid="welcome-ios-hint" role="note">
-      <Icon name="share" size={16} />
+      <span class="hint-icon" aria-hidden="true">
+        <Icon name="share" size={16} />
+      </span>
       <span>{$t('welcome.iosHintBody')}</span>
     </p>
   {/if}
@@ -30,7 +32,7 @@
   {#if onDismiss}
     <div class="hero-footer">
       <Button
-        variant="quiet"
+        variant="secondary"
         testId="welcome-dismiss-btn"
         onclick={() => onDismiss()}
       >
@@ -57,16 +59,23 @@
 
   .ios-install-hint {
     margin: 0;
-    display: inline-flex;
-    align-items: center;
+    display: flex;
+    align-items: flex-start;
     gap: var(--space-2);
     font-size: var(--text-xs);
     line-height: 1.45;
     color: var(--text-muted);
   }
 
+  .hint-icon {
+    flex: 0 0 auto;
+    display: inline-flex;
+    margin-top: 2px;
+  }
+
   .hero-footer {
     display: flex;
-    justify-content: flex-start;
+    justify-content: flex-end;
+    padding-top: var(--space-1);
   }
 </style>

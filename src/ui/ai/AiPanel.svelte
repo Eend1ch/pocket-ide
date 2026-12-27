@@ -272,7 +272,7 @@
       <h3 class="empty-title">{$t('ai.emptyNeedKeyTitle')}</h3>
       <p class="empty-desc">{$t('ai.emptyNeedKeyDesc')}</p>
       <Button
-        variant="primary"
+        variant="secondary"
         testId="ai-open-settings-btn"
         onclick={onOpenSettings}
       >
@@ -326,7 +326,7 @@
             />
           </div>
           <Button
-            variant="quiet"
+            variant="secondary"
             testId="ai-inspect-context-btn"
             onclick={() => {
               inspectContextOpen = !inspectContextOpen;
@@ -644,25 +644,21 @@
 
   .quick-actions {
     display: flex;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     gap: var(--space-2);
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  .quick-actions::-webkit-scrollbar {
-    display: none;
   }
 
   .composer {
     display: flex;
     align-items: flex-end;
     gap: var(--space-2);
+    min-width: 0;
   }
 
   .prompt-input,
   .text-input {
     flex: 1 1 auto;
+    min-width: 0;
     min-height: var(--touch-target);
     padding: var(--space-2) var(--space-3);
     border-radius: var(--radius-sm);

@@ -420,16 +420,23 @@
     width: var(--touch-target);
     height: var(--touch-target);
     padding: var(--space-1);
-    border: 1px solid var(--border-strong);
+    border: 1.5px solid var(--border-strong);
     border-radius: var(--radius-sm);
-    background-color: var(--bg-primary);
+    background-color: var(--bg-control);
     cursor: pointer;
   }
 
   .editor-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
     display: flex;
     justify-content: flex-end;
     gap: var(--space-2);
-    padding-top: var(--space-2);
+    padding: var(--space-3);
+    margin: var(--space-2) calc(var(--space-3) * -1) calc(var(--space-3) * -1);
+    background-color: var(--bg-elevated);
+    border-top: 1px solid var(--border-hairline);
+    border-radius: 0 0 var(--radius-md) var(--radius-md);
   }
 </style>
