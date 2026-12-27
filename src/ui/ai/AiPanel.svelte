@@ -28,6 +28,8 @@
     type SecretStatus,
   } from '../../core/security/key-vault';
   import type { AppSettings } from '../../core/meta/types';
+  import Button from '../common/Button.svelte';
+  import Checkbox from '../common/Checkbox.svelte';
 
   interface Props {
     settings: AppSettings;
@@ -266,20 +268,19 @@
 
 <section class="ai-panel" data-testid="ai-panel">
   {#if !keyStatus.present}
-    <div class="empty-card" data-testid="ai-needs-key-state">
+    <div class="empty-block" data-testid="ai-needs-key-state">
       <h3 class="empty-title">{$t('ai.emptyNeedKeyTitle')}</h3>
       <p class="empty-desc">{$t('ai.emptyNeedKeyDesc')}</p>
-      <button
-        type="button"
-        class="primary-btn"
-        data-testid="ai-open-settings-btn"
+      <Button
+        variant="primary"
+        testId="ai-open-settings-btn"
         onclick={onOpenSettings}
       >
         {$t('ai.openSettingsBtn')}
-      </button>
+      </Button>
     </div>
   {:else if !keyStatus.unlocked}
-    <div class="empty-card" data-testid="ai-locked-state">
+    <div class="empty-block" data-testid="ai-locked-state">
       <p class="empty-desc">{$t('ai.unlockPrompt')}</p>
       <div class="unlock-row">
         <input
@@ -287,64 +288,30 @@
           class="text-input"
           bind:value={unlockPassInput}
           placeholder={$t('ai.passphrasePlaceholder')}
+          aria-label={$t('ai.passphraseLabel')}
           autocomplete="off"
           data-testid="ai-panel-unlock-input"
         />
-        <button
-          type="button"
-          class="primary-btn"
-          data-testid="ai-panel-unlock-btn"
+        <Button
+          variant="primary"
+          testId="ai-panel-unlock-btn"
           onclick={handleUnlock}
         >
           {$t('ai.unlockKeyBtn')}
-        </button>
+        </Button>
       </div>
       {#if unlockError}
         <p class="err-banner" role="alert">{unlockError}</p>
       {/if}
     </div>
   {:else}
-    <div class="quick-actions">
-      <button
-        type="button"
-        class="quick-btn"
-        disabled={streaming || !filePath}
-        data-testid="ai-action-explain"
-        onclick={() => void sendPrompt(buildQuickPrompt('explain'))}
-      >
-        {$t('ai.quickExplain')}
-      </button>
-      <button
-        type="button"
-        class="quick-btn"
-        disabled={streaming || !filePath}
-        data-testid="ai-action-fix"
-        onclick={() => void sendPrompt(buildQuickPrompt('fix'))}
-      >
-        {$t('ai.quickFix')}
-      </button>
-      <button
-        type="button"
-        class="quick-btn"
-        disabled={streaming || !filePath}
-        data-testid="ai-action-tests"
-        onclick={() => void sendPrompt(buildQuickPrompt('tests'))}
-      >
-        {$t('ai.quickTests')}
-      </button>
-    </div>
-
     {#if attachment}
       <div class="context-card" data-testid="ai-context-preview">
         <div class="context-top">
-          <label class="context-toggle">
-            <input
-              type="checkbox"
+          <div class="context-toggle">
+            <Checkbox
               bind:checked={includeContext}
-              data-testid="ai-include-context-checkbox"
-            />
-            <span class="context-summary">
-              {attachment.mode === 'selection'
+              label={attachment.mode === 'selection'
                 ? $t('ai.contextSelection', {
                     path: attachment.path,
                     lines: attachment.lineCount,
@@ -355,18 +322,18 @@
                     lines: attachment.lineCount,
                     chars: attachment.charCount,
                   })}
-            </span>
-          </label>
-          <button
-            type="button"
-            class="inspect-btn"
-            data-testid="ai-inspect-context-btn"
+              testId="ai-include-context-checkbox"
+            />
+          </div>
+          <Button
+            variant="quiet"
+            testId="ai-inspect-context-btn"
             onclick={() => {
               inspectContextOpen = !inspectContextOpen;
             }}
           >
             {$t('ai.inspectContextBtn')}
-          </button>
+          </Button>
         </div>
 
         {#if inspectContextOpen}
@@ -399,22 +366,20 @@
 {/each}</pre>
               <div class="diff-actions">
                 {#if !entry.applied}
-                  <button
-                    type="button"
-                    class="primary-btn"
-                    data-testid="ai-apply-diff-btn"
+                  <Button
+                    variant="primary"
+                    testId="ai-apply-diff-btn"
                     onclick={() => void handleApplyDiff(entry)}
                   >
                     {$t('ai.applyDiffBtn')}
-                  </button>
-                  <button
-                    type="button"
-                    class="secondary-btn"
-                    data-testid="ai-discard-diff-btn"
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    testId="ai-discard-diff-btn"
                     onclick={() => handleDiscardDiff(entry.id)}
                   >
                     {$t('ai.discardDiffBtn')}
-                  </button>
+                  </Button>
                 {/if}
                 <span class="no-autorun-note">{$t('ai.noAutoRunNote')}</span>
               </div>
@@ -434,41 +399,70 @@
       </div>
     {/if}
 
-    <form
-      class="composer"
-      onsubmit={(e) => {
-        e.preventDefault();
-        void sendPrompt();
-      }}
-    >
-      <textarea
-        class="prompt-input"
-        rows="2"
-        bind:value={promptInput}
-        placeholder={$t('ai.promptPlaceholder')}
-        disabled={streaming}
-        data-testid="ai-prompt-input"
-      ></textarea>
-      {#if streaming}
-        <button
-          type="button"
-          class="stop-btn"
-          data-testid="ai-stop-btn"
-          onclick={handleStop}
+    <div class="composer-dock">
+      <div class="quick-actions">
+        <Button
+          variant="secondary"
+          disabled={streaming || !filePath}
+          testId="ai-action-explain"
+          onclick={() => void sendPrompt(buildQuickPrompt('explain'))}
         >
-          {$t('ai.stopBtn')}
-        </button>
-      {:else}
-        <button
-          type="submit"
-          class="primary-btn"
-          disabled={!promptInput.trim()}
-          data-testid="ai-send-btn"
+          {$t('ai.quickExplain')}
+        </Button>
+        <Button
+          variant="secondary"
+          disabled={streaming || !filePath}
+          testId="ai-action-fix"
+          onclick={() => void sendPrompt(buildQuickPrompt('fix'))}
         >
-          {$t('ai.sendBtn')}
-        </button>
-      {/if}
-    </form>
+          {$t('ai.quickFix')}
+        </Button>
+        <Button
+          variant="secondary"
+          disabled={streaming || !filePath}
+          testId="ai-action-tests"
+          onclick={() => void sendPrompt(buildQuickPrompt('tests'))}
+        >
+          {$t('ai.quickTests')}
+        </Button>
+      </div>
+
+      <form
+        class="composer"
+        onsubmit={(e) => {
+          e.preventDefault();
+          void sendPrompt();
+        }}
+      >
+        <textarea
+          class="prompt-input"
+          rows="2"
+          bind:value={promptInput}
+          placeholder={$t('ai.promptPlaceholder')}
+          aria-label={$t('ai.promptPlaceholder')}
+          disabled={streaming}
+          data-testid="ai-prompt-input"
+        ></textarea>
+        {#if streaming}
+          <Button
+            variant="destructive"
+            testId="ai-stop-btn"
+            onclick={handleStop}
+          >
+            {$t('ai.stopBtn')}
+          </Button>
+        {:else}
+          <Button
+            variant="primary"
+            type="submit"
+            disabled={!promptInput.trim()}
+            testId="ai-send-btn"
+          >
+            {$t('ai.sendBtn')}
+          </Button>
+        {/if}
+      </form>
+    </div>
   {/if}
 </section>
 
@@ -476,7 +470,7 @@
   .ai-panel {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--space-3);
     height: 100%;
     padding: var(--space-3);
     overflow: hidden;
@@ -484,66 +478,45 @@
     color: var(--text-primary);
   }
 
-  .empty-card {
+  .empty-block {
     margin: auto 0;
     padding: var(--space-4);
-    border-radius: var(--radius-lg);
+    border-radius: var(--radius-md);
     background-color: var(--bg-elevated);
-    border: 1px solid var(--border-hairline);
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--space-3);
     align-items: flex-start;
   }
 
   .empty-title {
     margin: 0;
-    font-size: 1rem;
-    font-weight: 650;
+    font-size: var(--text-lg);
+    font-weight: var(--weight-semibold);
+    color: var(--text-primary);
   }
 
   .empty-desc {
     margin: 0;
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
     color: var(--text-secondary);
-    line-height: 1.45;
+    line-height: 1.5;
   }
 
   .unlock-row {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: var(--space-2);
     width: 100%;
   }
 
-  .quick-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    flex-shrink: 0;
-  }
-
-  .quick-btn,
-  .inspect-btn,
-  .secondary-btn {
-    min-height: var(--touch-target);
-    padding: 0 12px;
-    border-radius: var(--radius-sm);
-    background-color: var(--bg-control);
-    border: 1px solid var(--border-hairline);
-    color: var(--text-primary);
-    font-size: 0.8125rem;
-    font-weight: 600;
-  }
-
   .context-card {
-    padding: 8px 10px;
+    padding: var(--space-2) var(--space-3);
     border-radius: var(--radius-md);
     background-color: var(--bg-elevated);
-    border: 1px solid var(--border-hairline);
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-2);
     flex-shrink: 0;
   }
 
@@ -552,40 +525,22 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: var(--space-2);
   }
 
   .context-toggle {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    min-height: var(--touch-target);
     min-width: 0;
-    font-size: 0.8125rem;
-    color: var(--text-secondary);
-    cursor: pointer;
-  }
-
-  .context-toggle input[type='checkbox'] {
-    width: 18px;
-    height: 18px;
-    accent-color: var(--accent);
-    flex-shrink: 0;
-  }
-
-  .context-summary {
-    overflow: hidden;
-    text-overflow: ellipsis;
+    flex: 1 1 180px;
   }
 
   .context-body {
     margin: 0;
-    max-height: 130px;
+    max-height: 132px;
     overflow: auto;
-    padding: 8px;
+    padding: var(--space-2);
     border-radius: var(--radius-sm);
-    background-color: var(--bg-surface-secondary);
-    font-size: 0.78rem;
+    background-color: var(--bg-primary);
+    font-size: var(--text-xs);
     white-space: pre-wrap;
     word-break: break-word;
   }
@@ -596,13 +551,13 @@
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--space-3);
   }
 
   .chat-msg {
-    padding: 10px 12px;
+    padding: var(--space-3);
     border-radius: var(--radius-md);
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
     line-height: 1.5;
     white-space: pre-wrap;
     word-break: break-word;
@@ -617,36 +572,35 @@
 
   .chat-msg.is-assistant {
     background-color: var(--bg-elevated);
-    border: 1px solid var(--border-hairline);
   }
 
   .diff-box {
-    margin-top: 10px;
+    margin-top: var(--space-3);
     border-radius: var(--radius-sm);
-    border: 1px solid var(--border-strong);
+    border: 1px solid var(--border-hairline);
     background-color: var(--bg-primary);
     overflow: hidden;
   }
 
   .diff-header {
-    padding: 6px 10px;
-    font-size: 0.78rem;
-    font-weight: 650;
+    padding: var(--space-2) var(--space-3);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
     color: var(--text-secondary);
-    background-color: var(--bg-surface-secondary);
+    background-color: var(--bg-elevated);
     border-bottom: 1px solid var(--border-hairline);
   }
 
   .diff-lines {
     margin: 0;
-    padding: 8px;
-    font-size: 0.78rem;
+    padding: var(--space-2);
+    font-size: var(--text-xs);
     overflow-x: auto;
   }
 
   .diff-line {
     display: block;
-    padding: 1px 4px;
+    padding: 0 var(--space-1);
   }
 
   .diff-line.is-add {
@@ -663,77 +617,77 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
-    padding: 8px 10px;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
     border-top: 1px solid var(--border-hairline);
   }
 
   .no-autorun-note {
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     color: var(--text-muted);
   }
 
   .usage-bar {
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     color: var(--text-muted);
     flex-shrink: 0;
+  }
+
+  .composer-dock {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    flex-shrink: 0;
+    padding-top: var(--space-2);
+    border-top: 1px solid var(--border-hairline);
+  }
+
+  .quick-actions {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: var(--space-2);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .quick-actions::-webkit-scrollbar {
+    display: none;
   }
 
   .composer {
     display: flex;
     align-items: flex-end;
-    gap: 8px;
-    flex-shrink: 0;
+    gap: var(--space-2);
   }
 
   .prompt-input,
   .text-input {
     flex: 1 1 auto;
     min-height: var(--touch-target);
-    padding: 8px 10px;
+    padding: var(--space-2) var(--space-3);
     border-radius: var(--radius-sm);
     border: 1px solid var(--border-strong);
-    background-color: var(--bg-elevated);
+    background-color: var(--bg-primary);
     color: var(--text-primary);
-    font-size: 16px;
+    font-size: var(--text-input);
     resize: none;
   }
 
-  .primary-btn,
-  .stop-btn {
-    min-height: var(--touch-target);
-    padding: 0 14px;
-    border-radius: var(--radius-sm);
-    font-size: 0.875rem;
-    font-weight: 650;
-    flex-shrink: 0;
-  }
-
-  .primary-btn {
-    background-color: var(--accent);
-    color: var(--accent-fg);
-  }
-
-  .stop-btn {
-    background-color: var(--color-crimson-soft);
-    color: var(--color-crimson);
-  }
-
   .err-banner {
-    padding: 8px 10px;
+    padding: var(--space-2) var(--space-3);
     border-radius: var(--radius-sm);
     background-color: var(--color-crimson-soft);
     color: var(--color-crimson);
-    font-size: 0.8125rem;
+    font-size: var(--text-sm);
     flex-shrink: 0;
   }
 
   .ok-banner {
-    padding: 8px 10px;
+    padding: var(--space-2) var(--space-3);
     border-radius: var(--radius-sm);
     background-color: var(--color-emerald-soft);
     color: var(--color-emerald);
-    font-size: 0.8125rem;
+    font-size: var(--text-sm);
     flex-shrink: 0;
   }
 </style>

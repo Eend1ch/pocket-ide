@@ -8,6 +8,7 @@
     ThemeTokenKey,
     ThemeTokens,
   } from '../../core/themes/types';
+  import Button from '../common/Button.svelte';
 
   interface Props {
     initialTheme: ThemeDefinition;
@@ -77,12 +78,30 @@
 
   const activeTokens = $derived<ThemeTokens>(draft[activeVariant]);
 
-  const textContrast = $derived.by(() => {
+  function safeRatio(fg: string, bg: string): number {
     try {
-      return Number(contrastRatio(activeTokens.textPrimary, activeTokens.bgPrimary).toFixed(2));
+      return Number(contrastRatio(fg, bg).toFixed(2));
     } catch {
       return 1;
     }
+  }
+
+  const contrastSummary = $derived.by(() => {
+    const tokens = activeTokens;
+    const checks: Array<{ ratio: number; min: number }> = [
+      { ratio: safeRatio(tokens.textPrimary, tokens.bgPrimary), min: 4.5 },
+      { ratio: safeRatio(tokens.textSecondary, tokens.bgPrimary), min: 4.5 },
+      { ratio: safeRatio(tokens.textMuted, tokens.bgElevated), min: 4.5 },
+      { ratio: safeRatio(tokens.borderStrong, tokens.bgElevated), min: 3.0 },
+      { ratio: safeRatio(tokens.synKeyword, tokens.bgPrimary), min: 4.5 },
+      { ratio: safeRatio(tokens.synString, tokens.bgPrimary), min: 4.5 },
+      { ratio: safeRatio(tokens.synComment, tokens.bgPrimary), min: 4.5 },
+    ];
+    const failed = checks.filter((c) => c.ratio < c.min).length;
+    return {
+      textRatio: checks[0]!.ratio,
+      failed,
+    };
   });
 
   function formatTokenLabel(key: string): string {
@@ -168,16 +187,19 @@
       <span class="field-label">{$t('settings.themePreviewLabel')}</span>
       <span
         class="contrast-badge"
-        class:is-warn={textContrast < 4.5}
+        class:is-warn={contrastSummary.failed > 0}
         data-testid="custom-theme-contrast"
       >
-        {textContrast >= 4.5
-          ? $t('settings.themeContrastPass', { ratio: textContrast })
-          : $t('settings.themeContrastWarn', { ratio: textContrast })}
+        {contrastSummary.failed === 0
+          ? $t('settings.themeContrastAllPass', { ratio: contrastSummary.textRatio })
+          : $t('settings.themeContrastIssues', {
+              count: contrastSummary.failed,
+              ratio: contrastSummary.textRatio,
+            })}
       </span>
     </div>
     <pre
-      class="code-preview"
+      class="code-preview mono"
       style:background-color={activeTokens.bgPrimary}
       style:color={activeTokens.textPrimary}
       style:border-color={activeTokens.borderStrong}
@@ -192,7 +214,7 @@
     { label: $t('settings.themeGroupText'), keys: TEXT_ACCENT_KEYS },
     { label: $t('settings.themeGroupSyntax'), keys: SYNTAX_KEYS },
   ] as group (group.label)}
-    <details class="token-group" open={group.keys === SYNTAX_KEYS || group.keys === SURFACE_KEYS}>
+    <details class="token-group" open={group.keys === SURFACE_KEYS}>
       <summary class="group-summary">{group.label}</summary>
       <div class="token-grid">
         {#each group.keys as tokenKey (tokenKey)}
@@ -223,22 +245,20 @@
   {/each}
 
   <div class="editor-actions">
-    <button
-      type="button"
-      class="btn-secondary"
-      data-testid="custom-theme-cancel"
+    <Button
+      variant="secondary"
+      testId="custom-theme-cancel"
       onclick={onCancel}
     >
       {$t('settings.themeCancel')}
-    </button>
-    <button
-      type="button"
-      class="btn-primary"
-      data-testid="custom-theme-save"
+    </Button>
+    <Button
+      variant="primary"
+      testId="custom-theme-save"
       onclick={handleSave}
     >
       {$t('settings.themeSave')}
-    </button>
+    </Button>
   </div>
 </div>
 
@@ -248,201 +268,168 @@
     flex-direction: column;
     gap: var(--space-3);
     padding: var(--space-3);
-    background-color: var(--bg-surface-secondary);
-    border: 1px solid var(--border-strong);
     border-radius: var(--radius-md);
+    background-color: var(--bg-elevated);
+  }
+
+  .editor-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
   }
 
   .editor-title {
     margin: 0;
-    font-size: 14px;
-    font-weight: 600;
+    font-size: var(--text-base);
+    font-weight: var(--weight-semibold);
     color: var(--text-primary);
   }
 
   .field-block {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-1);
   }
 
   .field-label {
-    font-size: 12px;
-    font-weight: 600;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
     color: var(--text-secondary);
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
   }
 
-  .text-input {
-    min-height: 44px;
-    padding: 0 12px;
+  .text-input,
+  .hex-input {
+    min-height: var(--touch-target);
+    padding: 0 var(--space-3);
     border-radius: var(--radius-sm);
     border: 1px solid var(--border-strong);
-    background-color: var(--bg-elevated);
+    background-color: var(--bg-primary);
     color: var(--text-primary);
-    font-size: 15px;
+    font-size: var(--text-input);
+  }
+
+  .hex-input {
+    width: 112px;
   }
 
   .variant-tabs {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 4px;
-    padding: 4px;
-    background-color: var(--bg-elevated);
-    border: 1px solid var(--border-hairline);
-    border-radius: var(--radius-sm);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-1);
+    padding: var(--space-1);
+    border-radius: var(--radius-md);
+    background-color: var(--bg-control);
   }
 
   .variant-btn {
-    min-height: 44px;
-    border: none;
-    border-radius: 6px;
+    min-height: var(--touch-target);
+    border: 0;
+    border-radius: var(--radius-sm);
     background: transparent;
     color: var(--text-secondary);
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
   }
 
   .variant-btn.is-active {
-    background-color: var(--accent);
-    color: var(--accent-fg);
+    background-color: var(--bg-elevated);
+    color: var(--text-primary);
+    font-weight: var(--weight-semibold);
   }
 
   .preview-block {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-2);
   }
 
   .preview-top {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
     flex-wrap: wrap;
+    gap: var(--space-2);
   }
 
   .contrast-badge {
-    font-size: 11px;
-    font-weight: 600;
-    padding: 3px 8px;
-    border-radius: var(--radius-pill);
-    background-color: var(--color-emerald-soft);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
     color: var(--color-emerald);
   }
 
   .contrast-badge.is-warn {
-    background-color: var(--color-amber-soft);
     color: var(--color-amber);
   }
 
   .code-preview {
     margin: 0;
-    padding: 10px 12px;
+    padding: var(--space-3);
     border-radius: var(--radius-sm);
     border: 1px solid;
-    font-family: var(--font-mono);
-    font-size: 12px;
-    line-height: 1.45;
+    font-size: var(--text-sm);
+    line-height: 1.5;
+    white-space: pre;
     overflow-x: auto;
   }
 
   .token-group {
-    background-color: var(--bg-elevated);
-    border: 1px solid var(--border-hairline);
-    border-radius: var(--radius-sm);
-    padding: 6px 10px;
+    border-top: 1px solid var(--border-hairline);
+    padding-top: var(--space-2);
   }
 
   .group-summary {
-    min-height: 44px;
+    min-height: var(--touch-target);
     display: flex;
     align-items: center;
-    cursor: pointer;
-    font-size: 13px;
-    font-weight: 600;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
     color: var(--text-primary);
+    cursor: pointer;
   }
 
   .token-grid {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding: 6px 0;
+    gap: var(--space-2);
+    padding-top: var(--space-2);
   }
 
   .token-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: var(--space-2);
+    min-width: 0;
   }
 
   .token-name {
-    font-size: 12px;
+    font-size: var(--text-xs);
     color: var(--text-secondary);
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
 
   .token-inputs {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-2);
     flex-shrink: 0;
   }
 
   .color-well {
-    width: 44px;
-    height: 44px;
-    padding: 2px;
+    width: var(--touch-target);
+    height: var(--touch-target);
+    padding: var(--space-1);
     border: 1px solid var(--border-strong);
-    border-radius: 6px;
-    background: transparent;
+    border-radius: var(--radius-sm);
+    background-color: var(--bg-primary);
     cursor: pointer;
-  }
-
-  .hex-input {
-    width: 86px;
-    min-height: 44px;
-    padding: 0 8px;
-    border: 1px solid var(--border-strong);
-    border-radius: 6px;
-    background-color: var(--bg-surface-secondary);
-    color: var(--text-primary);
-    font-size: 12px;
   }
 
   .editor-actions {
     display: flex;
     justify-content: flex-end;
     gap: var(--space-2);
-    margin-top: 4px;
-  }
-
-  .btn-secondary,
-  .btn-primary {
-    min-height: 44px;
-    padding: 0 16px;
-    border-radius: var(--radius-sm);
-    font-size: 14px;
-    font-weight: 600;
-    cursor: pointer;
-  }
-
-  .btn-secondary {
-    background-color: var(--bg-control);
-    border: 1px solid var(--border-hairline);
-    color: var(--text-primary);
-  }
-
-  .btn-primary {
-    background-color: var(--accent);
-    border: 1px solid transparent;
-    color: var(--accent-fg);
+    padding-top: var(--space-2);
   }
 </style>

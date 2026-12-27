@@ -71,6 +71,7 @@
     normalizeSmartPunctuation,
   } from './mobile-input';
   import { applySnippet, type SnippetKind } from './snippets';
+  import { createQuietSearchPanel } from './search-panel';
   import {
     DEFAULT_FONT_SIZE,
     clampFontSize,
@@ -356,7 +357,7 @@
         autocompletion(),
         highlightActiveLine(),
         highlightSelectionMatches(),
-        search({ top: true }),
+        search({ top: true, createPanel: createQuietSearchPanel }),
         themeCompartment.of(createEditorTheme(theme, activeFontSize)),
         languageCompartment.of([getIndentExtensionForPath(filePath)]),
         readOnlyCompartment.of([
@@ -920,8 +921,8 @@
     background-color: var(--bg-elevated);
     border: 1px solid var(--border-strong);
     color: var(--text-primary);
-    font-size: 0.75rem;
-    font-weight: 600;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-semibold);
     box-shadow: var(--shadow-card);
     pointer-events: none;
   }
@@ -934,6 +935,6 @@
     padding: var(--space-6);
     text-align: center;
     color: var(--text-secondary);
-    font-size: 0.9375rem;
+    font-size: var(--text-base);
   }
 </style>

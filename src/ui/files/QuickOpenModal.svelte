@@ -2,6 +2,8 @@
   import { tick } from 'svelte';
   import { t } from '../../core/i18n';
   import ModalDialog from '../common/ModalDialog.svelte';
+  import Icon from '../common/Icon.svelte';
+  import { pressable } from '../common/pressable';
   import { filterQuickOpenFiles, getBasename, getParentDir, type FileTreeEntry } from './tree';
 
   interface Props {
@@ -82,21 +84,9 @@
 >
   <div class="quick-open">
     <div class="search-wrap">
-      <svg
-        class="search-icon"
-        width="16"
-        height="16"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        aria-hidden="true"
-      >
-        <circle cx="11" cy="11" r="8" />
-        <line x1="21" y1="21" x2="16.65" y2="16.65" />
-      </svg>
+      <span class="search-icon" aria-hidden="true">
+        <Icon name="search" size={16} />
+      </span>
       <input
         bind:this={searchInput}
         type="search"
@@ -132,6 +122,7 @@
               class:is-active={isActive}
               role="option"
               aria-selected={isSelected}
+              use:pressable={{ mode: 'row' }}
               data-testid={`quick-open-item-${entry.path}`}
               onclick={() => selectPath(entry.path)}
             >
@@ -163,20 +154,21 @@
 
   .search-icon {
     position: absolute;
-    left: 12px;
+    left: var(--space-3);
     color: var(--text-muted);
     pointer-events: none;
+    display: inline-flex;
   }
 
   .search-input {
     width: 100%;
     min-height: var(--touch-target);
-    padding: 10px var(--space-3) 10px 38px;
+    padding: var(--space-2) var(--space-3) var(--space-2) 38px;
     border-radius: var(--radius-sm);
     border: 1px solid var(--border-strong);
-    background-color: var(--bg-surface-secondary);
+    background-color: var(--bg-primary);
     color: var(--text-primary);
-    font-size: 1rem;
+    font-size: var(--text-input);
   }
 
   .search-input:focus {
@@ -187,14 +179,14 @@
   .empty-results {
     padding: var(--space-5) var(--space-3);
     text-align: center;
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
     color: var(--text-secondary);
   }
 
   .results-list {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--space-1);
     max-height: 320px;
     overflow-y: auto;
   }
@@ -204,7 +196,6 @@
     min-height: var(--touch-target);
     padding: var(--space-2) var(--space-3);
     border-radius: var(--radius-sm);
-    border: 1px solid transparent;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -213,18 +204,19 @@
     min-width: 0;
   }
 
-  .result-item:hover {
-    background-color: var(--bg-control-hover);
+  @media (hover: hover) and (pointer: fine) {
+    .result-item:hover {
+      background-color: var(--bg-control-hover);
+    }
   }
 
   .result-item.is-selected {
     background-color: var(--accent-soft);
-    border-color: color-mix(in srgb, var(--accent) 40%, transparent);
   }
 
   .result-name {
-    font-size: 0.9375rem;
-    font-weight: 600;
+    font-size: var(--text-base);
+    font-weight: var(--weight-semibold);
     color: var(--text-primary);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -237,7 +229,7 @@
   }
 
   .result-dir {
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     color: var(--text-muted);
     overflow: hidden;
     text-overflow: ellipsis;

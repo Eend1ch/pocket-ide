@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount, tick } from 'svelte';
   import { t } from '../../core/i18n';
+  import Icon from '../common/Icon.svelte';
   import {
     SNIPPET_KINDS,
     getSnippetPreview,
@@ -57,7 +58,7 @@
   }: Props = $props();
 
   const LONG_PRESS_MS = 380;
-  const DRAG_CANCEL_PX = 8;
+  const DRAG_CANCEL_PX = 6;
 
   interface VariantPickerState {
     anchorCenterX: number;
@@ -77,6 +78,31 @@
   let activePointerId: number | null = null;
   let pointerStartX = 0;
   let pointerStartY = 0;
+  let pressedKeyEl: HTMLElement | null = null;
+
+  function setPressedKey(el: HTMLElement | null): void {
+    if (pressedKeyEl && pressedKeyEl !== el) {
+      pressedKeyEl.classList.remove('is-pressed');
+    }
+    pressedKeyEl = el;
+    if (el) {
+      el.classList.add('is-pressed');
+    }
+  }
+
+  function handleStripPointerDown(event: PointerEvent): void {
+    const target = event.target as HTMLElement | null;
+    const btn = target?.closest<HTMLElement>('.key-btn');
+    if (btn) {
+      setPressedKey(btn);
+    }
+  }
+
+  function handleStripScroll(): void {
+    dragCancelled = true;
+    clearLongPressTimer();
+    setPressedKey(null);
+  }
 
   const symbols = $derived(getSymbolsForLang(lang));
 
@@ -145,6 +171,7 @@
     if (dist > DRAG_CANCEL_PX) {
       dragCancelled = true;
       clearLongPressTimer();
+      setPressedKey(null);
     }
   }
 
@@ -153,12 +180,14 @@
       activePointerId = null;
     }
     clearLongPressTimer();
+    setPressedKey(null);
   }
 
   function handleSymbolPointerCancel(): void {
     activePointerId = null;
     dragCancelled = true;
     clearLongPressTimer();
+    setPressedKey(null);
   }
 
   function handleSymbolClick(btn: SymbolButton): void {
@@ -204,6 +233,10 @@
     variantPicker = null;
   }
 
+  function handleGlobalPointerRelease(): void {
+    setPressedKey(null);
+  }
+
   function handleGlobalKeyDown(event: KeyboardEvent): void {
     if (event.key === 'Escape' && (snippetMenuOpen || variantPicker)) {
       snippetMenuOpen = false;
@@ -213,16 +246,21 @@
 
   onMount(() => {
     window.addEventListener('pointerdown', handleGlobalPointerDown, { passive: true });
+    window.addEventListener('pointerup', handleGlobalPointerRelease, { passive: true });
+    window.addEventListener('pointercancel', handleGlobalPointerRelease, { passive: true });
     window.addEventListener('keydown', handleGlobalKeyDown);
 
     return () => {
       window.removeEventListener('pointerdown', handleGlobalPointerDown);
+      window.removeEventListener('pointerup', handleGlobalPointerRelease);
+      window.removeEventListener('pointercancel', handleGlobalPointerRelease);
       window.removeEventListener('keydown', handleGlobalKeyDown);
     };
   });
 
   onDestroy(() => {
     clearLongPressTimer();
+    setPressedKey(null);
   });
 
   $effect(() => {
@@ -360,173 +398,161 @@
     {/if}
 
     {#if visible}
-      <div class="accessory-strip" data-testid="accessory-symbol-strip">
-      <button
-        type="button"
-        class="key-btn icon-btn"
-        tabindex="-1"
-        aria-label={$t('accessory.undo')}
-        title={$t('accessory.undo')}
-        data-testid="accessory-undo"
-        onmousedown={preventToolbarFocusLoss}
-        onclick={() => onUndo?.()}
-      >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M9 14 4 9l5-5" />
-          <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
-        </svg>
-      </button>
-
-      <button
-        type="button"
-        class="key-btn icon-btn"
-        tabindex="-1"
-        aria-label={$t('accessory.redo')}
-        title={$t('accessory.redo')}
-        data-testid="accessory-redo"
-        onmousedown={preventToolbarFocusLoss}
-        onclick={() => onRedo?.()}
-      >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="m15 14 5-5-5-5" />
-          <path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />
-        </svg>
-      </button>
-
-      {#each symbols as btn (btn.label)}
-        <button
-          type="button"
-          class="key-btn symbol-btn mono"
-          class:has-variants={Boolean(btn.variants?.length)}
-          class:is-tab={btn.label === 'Tab'}
-          tabindex="-1"
-          aria-label={btn.label === 'Tab' ? $t('accessory.tab') : btn.label}
-          data-symbol={btn.label}
-          onmousedown={preventToolbarFocusLoss}
-          onpointerdown={(e) => handleSymbolPointerDown(e, btn)}
-          onpointermove={handleSymbolPointerMove}
-          onpointerup={handleSymbolPointerUp}
-          onpointercancel={handleSymbolPointerCancel}
-          onclick={() => handleSymbolClick(btn)}
+      <div class="accessory-main-row">
+        <div
+          class="accessory-strip"
+          role="group"
+          aria-label={$t('settings.accessoryMode')}
+          data-testid="accessory-symbol-strip"
+          onpointerdown={handleStripPointerDown}
+          onscroll={handleStripScroll}
         >
-          <span>{btn.label === 'Tab' ? $t('accessory.tab') : btn.label}</span>
-          {#if btn.variants?.length}
-            <span class="variant-dot" aria-hidden="true"></span>
+          <button
+            type="button"
+            class="key-btn icon-btn"
+            tabindex="-1"
+            aria-label={$t('accessory.undo')}
+            title={$t('accessory.undo')}
+            data-testid="accessory-undo"
+            onmousedown={preventToolbarFocusLoss}
+            onclick={() => onUndo?.()}
+          >
+            <Icon name="undo" size={16} />
+          </button>
+
+          <button
+            type="button"
+            class="key-btn icon-btn"
+            tabindex="-1"
+            aria-label={$t('accessory.redo')}
+            title={$t('accessory.redo')}
+            data-testid="accessory-redo"
+            onmousedown={preventToolbarFocusLoss}
+            onclick={() => onRedo?.()}
+          >
+            <Icon name="redo" size={16} />
+          </button>
+
+          {#each symbols as btn (btn.label)}
+            <button
+              type="button"
+              class="key-btn symbol-btn mono"
+              class:has-variants={Boolean(btn.variants?.length)}
+              class:is-tab={btn.label === 'Tab'}
+              tabindex="-1"
+              aria-label={btn.label === 'Tab' ? $t('accessory.tab') : btn.label}
+              data-symbol={btn.label}
+              onmousedown={preventToolbarFocusLoss}
+              onpointerdown={(e) => handleSymbolPointerDown(e, btn)}
+              onpointermove={handleSymbolPointerMove}
+              onpointerup={handleSymbolPointerUp}
+              onpointercancel={handleSymbolPointerCancel}
+              onclick={() => handleSymbolClick(btn)}
+            >
+              <span>{btn.label === 'Tab' ? $t('accessory.tab') : btn.label}</span>
+              {#if btn.variants?.length}
+                <span class="variant-dot" aria-hidden="true"></span>
+              {/if}
+            </button>
+          {/each}
+
+          <button
+            type="button"
+            class="key-btn icon-btn"
+            tabindex="-1"
+            aria-label={$t('accessory.arrowLeft')}
+            data-testid="accessory-left"
+            onmousedown={preventToolbarFocusLoss}
+            onclick={() => onMoveCursor?.('left')}
+          >
+            <Icon name="arrow-left" size={16} />
+          </button>
+
+          <button
+            type="button"
+            class="key-btn icon-btn"
+            tabindex="-1"
+            aria-label={$t('accessory.arrowUp')}
+            data-testid="accessory-up"
+            onmousedown={preventToolbarFocusLoss}
+            onclick={() => onMoveCursor?.('up')}
+          >
+            <Icon name="arrow-up" size={16} />
+          </button>
+
+          <button
+            type="button"
+            class="key-btn icon-btn"
+            tabindex="-1"
+            aria-label={$t('accessory.arrowDown')}
+            data-testid="accessory-down"
+            onmousedown={preventToolbarFocusLoss}
+            onclick={() => onMoveCursor?.('down')}
+          >
+            <Icon name="arrow-down" size={16} />
+          </button>
+
+          <button
+            type="button"
+            class="key-btn icon-btn"
+            tabindex="-1"
+            aria-label={$t('accessory.arrowRight')}
+            data-testid="accessory-right"
+            onmousedown={preventToolbarFocusLoss}
+            onclick={() => onMoveCursor?.('right')}
+          >
+            <Icon name="arrow-right" size={16} />
+          </button>
+
+          <button
+            type="button"
+            class="key-btn snippets-btn"
+            class:is-open={snippetMenuOpen}
+            tabindex="-1"
+            aria-label={$t('accessory.snippets')}
+            aria-expanded={snippetMenuOpen}
+            aria-haspopup="menu"
+            data-testid="accessory-snippets"
+            onmousedown={preventToolbarFocusLoss}
+            onclick={toggleSnippetMenu}
+          >
+            <Icon name="code" size={16} />
+            <span class="snippets-label">{$t('accessory.snippets')}</span>
+          </button>
+
+          {#if hasNextTabstop}
+            <button
+              type="button"
+              class="key-btn next-btn"
+              tabindex="-1"
+              aria-label={$t('accessory.next')}
+              data-testid="accessory-next"
+              onmousedown={preventToolbarFocusLoss}
+              onclick={() => onNextTabstop?.()}
+            >
+              <span>{$t('accessory.next')}</span>
+              <Icon name="arrow-right" size={14} />
+            </button>
           {/if}
-        </button>
-      {/each}
+        </div>
 
-      <button
-        type="button"
-        class="key-btn icon-btn"
-        tabindex="-1"
-        aria-label={$t('accessory.arrowLeft')}
-        data-testid="accessory-left"
-        onmousedown={preventToolbarFocusLoss}
-        onclick={() => onMoveCursor?.('left')}
-      >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="m15 18-6-6 6-6" />
-        </svg>
-      </button>
-
-      <button
-        type="button"
-        class="key-btn icon-btn"
-        tabindex="-1"
-        aria-label={$t('accessory.arrowUp')}
-        data-testid="accessory-up"
-        onmousedown={preventToolbarFocusLoss}
-        onclick={() => onMoveCursor?.('up')}
-      >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="m18 15-6-6-6 6" />
-        </svg>
-      </button>
-
-      <button
-        type="button"
-        class="key-btn icon-btn"
-        tabindex="-1"
-        aria-label={$t('accessory.arrowDown')}
-        data-testid="accessory-down"
-        onmousedown={preventToolbarFocusLoss}
-        onclick={() => onMoveCursor?.('down')}
-      >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="m6 9 6 6 6-6" />
-        </svg>
-      </button>
-
-      <button
-        type="button"
-        class="key-btn icon-btn"
-        tabindex="-1"
-        aria-label={$t('accessory.arrowRight')}
-        data-testid="accessory-right"
-        onmousedown={preventToolbarFocusLoss}
-        onclick={() => onMoveCursor?.('right')}
-      >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="m9 18 6-6-6-6" />
-        </svg>
-      </button>
-
-      <button
-        type="button"
-        class="key-btn snippets-btn"
-        class:is-open={snippetMenuOpen}
-        tabindex="-1"
-        aria-label={$t('accessory.snippets')}
-        aria-expanded={snippetMenuOpen}
-        aria-haspopup="menu"
-        data-testid="accessory-snippets"
-        onmousedown={preventToolbarFocusLoss}
-        onclick={toggleSnippetMenu}
-      >
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <polyline points="16 18 22 12 16 6" />
-          <polyline points="8 6 2 12 8 18" />
-        </svg>
-        <span class="snippets-label">{$t('accessory.snippets')}</span>
-      </button>
-
-      {#if hasNextTabstop}
-        <button
-          type="button"
-          class="key-btn next-btn"
-          tabindex="-1"
-          aria-label={$t('accessory.next')}
-          data-testid="accessory-next"
-          onmousedown={preventToolbarFocusLoss}
-          onclick={() => onNextTabstop?.()}
-        >
-          <span>{$t('accessory.next')}</span>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M5 12h14" />
-            <path d="m13 5 7 7-7 7" />
-          </svg>
-        </button>
-      {/if}
-
-      {#if keyboardOpen && onDismissKeyboard}
-        <button
-          type="button"
-          class="key-btn icon-btn dismiss-btn"
-          tabindex="-1"
-          aria-label={$t('accessory.dismissKeyboard')}
-          title={$t('accessory.dismissKeyboard')}
-          data-testid="accessory-dismiss"
-          onmousedown={preventToolbarFocusLoss}
-          onclick={() => onDismissKeyboard()}
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="2" y="5" width="20" height="12" rx="2" />
-            <path d="m9 20 3 3 3-3" />
-          </svg>
-        </button>
-      {/if}
-    </div>
+        {#if keyboardOpen && onDismissKeyboard}
+          <div class="accessory-dismiss-pin">
+            <button
+              type="button"
+              class="key-btn icon-btn dismiss-btn"
+              tabindex="-1"
+              aria-label={$t('accessory.dismissKeyboard')}
+              title={$t('accessory.dismissKeyboard')}
+              data-testid="accessory-dismiss"
+              onmousedown={preventToolbarFocusLoss}
+              onclick={() => onDismissKeyboard()}
+            >
+              <Icon name="keyboard-hide" size={18} />
+            </button>
+          </div>
+        {/if}
+      </div>
     {/if}
   </div>
 {/if}
@@ -538,10 +564,10 @@
     z-index: 25;
     width: 100%;
     max-width: 100vw;
-    background-color: var(--bg-header);
+    background-color: var(--bg-elevated);
     border-top: 1px solid var(--border-hairline);
-    padding: 4px calc(6px + env(safe-area-inset-right, 0px)) 4px
-      calc(6px + env(safe-area-inset-left, 0px));
+    padding: var(--space-1) calc(var(--space-1) + env(safe-area-inset-right, 0px)) var(--space-1)
+      calc(var(--space-1) + env(safe-area-inset-left, 0px));
   }
 
   .accessory-bar.is-docked-above-keyboard {
@@ -549,14 +575,14 @@
     left: 0;
     right: 0;
     z-index: 60;
-    padding-bottom: 4px;
+    padding-bottom: var(--space-1);
   }
 
   .selection-strip {
     display: flex;
     flex-wrap: nowrap;
     align-items: center;
-    gap: 4px;
+    gap: var(--space-1);
     min-width: 0;
     width: 100%;
     overflow-x: auto;
@@ -564,7 +590,7 @@
     -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
     touch-action: pan-x;
-    padding: 1px 2px 3px;
+    padding: 0 0 var(--space-1);
   }
 
   .selection-strip::-webkit-scrollbar {
@@ -576,13 +602,13 @@
     min-width: var(--touch-target);
     min-height: var(--touch-target);
     height: var(--touch-target);
-    padding: 0 11px;
+    padding: 0 var(--space-3);
+    border: 0;
     border-radius: var(--radius-pill);
     background-color: var(--accent-soft);
-    border: 1px solid var(--accent);
     color: var(--accent);
-    font-size: 0.78rem;
-    font-weight: 650;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
     white-space: nowrap;
     touch-action: pan-x;
   }
@@ -592,23 +618,38 @@
     color: var(--accent-fg);
   }
 
+  .accessory-main-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    width: 100%;
+    min-width: 0;
+  }
+
   .accessory-strip {
+    flex: 1 1 auto;
     display: flex;
     flex-wrap: nowrap;
     align-items: center;
-    gap: 4px;
+    gap: var(--space-1);
     min-width: 0;
-    width: 100%;
     overflow-x: auto;
     overflow-y: hidden;
     -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
     touch-action: pan-x;
-    padding: 1px 2px;
   }
 
   .accessory-strip::-webkit-scrollbar {
     display: none;
+  }
+
+  .accessory-dismiss-pin {
+    flex: 0 0 auto;
+    padding-left: var(--space-1);
+    border-left: 1px solid var(--border-hairline);
+    display: inline-flex;
+    align-items: center;
   }
 
   .key-btn {
@@ -617,32 +658,38 @@
     min-width: var(--touch-target);
     min-height: var(--touch-target);
     height: var(--touch-target);
-    padding: 0 10px;
+    padding: 0 var(--space-2);
+    border: 0;
     border-radius: var(--radius-sm);
-    background-color: var(--bg-elevated);
-    border: 1px solid var(--border-hairline);
-    box-shadow: 0 1px 0 var(--border-hairline);
+    background-color: var(--bg-control);
     color: var(--text-primary);
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 4px;
-    font-size: 0.875rem;
-    font-weight: 550;
+    gap: var(--space-1);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
     white-space: nowrap;
     touch-action: pan-x;
   }
 
-  .key-btn:active {
+  /* Inside the scrollable strip, rely on JS-cancelled .is-pressed so horizontal scrolling never flashes keys */
+  .accessory-strip .key-btn:active:not(:disabled) {
+    transform: none;
+    opacity: 1;
+  }
+
+  .key-btn:global(.is-pressed):not(:disabled) {
     background-color: var(--bg-control-hover);
-    transform: scale(0.96);
+    transform: scale(var(--press-scale));
+    opacity: 0.88;
   }
 
   .key-btn.is-tab {
     font-family: var(--font-sans);
-    font-size: 0.78rem;
-    font-weight: 600;
-    padding: 0 11px;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    padding: 0 var(--space-3);
   }
 
   .icon-btn {
@@ -651,45 +698,48 @@
 
   .variant-dot {
     position: absolute;
-    top: 5px;
-    right: 5px;
+    top: var(--space-1);
+    right: var(--space-1);
     width: 4px;
     height: 4px;
-    border-radius: 50%;
+    border-radius: var(--radius-pill);
     background-color: var(--text-muted);
     opacity: 0.75;
     pointer-events: none;
   }
 
   .snippets-btn {
-    font-size: 0.78rem;
-    font-weight: 600;
-    padding: 0 10px;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    padding: 0 var(--space-3);
     color: var(--text-primary);
   }
 
   .snippets-btn.is-open {
     background-color: var(--accent-soft);
-    border-color: var(--accent);
     color: var(--accent);
   }
 
   .next-btn {
     background-color: var(--accent);
-    border-color: var(--accent);
     color: var(--accent-fg);
-    font-size: 0.8125rem;
-    font-weight: 650;
-    padding: 0 12px;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-semibold);
+    padding: 0 var(--space-3);
   }
 
-  .next-btn:active {
+  .next-btn:global(.is-pressed):not(:disabled) {
     opacity: 0.88;
     background-color: var(--accent);
   }
 
   .dismiss-btn {
+    background: transparent;
     color: var(--text-secondary);
+  }
+
+  .dismiss-btn:active:not(:disabled) {
+    background-color: var(--bg-control);
   }
 
   .variant-picker {
@@ -697,9 +747,9 @@
     z-index: 80;
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    padding: 4px;
-    max-width: calc(100vw - 16px);
+    gap: var(--space-1);
+    padding: var(--space-1);
+    max-width: calc(100vw - var(--space-4));
     overflow-x: auto;
     border-radius: var(--radius-md);
     background-color: var(--bg-elevated);
@@ -710,12 +760,13 @@
   .variant-btn {
     min-width: var(--touch-target);
     min-height: var(--touch-target);
-    padding: 0 11px;
+    padding: 0 var(--space-3);
+    border: 0;
     border-radius: var(--radius-sm);
-    background-color: var(--bg-surface-secondary);
+    background-color: var(--bg-control);
     color: var(--text-primary);
-    font-size: 0.9375rem;
-    font-weight: 600;
+    font-size: var(--text-base);
+    font-weight: var(--weight-semibold);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -728,27 +779,29 @@
 
   .snippet-popover {
     position: absolute;
-    right: calc(8px + env(safe-area-inset-right, 0px));
-    bottom: calc(100% + 8px);
+    right: calc(var(--space-2) + env(safe-area-inset-right, 0px));
+    bottom: calc(100% + var(--space-2));
     z-index: 75;
-    width: min(320px, calc(100vw - 16px));
+    width: min(320px, calc(100vw - var(--space-4)));
     max-height: 50vh;
     overflow-y: auto;
-    padding: 6px;
+    padding: var(--space-1);
     border-radius: var(--radius-md);
     background-color: var(--bg-elevated);
     border: 1px solid var(--border-strong);
     box-shadow: var(--shadow-elevated);
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--space-1);
   }
 
   .snippet-item {
     width: 100%;
     min-height: var(--touch-target);
-    padding: 8px 12px;
+    padding: var(--space-2) var(--space-3);
+    border: 0;
     border-radius: var(--radius-sm);
+    background: transparent;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -756,20 +809,25 @@
     text-align: left;
   }
 
-  .snippet-item:hover,
+  @media (hover: hover) {
+    .snippet-item:hover {
+      background-color: var(--bg-control-hover);
+    }
+  }
+
   .snippet-item:active {
     background-color: var(--bg-control-hover);
   }
 
   .snippet-name {
-    font-size: 0.875rem;
-    font-weight: 600;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
     color: var(--text-primary);
     flex-shrink: 0;
   }
 
   .snippet-preview {
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     color: var(--text-secondary);
     overflow: hidden;
     text-overflow: ellipsis;

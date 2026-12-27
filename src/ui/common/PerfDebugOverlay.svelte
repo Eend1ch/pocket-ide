@@ -2,6 +2,8 @@
   import { onMount } from 'svelte';
   import { t } from '../../core/i18n';
   import { summarizePerfSnapshot, type PerfSnapshot } from '../../core/perf/metrics';
+  import Button from './Button.svelte';
+  import Icon from './Icon.svelte';
 
   interface Props {
     onClose: () => void;
@@ -92,15 +94,15 @@
 >
   <div class="perf-header">
     <span class="perf-title">PERF</span>
-    <button
-      type="button"
-      class="perf-close"
-      aria-label={$t('common.close')}
-      data-testid="perf-overlay-close"
+    <Button
+      variant="quiet"
+      iconOnly
+      ariaLabel={$t('common.close')}
+      testId="perf-overlay-close"
       onclick={onClose}
     >
-      ×
-    </button>
+      <Icon name="close" size={16} />
+    </Button>
   </div>
   <div class="perf-row">
     <span>{$t('perf.fps')}</span>
@@ -119,21 +121,21 @@
 <style>
   .perf-hud {
     position: fixed;
-    top: calc(8px + env(safe-area-inset-top, 0px));
-    right: calc(8px + env(safe-area-inset-right, 0px));
+    top: calc(var(--space-2) + env(safe-area-inset-top, 0px));
+    right: calc(var(--space-2) + env(safe-area-inset-right, 0px));
     z-index: 200;
     min-width: 176px;
-    padding: 8px 10px;
+    padding: var(--space-2) var(--space-3);
     border-radius: var(--radius-md);
     background-color: var(--bg-elevated);
     border: 1px solid var(--border-strong);
     box-shadow: var(--shadow-elevated);
     color: var(--text-primary);
-    font-size: 0.72rem;
+    font-size: var(--text-xs);
     line-height: 1.35;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--space-1);
     pointer-events: auto;
   }
 
@@ -141,38 +143,24 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: var(--space-2);
   }
 
   .perf-title {
-    font-weight: 700;
+    font-weight: var(--weight-semibold);
     color: var(--accent);
-    letter-spacing: 0.04em;
-  }
-
-  .perf-close {
-    min-width: var(--touch-target);
-    min-height: var(--touch-target);
-    margin: -10px -8px -10px 0;
-    padding: 0;
-    border-radius: var(--radius-sm);
-    color: var(--text-secondary);
-    font-size: 1rem;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
   }
 
   .perf-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    gap: var(--space-2);
     color: var(--text-secondary);
   }
 
   .perf-row strong {
     color: var(--text-primary);
-    font-weight: 650;
+    font-weight: var(--weight-semibold);
   }
 </style>

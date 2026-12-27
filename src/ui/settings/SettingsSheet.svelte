@@ -11,16 +11,19 @@
   import type {
     AccessoryBarMode,
     AppSettings,
-    ThemeMode,
   } from '../../core/meta/types';
-  import { resolveThemeMode } from '../../core/themes/registry';
   import type { MetaStore } from '../../core/meta/store';
+  import { resolveActiveTheme, resolveThemeMode } from '../../core/themes/registry';
   import type { Workspace } from '../../core/workspace/types';
+  import Button from '../common/Button.svelte';
+  import Icon, { type IconName } from '../common/Icon.svelte';
   import ModalDialog from '../common/ModalDialog.svelte';
+  import { pressable } from '../common/pressable';
   import StorageView from './StorageView.svelte';
   import ThemePicker from './ThemePicker.svelte';
 
-  export type SettingsTab = 'general' | 'storage' | 'ai' | 'sync';
+  export type SettingsTab = 'general' | 'editor' | 'appearance' | 'storage' | 'ai' | 'sync';
+  type SettingsSection = 'hub' | 'editor' | 'appearance' | 'storage' | 'ai' | 'sync';
 
   interface Props {
     open: boolean;
@@ -59,8 +62,8 @@
   const effectiveResolvedTheme = $derived(
     resolvedTheme ?? resolveThemeMode(settings.theme),
   );
+  const activeTheme = $derived(resolveActiveTheme(settings.themeId, settings.customThemes));
 
-  const THEME_MODES = ['system', 'dark', 'light'] as const satisfies readonly ThemeMode[];
   const ACCESSORY_MODES = [
     'auto',
     'always',
@@ -72,7 +75,7 @@
   const MIN_TRACE_STEPS = 10;
   const MAX_TRACE_STEPS = 200_000;
 
-  let activeTab = $state<SettingsTab>('general');
+  let activeSection = $state<SettingsSection>('hub');
   let wasOpen = $state(false);
   const fontRangeId = `settings-font-size-${Math.random().toString(36).slice(2, 9)}`;
   const traceLimitId = `settings-trace-max-steps-${Math.random().toString(36).slice(2, 9)}`;
@@ -80,11 +83,82 @@
   $effect(() => {
     if (open && !wasOpen) {
       wasOpen = true;
-      activeTab = initialTab;
+      activeSection = initialTab === 'general' ? 'hub' : initialTab;
     } else if (!open && wasOpen) {
       wasOpen = false;
     }
   });
+
+  const modalTitle = $derived.by(() => {
+    switch (activeSection) {
+      case 'editor':
+        return $t('settings.section.editor');
+      case 'appearance':
+        return $t('settings.section.appearance');
+      case 'ai':
+        return $t('settings.section.ai');
+      case 'storage':
+        return $t('settings.section.storage');
+      case 'sync':
+        return $t('settings.section.sync');
+      case 'hub':
+      default:
+        return $t('settings.title');
+    }
+  });
+
+  const activeLocaleIndex = $derived(
+    Math.max(0, SUPPORTED_LOCALES.indexOf(settings.locale ?? $localeStore)),
+  );
+  const activeAccessoryIndex = $derived(
+    Math.max(0, ACCESSORY_MODES.indexOf(settings.accessoryBarMode)),
+  );
+
+  interface HubSectionRow {
+    id: Exclude<SettingsSection, 'hub'>;
+    icon: IconName;
+    label: string;
+    value: string;
+    testId: string;
+  }
+
+  const hubRows = $derived<HubSectionRow[]>([
+    {
+      id: 'editor',
+      icon: 'code',
+      label: $t('settings.section.editor'),
+      value: $t('settings.fontSizePx', { size: settings.fontSize }),
+      testId: 'settings-section-editor',
+    },
+    {
+      id: 'appearance',
+      icon: 'palette',
+      label: $t('settings.section.appearance'),
+      value: activeTheme.name,
+      testId: 'settings-section-appearance',
+    },
+    {
+      id: 'ai',
+      icon: 'sparkles',
+      label: $t('settings.section.ai'),
+      value: '',
+      testId: 'settings-tab-ai',
+    },
+    {
+      id: 'storage',
+      icon: 'database',
+      label: $t('settings.section.storage'),
+      value: '',
+      testId: 'settings-tab-storage',
+    },
+    {
+      id: 'sync',
+      icon: 'sync',
+      label: $t('settings.section.sync'),
+      value: '',
+      testId: 'settings-tab-sync',
+    },
+  ]);
 
   function clampFontSize(size: number): number {
     return Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, Math.round(size)));
@@ -98,10 +172,6 @@
   async function selectLocale(loc: Locale): Promise<void> {
     setLocale(loc);
     await onUpdateSettings({ ...settings, locale: loc });
-  }
-
-  async function selectTheme(mode: ThemeMode): Promise<void> {
-    await onUpdateSettings({ ...settings, theme: mode });
   }
 
   async function selectAccessoryMode(mode: AccessoryBarMode): Promise<void> {
@@ -131,143 +201,116 @@
 
 <ModalDialog
   {open}
-  title={$t('settings.title')}
+  title={modalTitle}
   variant="sheet"
   maxWidth="540px"
   testId="settings-sheet"
   {onClose}
 >
+  {#snippet headerLeft()}
+    {#if activeSection !== 'hub'}
+      <Button
+        variant="quiet"
+        iconOnly
+        ariaLabel={$t('common.back')}
+        testId="settings-back-btn"
+        onclick={() => {
+          activeSection = 'hub';
+        }}
+      >
+        <Icon name="back" size={18} />
+      </Button>
+    {/if}
+  {/snippet}
+
   <div class="settings-container">
-    <div class="tabs-bar" role="tablist" aria-label={$t('settings.title')}>
-      <button
-        type="button"
-        class="tab-btn"
-        class:is-active={activeTab === 'general'}
-        role="tab"
-        aria-selected={activeTab === 'general'}
-        data-testid="settings-tab-general"
-        onclick={() => {
-          activeTab = 'general';
-        }}
-      >
-        {$t('settings.tabs.general')}
-      </button>
-      <button
-        type="button"
-        class="tab-btn"
-        class:is-active={activeTab === 'storage'}
-        role="tab"
-        aria-selected={activeTab === 'storage'}
-        data-testid="settings-tab-storage"
-        onclick={() => {
-          activeTab = 'storage';
-        }}
-      >
-        {$t('settings.tabs.storage')}
-      </button>
-      <button
-        type="button"
-        class="tab-btn"
-        class:is-active={activeTab === 'ai'}
-        role="tab"
-        aria-selected={activeTab === 'ai'}
-        data-testid="settings-tab-ai"
-        onclick={() => {
-          activeTab = 'ai';
-        }}
-      >
-        {$t('settings.tabs.ai')}
-      </button>
-      <button
-        type="button"
-        class="tab-btn"
-        class:is-active={activeTab === 'sync'}
-        role="tab"
-        aria-selected={activeTab === 'sync'}
-        data-testid="settings-tab-sync"
-        onclick={() => {
-          activeTab = 'sync';
-        }}
-      >
-        {$t('settings.tabs.sync')}
-      </button>
-    </div>
-
-    {#if activeTab === 'general'}
-      <div class="tab-panel" role="tabpanel" data-testid="settings-panel-general">
-        <div class="setting-group">
-          <span class="setting-label">{$t('settings.language')}</span>
-          <div
-            class="segmented-grid"
-            role="group"
-            aria-label={$t('settings.language')}
-          >
-            {#each SUPPORTED_LOCALES as loc (loc)}
-              {@const isSelected = (settings.locale ?? $localeStore) === loc}
-              <button
-                type="button"
-                class="segment-btn"
-                class:is-active={isSelected}
-                aria-pressed={isSelected}
-                data-testid={`settings-lang-${loc}`}
-                onclick={() => selectLocale(loc)}
-              >
-                {$t(`language.${loc}`)}
-              </button>
-            {/each}
-          </div>
+    {#if activeSection === 'hub'}
+      <div class="setting-group" data-testid="settings-hub">
+        <span class="setting-label">{$t('settings.language')}</span>
+        <div
+          class="segmented-track"
+          role="group"
+          aria-label={$t('settings.language')}
+        >
+          <span
+            class="segmented-thumb"
+            aria-hidden="true"
+            style:transform={`translateX(${activeLocaleIndex * 100}%)`}
+          ></span>
+          {#each SUPPORTED_LOCALES as loc (loc)}
+            {@const isSelected = (settings.locale ?? $localeStore) === loc}
+            <button
+              type="button"
+              class="segment-btn"
+              class:is-active={isSelected}
+              aria-pressed={isSelected}
+              data-testid={`settings-lang-${loc}`}
+              onclick={() => selectLocale(loc)}
+            >
+              {$t(`language.${loc}`)}
+            </button>
+          {/each}
         </div>
+      </div>
 
-        <div class="setting-group">
-          <span class="setting-label">{$t('settings.theme')}</span>
-          <div
-            class="segmented-grid"
-            role="group"
-            aria-label={$t('settings.theme')}
+      <nav class="hub-list" aria-label={$t('settings.title')}>
+        {#each hubRows as row (row.id)}
+          <button
+            type="button"
+            class="hub-row"
+            data-testid={row.testId}
+            use:pressable={{ mode: 'row' }}
+            onclick={() => {
+              activeSection = row.id;
+            }}
           >
-            {#each THEME_MODES as mode (mode)}
-              {@const isSelected = settings.theme === mode}
-              <button
-                type="button"
-                class="segment-btn"
-                class:is-active={isSelected}
-                aria-pressed={isSelected}
-                data-testid={`settings-theme-${mode}`}
-                onclick={() => selectTheme(mode)}
-              >
-                {$t(`theme.${mode}`)}
-              </button>
-            {/each}
-          </div>
-        </div>
+            <span class="hub-row-icon" aria-hidden="true">
+              <Icon name={row.icon} size={18} />
+            </span>
+            <span class="hub-row-label">{row.label}</span>
+            {#if row.value}
+              <span class="hub-row-value">{row.value}</span>
+            {/if}
+            <span class="hub-row-chevron" aria-hidden="true">
+              <Icon name="chevron-right" size={16} />
+            </span>
+          </button>
+        {/each}
+      </nav>
 
-        <ThemePicker
-          {settings}
-          resolvedMode={effectiveResolvedTheme}
-          {onUpdateSettings}
-        />
-
+      <div class="version-row">
+        <button
+          type="button"
+          class="version-tap-btn mono"
+          data-testid="settings-version-label"
+          onclick={() => onVersionTap?.()}
+        >
+          {$t('settings.versionLabel')}
+        </button>
+      </div>
+    {:else if activeSection === 'editor'}
+      <div class="section-panel" data-testid="settings-panel-editor">
         <div class="setting-group">
           <div class="label-row">
             <label for={fontRangeId} class="setting-label">
               {$t('settings.fontSize')}
             </label>
-            <span class="font-size-badge mono" data-testid="settings-font-size-value">
+            <span class="value-caption mono" data-testid="settings-font-size-value">
               {$t('settings.fontSizePx', { size: settings.fontSize })}
             </span>
           </div>
 
           <div class="font-size-row">
-            <button
-              type="button"
-              class="stepper-btn touch-target"
-              aria-label={$t('settings.fontSizeDecrease')}
+            <Button
+              variant="secondary"
+              iconOnly
+              ariaLabel={$t('settings.fontSizeDecrease')}
               disabled={settings.fontSize <= MIN_FONT_SIZE}
-              data-testid="settings-font-size-dec"
+              testId="settings-font-size-dec"
               onclick={() => updateFontSize(settings.fontSize - 1)}
             >
-              −
-            </button>
+              <Icon name="minus" size={18} />
+            </Button>
             <input
               id={fontRangeId}
               type="range"
@@ -279,26 +322,31 @@
               oninput={handleFontRangeInput}
               data-testid="settings-font-size"
             />
-            <button
-              type="button"
-              class="stepper-btn touch-target"
-              aria-label={$t('settings.fontSizeIncrease')}
+            <Button
+              variant="secondary"
+              iconOnly
+              ariaLabel={$t('settings.fontSizeIncrease')}
               disabled={settings.fontSize >= MAX_FONT_SIZE}
-              data-testid="settings-font-size-inc"
+              testId="settings-font-size-inc"
               onclick={() => updateFontSize(settings.fontSize + 1)}
             >
-              +
-            </button>
+              <Icon name="plus" size={18} />
+            </Button>
           </div>
         </div>
 
         <div class="setting-group">
           <span class="setting-label">{$t('settings.accessoryMode')}</span>
           <div
-            class="segmented-grid"
+            class="segmented-track"
             role="group"
             aria-label={$t('settings.accessoryMode')}
           >
+            <span
+              class="segmented-thumb"
+              aria-hidden="true"
+              style:transform={`translateX(${activeAccessoryIndex * 100}%)`}
+            ></span>
             {#each ACCESSORY_MODES as mode (mode)}
               {@const isSelected = settings.accessoryBarMode === mode}
               <button
@@ -335,20 +383,17 @@
           </div>
           <p class="setting-hint">{$t('settings.traceMaxStepsHint')}</p>
         </div>
-
-        <div class="version-row">
-          <button
-            type="button"
-            class="version-tap-btn mono"
-            data-testid="settings-version-label"
-            onclick={() => onVersionTap?.()}
-          >
-            {$t('settings.versionLabel')}
-          </button>
-        </div>
       </div>
-    {:else if activeTab === 'ai'}
-      <div class="tab-panel" role="tabpanel" data-testid="settings-panel-ai">
+    {:else if activeSection === 'appearance'}
+      <div class="section-panel" data-testid="settings-panel-appearance">
+        <ThemePicker
+          {settings}
+          resolvedMode={effectiveResolvedTheme}
+          {onUpdateSettings}
+        />
+      </div>
+    {:else if activeSection === 'ai'}
+      <div class="section-panel" data-testid="settings-panel-ai">
         {#await import('../ai/AiSettingsSection.svelte')}
           <p class="setting-hint">{$t('common.loading')}</p>
         {:then mod}
@@ -356,8 +401,8 @@
           <AiSettings {settings} {onUpdateSettings} />
         {/await}
       </div>
-    {:else if activeTab === 'sync'}
-      <div class="tab-panel" role="tabpanel" data-testid="settings-panel-sync">
+    {:else if activeSection === 'sync'}
+      <div class="section-panel" data-testid="settings-panel-sync">
         {#await import('../sync/SyncSettingsSection.svelte')}
           <p class="setting-hint">{$t('common.loading')}</p>
         {:then mod}
@@ -372,7 +417,7 @@
         {/await}
       </div>
     {:else}
-      <div class="tab-panel" role="tabpanel" data-testid="settings-panel-storage">
+      <div class="section-panel" data-testid="settings-panel-storage">
         {#if storageSlot}
           {@render storageSlot()}
         {:else if engineManager}
@@ -381,27 +426,14 @@
             {workspace}
             {settings}
             {onUpdateSettings}
-            open={open && activeTab === 'storage'}
+            open={open && activeSection === 'storage'}
             onExportAll={onExportAll ?? (() => {})}
             {onAfterDeleteAll}
           />
         {:else}
           <div class="storage-placeholder" data-testid="settings-storage-coming-soon">
             <span class="storage-icon" aria-hidden="true">
-              <svg
-                width="24"
-                height="24"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <ellipse cx="12" cy="5" rx="9" ry="3" />
-                <path d="M3 5v14c0 1.66 4.03 3 9 3s9-1.34 9-3V5" />
-                <path d="M3 12c0 1.66 4.03 3 9 3s9-1.34 9-3" />
-              </svg>
+              <Icon name="database" size={24} />
             </span>
             <h3 class="storage-title">{$t('settings.storageTitle')}</h3>
             <p class="storage-desc">{$t('settings.storageComingSoon')}</p>
@@ -420,51 +452,7 @@
     min-width: 0;
   }
 
-  .tabs-bar {
-    position: sticky;
-    top: 0;
-    z-index: 5;
-    display: flex;
-    align-items: center;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    overflow-y: hidden;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-    padding: 3px;
-    border-radius: var(--radius-md);
-    background-color: var(--bg-surface-secondary);
-    border: 1px solid var(--border-hairline);
-    gap: 4px;
-  }
-
-  .tabs-bar::-webkit-scrollbar {
-    display: none;
-  }
-
-  .tab-btn {
-    flex: 1 0 auto;
-    min-width: var(--touch-target);
-    min-height: var(--touch-target);
-    padding: 0 var(--space-3);
-    border-radius: 9px;
-    font-size: 0.875rem;
-    font-weight: 600;
-    color: var(--text-secondary);
-    white-space: nowrap;
-  }
-
-  .tab-btn:hover {
-    color: var(--text-primary);
-  }
-
-  .tab-btn.is-active {
-    background-color: var(--bg-elevated);
-    color: var(--text-primary);
-    box-shadow: var(--shadow-segment);
-  }
-
-  .tab-panel {
+  .section-panel {
     display: flex;
     flex-direction: column;
     gap: var(--space-4);
@@ -486,52 +474,133 @@
   }
 
   .setting-label {
-    font-size: 0.8125rem;
-    font-weight: 600;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
     color: var(--text-secondary);
   }
 
-  .font-size-badge {
-    padding: 2px 8px;
-    border-radius: var(--radius-pill);
-    background-color: var(--bg-surface-secondary);
-    border: 1px solid var(--border-hairline);
-    font-size: 0.75rem;
-    font-weight: 600;
+  .value-caption {
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
     color: var(--text-primary);
+    font-variant-numeric: tabular-nums;
   }
 
-  .segmented-grid {
+  .segmented-track {
+    position: relative;
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    padding: 3px;
+    padding: var(--space-1);
     border-radius: var(--radius-md);
-    background-color: var(--bg-surface-secondary);
-    border: 1px solid var(--border-hairline);
-    gap: 3px;
+    background-color: var(--bg-elevated);
+    min-width: 0;
+  }
+
+  .segmented-thumb {
+    position: absolute;
+    top: var(--space-1);
+    bottom: var(--space-1);
+    left: var(--space-1);
+    width: calc((100% - var(--space-2)) / 3);
+    border-radius: var(--radius-sm);
+    background-color: var(--bg-control);
+    transition: transform var(--duration-fast) var(--ease-out);
+    pointer-events: none;
   }
 
   .segment-btn {
+    position: relative;
+    z-index: 1;
     min-width: 0;
     min-height: var(--touch-target);
     padding: 0 var(--space-2);
-    border-radius: 9px;
-    font-size: 0.8125rem;
-    font-weight: 600;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
     color: var(--text-secondary);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .segment-btn:hover {
+  .segment-btn.is-active {
     color: var(--text-primary);
+    font-weight: var(--weight-semibold);
   }
 
-  .segment-btn.is-active {
+  @media (hover: hover) {
+    .segment-btn:hover {
+      color: var(--text-primary);
+    }
+  }
+
+  .hub-list {
+    display: flex;
+    flex-direction: column;
+    border-radius: var(--radius-md);
     background-color: var(--bg-elevated);
+    overflow: hidden;
+  }
+
+  .hub-row {
+    width: 100%;
+    min-height: 48px;
+    padding: var(--space-2) var(--space-4);
+    border: 0;
+    border-radius: 0;
+    background: transparent;
     color: var(--text-primary);
-    box-shadow: var(--shadow-segment);
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    text-align: left;
+  }
+
+  .hub-row + .hub-row {
+    border-top: 1px solid var(--border-hairline);
+  }
+
+  @media (hover: hover) {
+    .hub-row:hover {
+      background-color: var(--bg-control);
+    }
+  }
+
+  .hub-row-icon {
+    color: var(--text-secondary);
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+  }
+
+  .hub-row-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: var(--text-base);
+    font-weight: var(--weight-medium);
+    color: var(--text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .hub-row-value {
+    font-size: var(--text-sm);
+    color: var(--text-muted);
+    max-width: 132px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .hub-row-chevron {
+    color: var(--text-muted);
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
   }
 
   .font-size-row {
@@ -539,23 +608,6 @@
     align-items: center;
     gap: var(--space-2);
     min-width: 0;
-  }
-
-  .stepper-btn {
-    min-width: var(--touch-target);
-    min-height: var(--touch-target);
-    padding: 0;
-    border-radius: var(--radius-sm);
-    background-color: var(--bg-surface-secondary);
-    border: 1px solid var(--border-hairline);
-    color: var(--text-primary);
-    font-size: 1.125rem;
-    font-weight: 600;
-    flex-shrink: 0;
-  }
-
-  .stepper-btn:hover:not(:disabled) {
-    background-color: var(--bg-control-hover);
   }
 
   .range-slider {
@@ -566,64 +618,29 @@
     cursor: pointer;
   }
 
-  .storage-placeholder {
-    padding: var(--space-5) var(--space-4);
-    border-radius: var(--radius-md);
-    background-color: var(--bg-surface-secondary);
-    border: 1px solid var(--border-hairline);
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    text-align: center;
-    gap: var(--space-2);
-  }
-
-  .storage-icon {
-    width: 48px;
-    height: 48px;
-    border-radius: var(--radius-md);
-    background-color: var(--bg-elevated);
-    border: 1px solid var(--border-hairline);
-    color: var(--accent);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  .storage-title {
-    font-size: 0.9375rem;
-    font-weight: 650;
-    color: var(--text-primary);
-  }
-
-  .storage-desc {
-    max-width: 340px;
-    font-size: 0.84375rem;
-    line-height: 1.5;
-    color: var(--text-secondary);
-  }
-
   .number-input {
     width: 120px;
     min-height: var(--touch-target);
     padding: 0 var(--space-3);
     border-radius: var(--radius-sm);
-    border: 1px solid var(--border-subtle);
-    background-color: var(--bg-surface-secondary);
+    border: 1px solid var(--border-strong);
+    background-color: var(--bg-primary);
     color: var(--text-primary);
-    font-size: 0.9375rem;
+    font-size: var(--text-input);
     text-align: right;
   }
 
-  .number-input:focus {
+  .number-input:focus-visible {
     outline: 2px solid var(--accent);
-    outline-offset: 1px;
+    outline-offset: 0;
+    border-color: var(--accent);
   }
 
   .setting-hint {
-    font-size: 0.8125rem;
+    margin: 0;
+    font-size: var(--text-xs);
     color: var(--text-muted);
-    line-height: 1.4;
+    line-height: 1.45;
   }
 
   .version-row {
@@ -636,9 +653,47 @@
     min-width: var(--touch-target);
     min-height: var(--touch-target);
     padding: 0 var(--space-3);
+    border: 0;
     border-radius: var(--radius-sm);
-    font-size: 0.78rem;
+    font-size: var(--text-xs);
     color: var(--text-muted);
     background: transparent;
+  }
+
+  .storage-placeholder {
+    padding: var(--space-5) var(--space-4);
+    border-radius: var(--radius-md);
+    background-color: var(--bg-elevated);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: var(--space-2);
+  }
+
+  .storage-icon {
+    color: var(--text-secondary);
+    display: inline-flex;
+  }
+
+  .storage-title {
+    margin: 0;
+    font-size: var(--text-base);
+    font-weight: var(--weight-semibold);
+    color: var(--text-primary);
+  }
+
+  .storage-desc {
+    margin: 0;
+    max-width: 340px;
+    font-size: var(--text-sm);
+    line-height: 1.5;
+    color: var(--text-secondary);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .segmented-thumb {
+      transition: none;
+    }
   }
 </style>

@@ -77,6 +77,7 @@
     height: var(--touch-target);
     margin: 0;
     opacity: 0;
+    z-index: 1;
     cursor: inherit;
   }
 
@@ -90,6 +91,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    pointer-events: none;
   }
 
   .checkbox-box.is-checked {

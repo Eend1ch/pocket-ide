@@ -18,6 +18,8 @@
     type SyncResolution,
   } from '../../core/sync/types';
   import type { Workspace } from '../../core/workspace/types';
+  import Button from '../common/Button.svelte';
+  import Checkbox from '../common/Checkbox.svelte';
   import SyncConflictModal from './SyncConflictModal.svelte';
 
   interface Props {
@@ -312,32 +314,30 @@
 </script>
 
 <div class="sync-settings" data-testid="sync-settings-section">
-  <div class="info-card" data-testid="sync-optional-notice">
-    <div class="info-head">
-      <span class="optional-pill" data-testid="sync-optional-badge">
-        {$t('sync.optionalBadge')}
-      </span>
-    </div>
+  <div class="intro-block" data-testid="sync-optional-notice">
+    <span class="optional-label" data-testid="sync-optional-badge">
+      {$t('sync.optionalBadge')}
+    </span>
     <p class="info-body">{$t('sync.optionalNotice')}</p>
   </div>
 
-  <div class="guide-card" data-testid="sync-permissions-guide">
-    <h3 class="guide-title">{$t('sync.permissionsTitle')}</h3>
-    <p class="guide-body">{$t('sync.permissionsBody')}</p>
-  </div>
-
   <div class="status-row" data-testid="sync-token-status">
-    {#if !tokenStatus.present}
-      <span class="status-pill is-muted">{$t('sync.statusMissing')}</span>
-    {:else if tokenStatus.unlocked}
-      <span class="status-pill is-ready">
-        {$t('sync.statusReady', {
-          mode: tokenStatus.mode === 'passphrase' ? 'PBKDF2' : 'Device Key',
-        })}
-      </span>
-    {:else}
-      <span class="status-pill is-warn">{$t('sync.statusLocked')}</span>
-    {/if}
+    <div class="status-main">
+      {#if !tokenStatus.present}
+        <span class="status-dot" aria-hidden="true"></span>
+        <span class="status-text">{$t('sync.statusMissing')}</span>
+      {:else if tokenStatus.unlocked}
+        <span class="status-dot is-ready" aria-hidden="true"></span>
+        <span class="status-text">
+          {$t('sync.statusReady', {
+            mode: tokenStatus.mode === 'passphrase' ? 'PBKDF2' : 'Device Key',
+          })}
+        </span>
+      {:else}
+        <span class="status-dot is-warn" aria-hidden="true"></span>
+        <span class="status-text">{$t('sync.statusLocked')}</span>
+      {/if}
+    </div>
 
     {#if settings.syncConfig?.lastSyncedAt}
       <span class="last-synced-text" data-testid="sync-last-synced">
@@ -355,18 +355,19 @@
           class="text-input"
           bind:value={unlockPassInput}
           placeholder={$t('sync.passphrasePlaceholder')}
+          aria-label={$t('sync.passphrasePlaceholder')}
           autocomplete="off"
           data-testid="sync-unlock-input"
         />
-        <button
-          type="button"
-          class="primary-btn"
+        <Button
+          variant="secondary"
           disabled={busy || !unlockPassInput.trim()}
-          data-testid="sync-unlock-btn"
+          loading={busy}
+          testId="sync-unlock-btn"
           onclick={handleUnlock}
         >
           {$t('sync.unlockBtn')}
-        </button>
+        </Button>
       </div>
     </div>
   {/if}
@@ -431,14 +432,11 @@
       data-testid="sync-token-input"
     />
 
-    <label class="check-row">
-      <input
-        type="checkbox"
-        bind:checked={usePassphrase}
-        data-testid="sync-passphrase-toggle"
-      />
-      <span>{$t('sync.passphraseToggle')}</span>
-    </label>
+    <Checkbox
+      bind:checked={usePassphrase}
+      label={$t('sync.passphraseToggle')}
+      testId="sync-passphrase-toggle"
+    />
 
     {#if usePassphrase}
       <input
@@ -446,6 +444,7 @@
         class="text-input"
         bind:value={passphraseInput}
         placeholder={$t('sync.passphrasePlaceholder')}
+        aria-label={$t('sync.passphrasePlaceholder')}
         autocomplete="off"
         data-testid="sync-passphrase-input"
       />
@@ -453,49 +452,44 @@
   </div>
 
   <div class="actions-grid">
-    <button
-      type="button"
-      class="primary-btn"
+    <Button
+      variant={Boolean(workspace && metaStore && tokenStatus.present && tokenStatus.unlocked && !tokenInput.trim()) ? 'secondary' : 'primary'}
       disabled={busy || !ownerInput.trim() || !repoInput.trim() || (!tokenInput.trim() && !tokenStatus.present)}
-      aria-busy={busy}
-      data-testid="sync-save-btn"
+      loading={busy && !syncing}
+      testId="sync-save-btn"
       onclick={handleSaveConfig}
     >
       {busy ? $t('common.loading') : $t('sync.saveBtn')}
-    </button>
+    </Button>
 
-    <button
-      type="button"
-      class="secondary-btn"
+    <Button
+      variant="secondary"
       disabled={busy || !tokenStatus.present || !tokenStatus.unlocked || !ownerInput.trim() || !repoInput.trim()}
-      aria-busy={busy}
-      data-testid="sync-test-btn"
+      testId="sync-test-btn"
       onclick={handleTestConnection}
     >
       {$t('sync.testBtn')}
-    </button>
+    </Button>
 
-    <button
-      type="button"
-      class="primary-btn"
+    <Button
+      variant={Boolean(workspace && metaStore && tokenStatus.present && tokenStatus.unlocked && !tokenInput.trim()) ? 'primary' : 'secondary'}
       disabled={busy || !workspace || !metaStore || !tokenStatus.present || !tokenStatus.unlocked || !ownerInput.trim() || !repoInput.trim()}
-      aria-busy={busy}
-      data-testid="sync-now-btn"
+      loading={syncing}
+      testId="sync-now-btn"
       onclick={() => void executeSync()}
     >
       {syncing ? $t('sync.syncingStatus') : $t('sync.syncNowBtn')}
-    </button>
+    </Button>
 
     {#if tokenStatus.present || settings.syncConfig}
-      <button
-        type="button"
-        class="danger-btn"
+      <Button
+        variant="destructive"
         disabled={busy}
-        data-testid="sync-delete-token-btn"
+        testId="sync-delete-token-btn"
         onclick={handleDeleteToken}
       >
         {$t('sync.deleteTokenBtn')}
-      </button>
+      </Button>
     {/if}
   </div>
 
@@ -512,6 +506,14 @@
   {#if errorText}
     <div class="banner is-err" role="alert" data-testid="sync-error-banner">{errorText}</div>
   {/if}
+
+  <details class="guide-details" data-testid="sync-permissions-guide">
+    <summary class="details-summary">{$t('common.details')}</summary>
+    <div class="details-body">
+      <h3 class="guide-title">{$t('sync.permissionsTitle')}</h3>
+      <p class="guide-body">{$t('sync.permissionsBody')}</p>
+    </div>
+  </details>
 </div>
 
 <SyncConflictModal
@@ -530,57 +532,27 @@
   .sync-settings {
     display: flex;
     flex-direction: column;
-    gap: var(--space-3);
+    gap: var(--space-4);
+    min-width: 0;
   }
 
-  .info-card,
-  .guide-card {
-    padding: var(--space-3);
-    border-radius: var(--radius-md);
-    background-color: var(--bg-surface-secondary);
-    border: 1px solid var(--border-strong);
+  .intro-block {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-1);
   }
 
-  .info-head {
-    display: flex;
-    align-items: center;
-    justify-content: flex-start;
-  }
-
-  .optional-pill {
-    display: inline-flex;
-    align-items: center;
-    padding: 3px 10px;
-    border-radius: var(--radius-pill);
-    background-color: var(--accent);
-    color: var(--accent-fg);
-    font-size: 0.75rem;
-    font-weight: 700;
+  .optional-label {
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    color: var(--text-muted);
   }
 
   .info-body {
     margin: 0;
-    font-size: 0.8125rem;
+    font-size: var(--text-sm);
     line-height: 1.45;
-    color: var(--text-primary);
-  }
-
-  .guide-title {
-    margin: 0;
-    font-size: 0.875rem;
-    font-weight: 650;
-    color: var(--text-primary);
-  }
-
-  .guide-body {
-    margin: 0;
-    font-size: 0.8125rem;
-    line-height: 1.5;
     color: var(--text-secondary);
-    white-space: pre-line;
   }
 
   .status-row {
@@ -588,161 +560,155 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: var(--space-2);
   }
 
-  .status-pill {
+  .status-main {
     display: inline-flex;
     align-items: center;
-    padding: 4px 10px;
+    gap: var(--space-2);
+  }
+
+  .status-dot {
+    width: 8px;
+    height: 8px;
     border-radius: var(--radius-pill);
-    font-size: 0.78rem;
-    font-weight: 600;
+    background-color: var(--text-muted);
+    flex-shrink: 0;
   }
 
-  .status-pill.is-muted {
-    background-color: var(--bg-surface-secondary);
-    color: var(--text-secondary);
+  .status-dot.is-ready {
+    background-color: var(--color-emerald-dot);
   }
 
-  .status-pill.is-ready {
-    background-color: var(--bg-elevated);
-    border: 1px solid var(--border-strong);
-    color: var(--text-primary);
+  .status-dot.is-warn {
+    background-color: var(--color-amber-dot);
   }
 
-  .status-pill.is-warn {
-    background-color: var(--danger-subtle);
+  .status-text {
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
     color: var(--text-primary);
   }
 
   .last-synced-text {
-    font-size: 0.78rem;
-    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    color: var(--text-muted);
   }
 
   .unlock-box {
     padding: var(--space-3);
     border-radius: var(--radius-md);
-    background-color: var(--bg-surface-secondary);
-    border: 1px solid var(--border-subtle);
+    background-color: var(--bg-elevated);
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-2);
   }
 
   .unlock-prompt {
     margin: 0;
-    font-size: 0.8125rem;
+    font-size: var(--text-sm);
     color: var(--text-secondary);
   }
 
   .unlock-row {
     display: flex;
-    gap: 8px;
+    gap: var(--space-2);
     align-items: center;
   }
 
   .two-col {
     display: grid;
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-    gap: 8px;
+    gap: var(--space-2);
   }
 
   .field-group {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-2);
     min-width: 0;
   }
 
   .field-label {
-    font-size: 0.75rem;
-    font-weight: 650;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
     color: var(--text-secondary);
-    text-transform: uppercase;
-    letter-spacing: 0.02em;
   }
 
   .text-input {
     width: 100%;
     min-height: var(--touch-target);
-    padding: 0 12px;
+    padding: 0 var(--space-3);
     border-radius: var(--radius-sm);
     border: 1px solid var(--border-strong);
-    background-color: var(--bg-elevated);
+    background-color: var(--bg-primary);
     color: var(--text-primary);
-    font-size: 0.9375rem;
-  }
-
-  .check-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-height: var(--touch-target);
-    font-size: 0.8125rem;
-    color: var(--text-secondary);
-    cursor: pointer;
+    font-size: var(--text-input);
   }
 
   .actions-grid {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
-  }
-
-  .primary-btn,
-  .secondary-btn,
-  .danger-btn {
-    min-height: var(--touch-target);
-    padding: 0 var(--space-3);
-    border-radius: var(--radius-sm);
-    font-size: 0.875rem;
-    font-weight: 600;
-    cursor: pointer;
-  }
-
-  .primary-btn {
-    background-color: var(--accent);
-    color: var(--accent-fg);
-  }
-
-  .secondary-btn {
-    border: 1px solid var(--border-strong);
-    background-color: var(--bg-surface-secondary);
-    color: var(--text-primary);
-  }
-
-  .danger-btn {
-    border: 1px solid var(--danger);
-    background-color: var(--danger-subtle);
-    color: var(--danger);
-  }
-
-  .primary-btn:disabled,
-  .secondary-btn:disabled,
-  .danger-btn:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
+    gap: var(--space-2);
   }
 
   .banner {
     padding: var(--space-3);
-    border-radius: var(--radius-sm);
-    font-size: 0.8125rem;
-    line-height: 1.4;
+    border-radius: var(--radius-md);
+    font-size: var(--text-sm);
+    line-height: 1.45;
   }
 
   .banner.is-ok {
-    background-color: var(--bg-surface-secondary);
-    border: 1px solid var(--border-strong);
+    background-color: var(--color-emerald-soft);
+    color: var(--color-emerald);
+  }
+
+  .banner.is-warn {
+    background-color: var(--color-amber-soft);
+    color: var(--color-amber);
+  }
+
+  .banner.is-err {
+    background-color: var(--color-crimson-soft);
+    color: var(--color-crimson);
+  }
+
+  .guide-details {
+    border-top: 1px solid var(--border-hairline);
+    padding-top: var(--space-1);
+  }
+
+  .details-summary {
+    min-height: var(--touch-target);
+    display: flex;
+    align-items: center;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    color: var(--text-secondary);
+    cursor: pointer;
+  }
+
+  .details-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    padding-bottom: var(--space-2);
+  }
+
+  .guide-title {
+    margin: 0;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
     color: var(--text-primary);
   }
 
-  .banner.is-warn,
-  .banner.is-err {
-    background-color: var(--danger-subtle);
-    border: 1px solid var(--danger);
-    color: var(--text-primary);
+  .guide-body {
+    margin: 0;
+    font-size: var(--text-sm);
+    line-height: 1.5;
+    color: var(--text-secondary);
+    white-space: pre-line;
   }
 </style>

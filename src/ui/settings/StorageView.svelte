@@ -16,6 +16,8 @@
   import { isTranslationKey, t } from '../../core/i18n';
   import type { AppSettings } from '../../core/meta/types';
   import type { Workspace } from '../../core/workspace/types';
+  import Button from '../common/Button.svelte';
+  import Checkbox from '../common/Checkbox.svelte';
   import ConfirmDialog from '../common/ConfirmDialog.svelte';
   import EngineConsentModal from '../common/EngineConsentModal.svelte';
   import { formatBytes } from '../common/format';
@@ -571,184 +573,174 @@
               </div>
             {/if}
 
-            <div class="engine-actions">
-              {#if engine.status === 'not_installed' || engine.status === 'update_available'}
-                <button
-                  type="button"
-                  class="btn btn-primary touch-target"
-                  disabled={actionBusy}
-                  onclick={() => handleInstallEngine(engine)}
-                  data-testid={`engine-install-${engine.id}`}
-                >
-                  {#if isInstallingThis}
-                    {$t('storage.installing')}
-                  {:else if engine.status === 'update_available'}
-                    {$t('storage.updateBtn')}
-                  {:else}
-                    {$t('storage.installBtn')}
-                  {/if}
-                </button>
-              {/if}
+              <div class="engine-actions">
+                {#if engine.status === 'not_installed' || engine.status === 'update_available'}
+                  <Button
+                    variant="secondary"
+                    disabled={actionBusy}
+                    loading={isInstallingThis}
+                    onclick={() => handleInstallEngine(engine)}
+                    testId={`engine-install-${engine.id}`}
+                  >
+                    {#if isInstallingThis}
+                      {$t('storage.installing')}
+                    {:else if engine.status === 'update_available'}
+                      {$t('storage.updateBtn')}
+                    {:else}
+                      {$t('storage.installBtn')}
+                    {/if}
+                  </Button>
+                {/if}
 
-              {#if engine.status === 'installed' || engine.status === 'update_available'}
-                <button
-                  type="button"
-                  class="btn btn-secondary touch-target"
-                  disabled={actionBusy}
-                  onclick={() => handleRemoveEngine(engine)}
-                  data-testid={`engine-remove-${engine.id}`}
-                >
-                  {$t('storage.removeBtn')}
-                </button>
-              {/if}
-            </div>
+                {#if engine.status === 'installed' || engine.status === 'update_available'}
+                  <Button
+                    variant="quiet"
+                    disabled={actionBusy}
+                    onclick={() => handleRemoveEngine(engine)}
+                    testId={`engine-remove-${engine.id}`}
+                  >
+                    {$t('storage.removeBtn')}
+                  </Button>
+                {/if}
+              </div>
 
-            {#if settings && onUpdateSettings}
-              <label class="consent-skip-toggle touch-target">
-                <input
-                  type="checkbox"
+              {#if settings && onUpdateSettings}
+                <Checkbox
                   checked={settings.engineConsentSkip?.[engine.id] === true}
-                  onchange={(e) =>
-                    void persistConsentSkip(
-                      engine.id,
-                      (e.currentTarget as HTMLInputElement).checked,
-                    )
-                  }
-                  data-testid={`engine-consent-skip-${engine.id}`}
+                  label={$t('storage.consentSkipLabel')}
+                  testId={`engine-consent-skip-${engine.id}`}
+                  onchange={(checked) => void persistConsentSkip(engine.id, checked)}
                 />
-                <span>{$t('storage.consentSkipLabel')}</span>
-              </label>
-            {/if}
-          </li>
-        {/each}
-      </ul>
-    </section>
-
-    <section
-      class="storage-card"
-      aria-label={$t('storage.offlineTitle')}
-      data-testid="offline-bundle-section"
-    >
-      <div class="offline-header">
-        <h3 class="section-heading">{$t('storage.offlineTitle')}</h3>
-        <p class="muted-text">{$t('storage.offlineDesc')}</p>
-      </div>
-
-      {#if engines.length > 0 && pendingOfflineEngines.length === 0}
-        <p class="offline-all-ready" data-testid="offline-all-installed">
-          {$t('storage.offlineAllInstalled')}
-        </p>
-      {:else if pendingOfflineEngines.length > 0}
-        <div class="offline-list">
-          {#each pendingOfflineEngines as engine (engine.id)}
-            <label class="offline-option touch-target">
-              <input
-                type="checkbox"
-                class="offline-checkbox"
-                checked={selectedOfflineIds.includes(engine.id)}
-                disabled={actionBusy}
-                onchange={() => toggleOfflineSelection(engine.id)}
-                data-testid={`offline-select-${engine.id}`}
-              />
-              <span class="offline-option-name">{getEngineName(engine)}</span>
-              <span class="offline-option-size mono">
-                {formatBytes(engine.estimatedBytes)}
-              </span>
-            </label>
+              {/if}
+            </li>
           {/each}
+        </ul>
+      </section>
+
+      <section
+        class="storage-section"
+        aria-label={$t('storage.offlineTitle')}
+        data-testid="offline-bundle-section"
+      >
+        <div class="offline-header">
+          <h3 class="section-heading">{$t('storage.offlineTitle')}</h3>
+          <p class="muted-text">{$t('storage.offlineDesc')}</p>
         </div>
 
-        {#if bundleProgress}
-          {@const bundlePct = computePercent(
-            bundleProgress.loadedBytes,
-            bundleProgress.totalBytes,
-          )}
-          <div
-            class="progress-box"
-            role="status"
-            aria-live="polite"
-            data-testid="offline-bundle-progress"
-          >
-            <div class="progress-meta">
-              <span class="progress-label">
-                {$t('storage.installing')} {getEngineNameById(bundleProgress.currentEngineId)}
-              </span>
-              <span class="progress-stats mono">
-                {bundleProgress.completedCount}/{bundleProgress.totalCount} | {formatBytes(bundleProgress.loadedBytes)} / {formatBytes(bundleProgress.totalBytes)} ({bundlePct}%)
-              </span>
-            </div>
-            <div
-              class="progress-track"
-              role="progressbar"
-              aria-label={$t('storage.offlineTitle')}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={bundlePct}
-            >
-              <div class="progress-fill" style:transform={`scaleX(${bundlePct / 100})`}></div>
-            </div>
+        {#if engines.length > 0 && pendingOfflineEngines.length === 0}
+          <p class="offline-all-ready" data-testid="offline-all-installed">
+            {$t('storage.offlineAllInstalled')}
+          </p>
+        {:else if pendingOfflineEngines.length > 0}
+          <div class="offline-list">
+            {#each pendingOfflineEngines as engine (engine.id)}
+              <div class="offline-option">
+                <Checkbox
+                  checked={selectedOfflineIds.includes(engine.id)}
+                  disabled={actionBusy}
+                  label={getEngineName(engine)}
+                  testId={`offline-select-${engine.id}`}
+                  onchange={() => toggleOfflineSelection(engine.id)}
+                />
+                <span class="offline-option-size mono">
+                  {formatBytes(engine.estimatedBytes)}
+                </span>
+              </div>
+            {/each}
           </div>
-        {/if}
 
-        <button
-          type="button"
-          class="btn btn-primary full-width touch-target"
-          disabled={actionBusy || selectedPendingIds.length === 0}
-          onclick={handleInstallOfflineBundle}
-          data-testid="offline-bundle-download-btn"
-        >
-          <span>{$t('storage.offlineDownloadBtn')}</span>
-          {#if selectedEstimatedBytes > 0}
-            <span class="btn-size-hint mono">
-              ({formatBytes(selectedEstimatedBytes)})
-            </span>
+          {#if bundleProgress}
+            {@const bundlePct = computePercent(
+              bundleProgress.loadedBytes,
+              bundleProgress.totalBytes,
+            )}
+            <div
+              class="progress-box"
+              role="status"
+              aria-live="polite"
+              data-testid="offline-bundle-progress"
+            >
+              <div class="progress-meta">
+                <span class="progress-label">
+                  {$t('storage.installing')} {getEngineNameById(bundleProgress.currentEngineId)}
+                </span>
+                <span class="progress-stats mono">
+                  {bundleProgress.completedCount}/{bundleProgress.totalCount} · {formatBytes(bundleProgress.loadedBytes)} / {formatBytes(bundleProgress.totalBytes)} ({bundlePct}%)
+                </span>
+              </div>
+              <div
+                class="progress-track"
+                role="progressbar"
+                aria-label={$t('storage.offlineTitle')}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={bundlePct}
+              >
+                <div class="progress-fill" style:transform={`scaleX(${bundlePct / 100})`}></div>
+              </div>
+            </div>
           {/if}
-        </button>
-      {/if}
-    </section>
 
-    <section class="storage-card" aria-label={$t('storage.cleanupTitle')}>
-      <h3 class="section-heading">{$t('storage.cleanupTitle')}</h3>
+          <Button
+            variant="primary"
+            fullWidth
+            disabled={actionBusy || selectedPendingIds.length === 0}
+            onclick={handleInstallOfflineBundle}
+            testId="offline-bundle-download-btn"
+          >
+            <span>{$t('storage.offlineDownloadBtn')}</span>
+            {#if selectedEstimatedBytes > 0}
+              <span class="btn-size-hint mono">
+                ({formatBytes(selectedEstimatedBytes)})
+              </span>
+            {/if}
+          </Button>
+        {/if}
+      </section>
 
-      <div class="cleanup-actions">
-        <button
-          type="button"
-          class="btn btn-secondary full-width touch-target"
-          disabled={actionBusy || !workspace}
-          onclick={() => {
-            confirmMode = 'build-cache';
-          }}
-          data-testid="storage-clear-build-cache-btn"
-        >
-          {$t('storage.clearBuildCacheBtn')}
-        </button>
+      <section class="storage-section" aria-label={$t('storage.cleanupTitle')}>
+        <h3 class="section-heading">{$t('storage.cleanupTitle')}</h3>
 
-        <button
-          type="button"
-          class="btn btn-warning full-width touch-target"
-          disabled={actionBusy}
-          onclick={() => {
-            confirmMode = 'remove-all-engines';
-          }}
-          data-testid="storage-remove-all-engines-btn"
-        >
-          {$t('storage.removeAllEnginesBtn')}
-        </button>
+        <div class="cleanup-actions">
+          <Button
+            variant="secondary"
+            fullWidth
+            disabled={actionBusy || !workspace}
+            onclick={() => {
+              confirmMode = 'build-cache';
+            }}
+            testId="storage-clear-build-cache-btn"
+          >
+            {$t('storage.clearBuildCacheBtn')}
+          </Button>
 
-        <button
-          type="button"
-          class="btn btn-danger full-width touch-target"
-          disabled={actionBusy || !workspace}
-          onclick={() => {
-            dangerModalOpen = true;
-          }}
-          data-testid="storage-delete-all-btn"
-        >
-          {$t('storage.deleteAllBtn')}
-        </button>
-      </div>
-    </section>
-  {/if}
+          <Button
+            variant="destructive"
+            fullWidth
+            disabled={actionBusy}
+            onclick={() => {
+              confirmMode = 'remove-all-engines';
+            }}
+            testId="storage-remove-all-engines-btn"
+          >
+            {$t('storage.removeAllEnginesBtn')}
+          </Button>
+
+          <Button
+            variant="destructive"
+            solidDestructive
+            fullWidth
+            disabled={actionBusy || !workspace}
+            onclick={() => {
+              dangerModalOpen = true;
+            }}
+            testId="storage-delete-all-btn"
+          >
+            {$t('storage.deleteAllBtn')}
+          </Button>
+        </div>
+      </section>
+    {/if}
 </div>
 
 <ConfirmDialog
@@ -800,37 +792,34 @@
   .storage-view {
     display: flex;
     flex-direction: column;
-    gap: var(--space-3);
+    gap: var(--space-5);
     min-width: 0;
     max-width: 100%;
   }
 
   .notice {
-    padding: var(--space-2) var(--space-3);
-    border-radius: var(--radius-sm);
-    font-size: 0.84375rem;
+    padding: var(--space-3);
+    border-radius: var(--radius-md);
+    font-size: var(--text-sm);
     line-height: 1.45;
-    border: 1px solid var(--border-hairline);
     overflow-wrap: anywhere;
   }
 
   .notice-status {
     background-color: var(--color-emerald-soft);
     color: var(--color-emerald);
-    border-color: color-mix(in srgb, var(--color-emerald) 30%, var(--border-hairline));
   }
 
   .notice-error {
     background-color: var(--color-crimson-soft);
     color: var(--color-crimson);
-    border-color: color-mix(in srgb, var(--color-crimson) 30%, var(--border-hairline));
   }
 
-  .storage-card {
-    padding: var(--space-3);
+  .storage-card,
+  .storage-section {
+    padding: var(--space-4);
     border-radius: var(--radius-md);
-    background-color: var(--bg-surface-secondary);
-    border: 1px solid var(--border-hairline);
+    background-color: var(--bg-elevated);
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
@@ -853,22 +842,24 @@
   }
 
   .section-heading {
-    font-size: 0.875rem;
-    font-weight: 650;
+    margin: 0;
+    font-size: var(--text-base);
+    font-weight: var(--weight-semibold);
     color: var(--text-primary);
     min-width: 0;
     overflow-wrap: anywhere;
   }
 
   .usage-text {
-    font-size: 0.78rem;
+    font-size: var(--text-xs);
     color: var(--text-secondary);
     font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;
   }
 
   .muted-text {
-    font-size: 0.8125rem;
+    margin: 0;
+    font-size: var(--text-sm);
     line-height: 1.45;
     color: var(--text-secondary);
     overflow-wrap: anywhere;
@@ -878,10 +869,9 @@
     display: flex;
     align-items: stretch;
     width: 100%;
-    height: 10px;
+    height: 8px;
     border-radius: var(--radius-pill);
-    background-color: var(--bg-elevated);
-    border: 1px solid var(--border-hairline);
+    background-color: var(--bg-control);
     overflow: hidden;
   }
 
@@ -908,9 +898,12 @@
   }
 
   .legend-grid {
+    margin: 0;
+    padding: 0;
+    list-style: none;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-2);
     min-width: 0;
   }
 
@@ -919,7 +912,7 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-2);
-    font-size: 0.8125rem;
+    font-size: var(--text-sm);
     min-width: 0;
   }
 
@@ -938,9 +931,9 @@
   }
 
   .legend-dot {
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
+    width: 8px;
+    height: 8px;
+    border-radius: var(--radius-pill);
     flex-shrink: 0;
   }
 
@@ -957,34 +950,45 @@
   }
 
   .legend-size {
-    font-size: 0.78rem;
+    font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
     color: var(--text-primary);
     flex-shrink: 0;
   }
 
   .engines-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .engine-row {
+    padding: var(--space-3) 0;
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
     min-width: 0;
   }
 
-  .engine-row {
-    padding: var(--space-3);
-    border-radius: var(--radius-sm);
-    background-color: var(--bg-elevated);
-    border: 1px solid var(--border-hairline);
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-    min-width: 0;
+  .engine-row:first-child {
+    padding-top: 0;
+  }
+
+  .engine-row:last-child {
+    padding-bottom: 0;
+  }
+
+  .engine-row + .engine-row {
+    border-top: 1px solid var(--border-hairline);
   }
 
   .engine-main {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--space-1);
     min-width: 0;
   }
 
@@ -998,8 +1002,8 @@
   }
 
   .engine-name {
-    font-size: 0.9375rem;
-    font-weight: 600;
+    font-size: var(--text-base);
+    font-weight: var(--weight-medium);
     color: var(--text-primary);
     min-width: 0;
     overflow-wrap: anywhere;
@@ -1009,38 +1013,30 @@
     display: inline-flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-2);
     flex-shrink: 0;
     max-width: 100%;
   }
 
   .status-badge {
-    display: inline-flex;
-    align-items: center;
-    padding: 2px 8px;
-    border-radius: var(--radius-pill);
-    font-size: 0.72rem;
-    font-weight: 600;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
     white-space: nowrap;
   }
 
   .status-badge.is-installed {
-    background-color: var(--color-emerald-soft);
     color: var(--color-emerald);
   }
 
   .status-badge.is-update {
-    background-color: var(--color-amber-soft);
     color: var(--color-amber);
   }
 
   .status-badge.is-missing {
-    background-color: var(--bg-control);
-    color: var(--text-secondary);
+    color: var(--text-muted);
   }
 
   .status-badge.is-worker {
-    background-color: var(--accent-soft);
     color: var(--accent);
   }
 
@@ -1048,9 +1044,9 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
-    font-size: 0.78rem;
-    color: var(--text-secondary);
+    gap: var(--space-2);
+    font-size: var(--text-xs);
+    color: var(--text-muted);
     min-width: 0;
   }
 
@@ -1073,11 +1069,8 @@
   .progress-box {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding: var(--space-2);
-    border-radius: var(--radius-sm);
-    background-color: var(--bg-surface-secondary);
-    border: 1px solid var(--border-hairline);
+    gap: var(--space-2);
+    padding: var(--space-2) 0;
     min-width: 0;
   }
 
@@ -1087,12 +1080,12 @@
     align-items: baseline;
     justify-content: space-between;
     gap: var(--space-2);
-    font-size: 0.76rem;
+    font-size: var(--text-xs);
     min-width: 0;
   }
 
   .progress-label {
-    font-weight: 600;
+    font-weight: var(--weight-medium);
     color: var(--text-primary);
     overflow-wrap: anywhere;
   }
@@ -1107,7 +1100,7 @@
     width: 100%;
     height: 6px;
     border-radius: var(--radius-pill);
-    background-color: var(--bg-elevated);
+    background-color: var(--bg-control);
     overflow: hidden;
   }
 
@@ -1117,73 +1110,47 @@
     border-radius: var(--radius-pill);
     background-color: var(--accent);
     transform-origin: left center;
-    transition: transform 180ms var(--ease-ios);
+    transition: transform var(--duration-release) var(--ease-out);
   }
 
   .offline-header {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--space-1);
     min-width: 0;
   }
 
   .offline-all-ready {
-    padding: var(--space-2) var(--space-3);
-    border-radius: var(--radius-sm);
-    background-color: var(--color-emerald-soft);
-    color: var(--color-emerald);
-    font-size: 0.8125rem;
+    margin: 0;
+    font-size: var(--text-sm);
     line-height: 1.45;
+    color: var(--color-emerald);
     overflow-wrap: anywhere;
   }
 
   .offline-list {
     display: flex;
     flex-direction: column;
-    gap: 6px;
     min-width: 0;
   }
 
   .offline-option {
     display: flex;
     align-items: center;
-    justify-content: flex-start;
+    justify-content: space-between;
     gap: var(--space-2);
     width: 100%;
     min-height: var(--touch-target);
-    padding: var(--space-2) var(--space-3);
-    border-radius: var(--radius-sm);
-    background-color: var(--bg-elevated);
-    border: 1px solid var(--border-hairline);
-    cursor: pointer;
     min-width: 0;
   }
 
-  .offline-option:hover {
-    background-color: var(--bg-control-hover);
-  }
-
-  .offline-checkbox {
-    width: 20px;
-    height: 20px;
-    margin: 0;
-    flex-shrink: 0;
-    accent-color: var(--accent);
-    cursor: pointer;
-  }
-
-  .offline-option-name {
-    flex: 1 1 auto;
-    min-width: 0;
-    font-size: 0.875rem;
-    font-weight: 550;
-    color: var(--text-primary);
-    overflow-wrap: anywhere;
+  .offline-option + .offline-option {
+    border-top: 1px solid var(--border-hairline);
   }
 
   .offline-option-size {
-    font-size: 0.78rem;
-    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    color: var(--text-muted);
     flex-shrink: 0;
     font-variant-numeric: tabular-nums;
   }
@@ -1195,82 +1162,14 @@
     min-width: 0;
   }
 
-  .btn {
-    min-height: var(--touch-target);
-    padding: 0 var(--space-3);
-    border-radius: var(--radius-sm);
-    font-size: 0.875rem;
-    font-weight: 600;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    max-width: 100%;
-    text-align: center;
-  }
-
-  .full-width {
-    width: 100%;
-  }
-
   .btn-size-hint {
-    font-size: 0.78rem;
+    font-size: var(--text-xs);
     opacity: 0.9;
   }
 
-  .btn-primary {
-    background-color: var(--accent);
-    color: var(--accent-fg);
-  }
-
-  .btn-primary:hover:not(:disabled) {
-    opacity: 0.92;
-  }
-
-  .btn-secondary {
-    background-color: var(--bg-control);
-    border: 1px solid var(--border-hairline);
-    color: var(--text-primary);
-  }
-
-  .btn-secondary:hover:not(:disabled) {
-    background-color: var(--bg-control-hover);
-  }
-
-  .btn-warning {
-    background-color: var(--color-amber-soft);
-    border: 1px solid color-mix(in srgb, var(--color-amber) 35%, var(--border-hairline));
-    color: var(--color-amber);
-  }
-
-  .btn-warning:hover:not(:disabled) {
-    opacity: 0.9;
-  }
-
-  .btn-danger {
-    background-color: var(--color-crimson);
-    color: var(--danger-fg);
-  }
-
-  .btn-danger:hover:not(:disabled) {
-    opacity: 0.92;
-  }
-
-  .consent-skip-toggle {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    min-height: var(--touch-target);
-    font-size: 0.8125rem;
-    color: var(--text-secondary);
-    cursor: pointer;
-    user-select: none;
-  }
-
-  .consent-skip-toggle input {
-    width: 18px;
-    height: 18px;
-    accent-color: var(--accent);
-    flex-shrink: 0;
+  @media (prefers-reduced-motion: reduce) {
+    .progress-fill {
+      transition: none;
+    }
   }
 </style>

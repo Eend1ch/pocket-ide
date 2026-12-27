@@ -4,6 +4,8 @@
   import { buildPreviewUrl } from '../../core/preview/sw-bridge';
   import { resolveProjectPath } from '../../core/workspace/path';
   import type { Workspace } from '../../core/workspace/types';
+  import Button from '../common/Button.svelte';
+  import Icon from '../common/Icon.svelte';
 
   export type PreviewConsoleLevel = 'log' | 'info' | 'warn' | 'error';
 
@@ -281,81 +283,36 @@
     </div>
 
     <div class="preview-toolbar-actions">
-      <button
-        type="button"
-        class="preview-action-btn touch-target"
-        aria-label={$t('preview.refresh')}
+      <Button
+        variant="quiet"
+        iconOnly
+        ariaLabel={$t('preview.refresh')}
         title={$t('preview.refresh')}
-        data-testid="preview-refresh-btn"
+        testId="preview-refresh-btn"
         onclick={triggerRefresh}
       >
-        <svg
-          width="18"
-          height="18"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <polyline points="23 4 23 10 17 10" />
-          <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
-        </svg>
-      </button>
+        <Icon name="refresh" size={18} />
+      </Button>
 
-      <button
-        type="button"
-        class="preview-action-btn touch-target"
-        class:is-exit={isFullscreen}
-        aria-label={isFullscreen
+      <Button
+        variant={isFullscreen ? 'secondary' : 'quiet'}
+        iconOnly={!isFullscreen}
+        ariaLabel={isFullscreen
           ? $t('preview.exitFullscreen')
           : $t('preview.fullscreen')}
-        aria-pressed={isFullscreen}
         title={isFullscreen
           ? $t('preview.exitFullscreen')
           : $t('preview.fullscreen')}
-        data-testid="preview-fullscreen-btn"
+        testId="preview-fullscreen-btn"
         onclick={toggleFullscreen}
       >
         {#if isFullscreen}
-          <svg
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <polyline points="4 14 10 14 10 20" />
-            <polyline points="20 10 14 10 14 4" />
-            <line x1="14" y1="10" x2="21" y2="3" />
-            <line x1="3" y1="21" x2="10" y2="14" />
-          </svg>
+          <Icon name="minimize" size={18} />
           <span class="preview-exit-label">{$t('preview.exitFullscreen')}</span>
         {:else}
-          <svg
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <polyline points="15 3 21 3 21 9" />
-            <polyline points="9 21 3 21 3 15" />
-            <line x1="21" y1="3" x2="14" y2="10" />
-            <line x1="3" y1="21" x2="10" y2="14" />
-          </svg>
+          <Icon name="maximize" size={18} />
         {/if}
-      </button>
+      </Button>
     </div>
   </header>
 
@@ -405,14 +362,14 @@
     justify-content: space-between;
     gap: var(--space-2);
     min-height: 48px;
-    padding: 4px var(--space-2);
+    padding: var(--space-1) var(--space-2);
     background-color: var(--bg-header);
     border-bottom: 1px solid var(--border-hairline);
     min-width: 0;
   }
 
   .preview-pane.is-fullscreen .preview-toolbar {
-    padding-top: max(4px, env(safe-area-inset-top, 0px));
+    padding-top: max(var(--space-1), env(safe-area-inset-top, 0px));
     padding-left: max(var(--space-2), env(safe-area-inset-left, 0px));
     padding-right: max(var(--space-2), env(safe-area-inset-right, 0px));
   }
@@ -429,19 +386,18 @@
   .preview-url-badge {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-2);
     min-width: 0;
     max-width: 100%;
-    padding: 4px 10px;
-    border-radius: var(--radius-pill);
-    background-color: var(--bg-surface-secondary);
-    border: 1px solid var(--border-hairline);
+    padding: var(--space-1) var(--space-2);
+    border-radius: var(--radius-sm);
+    background-color: var(--bg-elevated);
   }
 
   .preview-dot {
     width: 8px;
     height: 8px;
-    border-radius: 50%;
+    border-radius: var(--radius-pill);
     flex-shrink: 0;
     background-color: var(--color-emerald-dot);
   }
@@ -451,8 +407,8 @@
   }
 
   .preview-entry-path {
-    font-size: 0.78rem;
-    font-weight: 600;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
     color: var(--text-primary);
     min-width: 0;
     overflow: hidden;
@@ -461,9 +417,9 @@
   }
 
   .preview-status-pill {
-    font-size: 0.75rem;
-    font-weight: 500;
-    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-regular);
+    color: var(--text-muted);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -474,37 +430,13 @@
   .preview-toolbar-actions {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--space-1);
     flex: 0 0 auto;
   }
 
-  .preview-action-btn {
-    min-width: var(--touch-target);
-    min-height: var(--touch-target);
-    padding: 0 10px;
-    border-radius: var(--radius-sm);
-    color: var(--text-primary);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    flex-shrink: 0;
-  }
-
-  .preview-action-btn:hover {
-    background-color: var(--bg-control-hover);
-  }
-
-  .preview-action-btn.is-exit {
-    background-color: var(--bg-surface-secondary);
-    border: 1px solid var(--border-hairline);
-    padding: 0 var(--space-3);
-    max-width: 190px;
-  }
-
   .preview-exit-label {
-    font-size: 0.8125rem;
-    font-weight: 600;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -543,6 +475,6 @@
     padding: var(--space-6);
     text-align: center;
     color: var(--text-secondary);
-    font-size: 0.9375rem;
+    font-size: var(--text-base);
   }
 </style>

@@ -167,7 +167,7 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-2);
-    padding: 8px var(--space-3);
+    padding: var(--space-2) var(--space-3);
     background-color: var(--bg-elevated);
     border-bottom: 1px solid var(--border-hairline);
     min-width: 0;
@@ -177,12 +177,11 @@
     display: inline-flex;
     align-items: center;
     min-width: 0;
-    padding: 3px 10px;
+    padding: var(--space-1) var(--space-2);
     border-radius: var(--radius-pill);
-    background-color: var(--bg-surface-secondary);
-    border: 1px solid var(--border-hairline);
-    font-size: 0.78rem;
-    font-weight: 600;
+    background-color: var(--bg-control);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
     color: var(--text-primary);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -191,32 +190,26 @@
 
   .event-pill {
     flex-shrink: 0;
-    padding: 3px 9px;
+    padding: var(--space-1) var(--space-2);
     border-radius: var(--radius-pill);
-    background-color: var(--bg-surface-secondary);
-    border: 1px solid var(--border-hairline);
+    background-color: var(--bg-control);
     color: var(--text-secondary);
-    font-size: 0.74rem;
-    font-weight: 650;
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-semibold);
   }
 
   .event-pill.is-call {
     background-color: var(--color-emerald-soft);
-    border-color: var(--emerald-border);
     color: var(--color-emerald);
   }
 
   .event-pill.is-return {
     background-color: var(--accent-soft);
-    border-color: var(--accent-border);
     color: var(--accent);
   }
 
   .event-pill.is-exception {
     background-color: var(--color-crimson-soft);
-    border-color: var(--crimson-border);
     color: var(--color-crimson);
   }
 
@@ -225,17 +218,17 @@
     display: flex;
     align-items: baseline;
     flex-wrap: wrap;
-    gap: 6px;
-    padding: 8px var(--space-3);
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
     background-color: var(--color-crimson-soft);
     border-bottom: 1px solid var(--crimson-border);
     color: var(--color-crimson);
-    font-size: 0.82rem;
+    font-size: var(--text-sm);
     line-height: 1.4;
   }
 
   .exception-prefix {
-    font-weight: 700;
+    font-weight: var(--weight-semibold);
     flex-shrink: 0;
   }
 
@@ -258,7 +251,7 @@
     flex-direction: column;
     min-width: 100%;
     width: max-content;
-    font-size: 0.84rem;
+    font-size: var(--text-sm);
     line-height: 1.55;
   }
 
@@ -267,7 +260,6 @@
     align-items: stretch;
     padding: 2px var(--space-3) 2px 0;
     border-left: 3px solid transparent;
-    transition: background-color var(--duration-fast) var(--ease-ios);
   }
 
   .code-line-row.is-active {
@@ -285,9 +277,9 @@
     display: inline-flex;
     align-items: center;
     justify-content: flex-end;
-    gap: 4px;
+    gap: var(--space-1);
     min-width: 52px;
-    padding: 0 10px 0 8px;
+    padding: 0 var(--space-2);
     color: var(--text-muted);
     user-select: none;
     -webkit-user-select: none;
@@ -296,7 +288,7 @@
 
   .code-line-row.is-active .line-gutter {
     color: var(--accent);
-    font-weight: 700;
+    font-weight: var(--weight-semibold);
   }
 
   .code-line-row.is-active.is-exception .line-gutter {
@@ -305,7 +297,7 @@
 
   .exec-marker {
     width: 12px;
-    font-size: 0.68rem;
+    font-size: var(--text-xs);
     line-height: 1;
     display: inline-flex;
     align-items: center;
@@ -325,6 +317,6 @@
   }
 
   .code-line-row.is-active .line-content {
-    font-weight: 550;
+    font-weight: var(--weight-medium);
   }
 </style>

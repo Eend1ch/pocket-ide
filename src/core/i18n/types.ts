@@ -501,6 +501,28 @@ export interface TranslationDict {
   'editor.sel.duplicate': string;
   'editor.sel.moveUp': string;
   'editor.sel.moveDown': string;
+
+  'home.continue': string;
+  'home.moreActions': string;
+  'common.details': string;
+  'settings.section.editor': string;
+  'settings.section.appearance': string;
+  'settings.section.ai': string;
+  'settings.section.storage': string;
+  'settings.section.sync': string;
+  'settings.themeContrastAllPass': string;
+  'settings.themeContrastIssues': string;
+  'search.placeholder': string;
+  'search.replacePlaceholder': string;
+  'search.prev': string;
+  'search.next': string;
+  'search.more': string;
+  'search.close': string;
+  'search.replace': string;
+  'search.replaceAll': string;
+  'search.matchCase': string;
+  'search.regexp': string;
+  'search.wholeWord': string;
 }
 
 export type TranslationKey = keyof TranslationDict;

@@ -11,6 +11,7 @@
     loading?: boolean;
     fullWidth?: boolean;
     solidDestructive?: boolean;
+    iconOnly?: boolean;
     ariaLabel?: string;
     title?: string;
     testId?: string;
@@ -26,6 +27,7 @@
     loading = false,
     fullWidth = false,
     solidDestructive = false,
+    iconOnly = false,
     ariaLabel,
     title,
     testId,
@@ -39,7 +41,7 @@
 
 <button
   {type}
-  class={`ui-btn variant-${variant} ${solidDestructive ? 'is-solid-destructive' : ''} ${fullWidth ? 'is-full' : ''} ${className}`}
+  class={`ui-btn variant-${variant} ${solidDestructive ? 'is-solid-destructive' : ''} ${fullWidth ? 'is-full' : ''} ${iconOnly ? 'is-icon-only' : ''} ${className}`}
   disabled={isDisabled}
   aria-busy={loading}
   aria-label={ariaLabel}
@@ -101,6 +103,12 @@
     background-color: transparent;
     color: var(--text-secondary);
     padding: 0 var(--space-3);
+  }
+
+  .ui-btn.is-icon-only,
+  .ui-btn.variant-quiet.is-icon-only {
+    width: var(--touch-target);
+    padding: 0;
   }
 
   .ui-btn.variant-destructive {

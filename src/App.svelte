@@ -831,7 +831,7 @@
     background-color: var(--bg-elevated);
     border-bottom: 1px solid var(--border-subtle);
     color: var(--text-secondary);
-    font-size: 0.8125rem;
+    font-size: var(--text-sm);
     line-height: 1.4;
   }
 
@@ -851,11 +851,10 @@
     min-height: var(--touch-target);
     padding: 0 var(--space-3);
     border-radius: var(--radius-sm);
-    border: 1px solid var(--border-subtle);
-    background-color: var(--bg-surface-secondary);
+    background-color: var(--bg-control);
     color: var(--text-primary);
-    font-size: 0.8125rem;
-    font-weight: 600;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
     cursor: pointer;
   }
 </style>

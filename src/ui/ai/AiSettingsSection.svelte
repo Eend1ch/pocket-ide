@@ -7,6 +7,9 @@
     SecretVaultError,
     type SecretStatus,
   } from '../../core/security/key-vault';
+  import Button from '../common/Button.svelte';
+  import Checkbox from '../common/Checkbox.svelte';
+  import Select from '../common/Select.svelte';
 
   interface Props {
     settings: AppSettings;
@@ -38,6 +41,7 @@
       ? settings.aiModel
       : getDefaultAiModel(activeProvider),
   );
+  const activeProviderIndex = $derived(Math.max(0, PROVIDERS.indexOf(activeProvider)));
 
   async function refreshStatus(provider: AiProviderId): Promise<void> {
     status = await vault.getStatus(secretSlotFor(provider));
@@ -133,18 +137,33 @@
 </script>
 
 <div class="ai-settings" data-testid="ai-settings-section">
-  <div class="privacy-card" data-testid="ai-privacy-notice">
-    <h3 class="privacy-title">{$t('ai.privacyTitle')}</h3>
-    <p class="privacy-body">{$t('ai.privacyBody')}</p>
+  <div class="status-row" data-testid="ai-key-status">
+    {#if !status.present}
+      <span class="status-dot is-muted" aria-hidden="true"></span>
+      <span class="status-text">{$t('ai.statusMissing')}</span>
+    {:else if status.unlocked}
+      <span class="status-dot is-ready" aria-hidden="true"></span>
+      <span class="status-text">
+        {$t('ai.statusReady', { mode: status.mode === 'passphrase' ? 'PBKDF2' : 'Device Key' })}
+      </span>
+    {:else}
+      <span class="status-dot is-warn" aria-hidden="true"></span>
+      <span class="status-text">{$t('ai.statusLocked')}</span>
+    {/if}
   </div>
 
   <div class="field-group">
     <span class="field-label">{$t('ai.providerLabel')}</span>
-    <div class="provider-tabs" role="group" aria-label={$t('ai.providerLabel')}>
+    <div class="segmented-track" role="group" aria-label={$t('ai.providerLabel')}>
+      <span
+        class="segmented-thumb"
+        aria-hidden="true"
+        style:transform={`translateX(${activeProviderIndex * 100}%)`}
+      ></span>
       {#each PROVIDERS as p (p)}
         <button
           type="button"
-          class="provider-btn"
+          class="segment-btn"
           class:is-active={activeProvider === p}
           aria-pressed={activeProvider === p}
           data-testid={`ai-provider-${p}`}
@@ -158,29 +177,16 @@
 
   <div class="field-group">
     <label class="field-label" for="ai-model-select">{$t('ai.modelLabel')}</label>
-    <select
+    <Select
       id="ai-model-select"
-      class="select-input"
       value={selectedModel}
+      testId="ai-model-select"
       onchange={handleSelectModel}
-      data-testid="ai-model-select"
     >
       {#each availableModels as model (model.id)}
-        <option value={model.id}>{model.label} ({model.id})</option>
+        <option value={model.id}>{model.label}</option>
       {/each}
-    </select>
-  </div>
-
-  <div class="status-row" data-testid="ai-key-status">
-    {#if !status.present}
-      <span class="status-pill is-muted">{$t('ai.statusMissing')}</span>
-    {:else if status.unlocked}
-      <span class="status-pill is-ready">
-        {$t('ai.statusReady', { mode: status.mode === 'passphrase' ? 'PBKDF2' : 'Device Key' })}
-      </span>
-    {:else}
-      <span class="status-pill is-warn">{$t('ai.statusLocked')}</span>
-    {/if}
+    </Select>
   </div>
 
   {#if status.present && !status.unlocked}
@@ -190,18 +196,19 @@
         class="text-input"
         bind:value={unlockPassInput}
         placeholder={$t('ai.passphrasePlaceholder')}
+        aria-label={$t('ai.passphraseLabel')}
         autocomplete="off"
         data-testid="ai-settings-unlock-input"
       />
-      <button
-        type="button"
-        class="primary-btn"
+      <Button
+        variant="secondary"
         disabled={busy || !unlockPassInput.trim()}
-        data-testid="ai-settings-unlock-btn"
+        loading={busy}
+        testId="ai-settings-unlock-btn"
         onclick={handleUnlock}
       >
         {$t('ai.unlockKeyBtn')}
-      </button>
+      </Button>
     </div>
   {/if}
 
@@ -219,14 +226,11 @@
       data-testid="ai-key-input"
     />
 
-    <label class="check-row">
-      <input
-        type="checkbox"
-        bind:checked={usePassphrase}
-        data-testid="ai-passphrase-toggle"
-      />
-      <span>{$t('ai.passphraseToggle')}</span>
-    </label>
+    <Checkbox
+      bind:checked={usePassphrase}
+      label={$t('ai.passphraseToggle')}
+      testId="ai-passphrase-toggle"
+    />
 
     {#if usePassphrase}
       <input
@@ -234,34 +238,33 @@
         class="text-input"
         bind:value={passphraseInput}
         placeholder={$t('ai.passphrasePlaceholder')}
+        aria-label={$t('ai.passphraseLabel')}
         autocomplete="off"
         data-testid="ai-passphrase-input"
       />
     {/if}
 
     <div class="actions-row">
-      <button
-        type="button"
-        class="primary-btn"
+      <Button
+        variant="primary"
         disabled={busy || !apiKeyInput.trim()}
-        aria-busy={busy}
-        data-testid="ai-save-key-btn"
+        loading={busy}
+        testId="ai-save-key-btn"
         onclick={handleSaveKey}
       >
         {busy ? $t('common.loading') : $t('ai.saveKeyBtn')}
-      </button>
+      </Button>
 
       {#if status.present}
-        <button
-          type="button"
-          class="danger-btn"
+        <Button
+          variant="destructive"
           disabled={busy}
-          aria-busy={busy}
-          data-testid="ai-delete-key-btn"
+          loading={busy}
+          testId="ai-delete-key-btn"
           onclick={handleDeleteKey}
         >
           {$t('ai.deleteKeyBtn')}
-        </button>
+        </Button>
       {/if}
     </div>
   </div>
@@ -272,6 +275,14 @@
   {#if errorText}
     <div class="banner is-err" role="alert" data-testid="ai-settings-error">{errorText}</div>
   {/if}
+
+  <details class="privacy-details" data-testid="ai-privacy-notice">
+    <summary class="details-summary">{$t('common.details')}</summary>
+    <div class="details-body">
+      <h3 class="privacy-title">{$t('ai.privacyTitle')}</h3>
+      <p class="privacy-body">{$t('ai.privacyBody')}</p>
+    </div>
+  </details>
 </div>
 
 <style>
@@ -279,158 +290,118 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-4);
+    min-width: 0;
   }
 
-  .privacy-card {
-    padding: var(--space-3);
-    border-radius: var(--radius-md);
-    background-color: var(--bg-surface-secondary);
-    border: 1px solid var(--border-strong);
+  .status-row {
     display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-
-  .privacy-title {
-    margin: 0;
-    font-size: 0.9375rem;
-    font-weight: 650;
-    color: var(--text-primary);
-  }
-
-  .privacy-body {
-    margin: 0;
-    font-size: 0.8125rem;
-    line-height: 1.45;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-sm);
     color: var(--text-secondary);
+  }
+
+  .status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: var(--radius-pill);
+    flex-shrink: 0;
+    background-color: var(--text-muted);
+  }
+
+  .status-dot.is-ready {
+    background-color: var(--color-emerald-dot);
+  }
+
+  .status-dot.is-warn {
+    background-color: var(--color-amber-dot);
+  }
+
+  .status-text {
+    color: var(--text-primary);
+    font-weight: var(--weight-medium);
   }
 
   .field-group {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-2);
+    min-width: 0;
   }
 
   .field-label {
-    font-size: 0.78rem;
-    font-weight: 650;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
     color: var(--text-secondary);
-    text-transform: uppercase;
-    letter-spacing: 0.02em;
   }
 
-  .provider-tabs {
+  .segmented-track {
+    position: relative;
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 6px;
-    padding: 4px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: var(--space-1);
     border-radius: var(--radius-md);
-    background-color: var(--bg-surface-secondary);
-    border: 1px solid var(--border-hairline);
+    background-color: var(--bg-elevated);
   }
 
-  .provider-btn {
-    min-height: var(--touch-target);
+  .segmented-thumb {
+    position: absolute;
+    top: var(--space-1);
+    bottom: var(--space-1);
+    left: var(--space-1);
+    width: calc((100% - var(--space-2)) / 2);
     border-radius: var(--radius-sm);
-    font-size: 0.875rem;
-    font-weight: 600;
+    background-color: var(--bg-control);
+    transition: transform var(--duration-fast) var(--ease-out);
+    pointer-events: none;
+  }
+
+  .segment-btn {
+    position: relative;
+    z-index: 1;
+    min-height: var(--touch-target);
+    padding: 0 var(--space-2);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
     color: var(--text-secondary);
   }
 
-  .provider-btn.is-active {
-    background-color: var(--bg-elevated);
+  .segment-btn.is-active {
     color: var(--text-primary);
-    box-shadow: var(--shadow-segment);
+    font-weight: var(--weight-semibold);
   }
 
-  .select-input,
   .text-input {
     width: 100%;
     min-height: var(--touch-target);
-    padding: 0 12px;
+    padding: 0 var(--space-3);
     border-radius: var(--radius-sm);
     border: 1px solid var(--border-strong);
-    background-color: var(--bg-elevated);
+    background-color: var(--bg-primary);
     color: var(--text-primary);
-    font-size: 0.9375rem;
-  }
-
-  .status-pill {
-    display: inline-flex;
-    align-items: center;
-    padding: 4px 10px;
-    border-radius: var(--radius-pill);
-    font-size: 0.78rem;
-    font-weight: 600;
-  }
-
-  .status-pill.is-muted {
-    background-color: var(--bg-surface-secondary);
-    color: var(--text-secondary);
-  }
-
-  .status-pill.is-ready {
-    background-color: var(--color-emerald-soft);
-    color: var(--color-emerald);
-  }
-
-  .status-pill.is-warn {
-    background-color: var(--color-amber-soft);
-    color: var(--color-amber);
+    font-size: var(--text-input);
   }
 
   .unlock-box {
     display: flex;
-    gap: 8px;
+    gap: var(--space-2);
     align-items: center;
-  }
-
-  .check-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-height: var(--touch-target);
-    font-size: 0.84rem;
-    color: var(--text-primary);
-    cursor: pointer;
-  }
-
-  .check-row input[type='checkbox'] {
-    width: 20px;
-    height: 20px;
-    accent-color: var(--accent);
   }
 
   .actions-row {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
-  }
-
-  .primary-btn,
-  .danger-btn {
-    min-height: var(--touch-target);
-    padding: 0 16px;
-    border-radius: var(--radius-sm);
-    font-size: 0.875rem;
-    font-weight: 650;
-  }
-
-  .primary-btn {
-    background-color: var(--accent);
-    color: var(--accent-fg);
-  }
-
-  .danger-btn {
-    background-color: var(--color-crimson-soft);
-    color: var(--color-crimson);
-    border: 1px solid var(--border-hairline);
+    gap: var(--space-2);
   }
 
   .banner {
-    padding: 10px 12px;
-    border-radius: var(--radius-sm);
-    font-size: 0.84rem;
+    padding: var(--space-3);
+    border-radius: var(--radius-md);
+    font-size: var(--text-sm);
+    line-height: 1.45;
   }
 
   .banner.is-ok {
@@ -441,5 +412,47 @@
   .banner.is-err {
     background-color: var(--color-crimson-soft);
     color: var(--color-crimson);
+  }
+
+  .privacy-details {
+    border-top: 1px solid var(--border-hairline);
+    padding-top: var(--space-1);
+  }
+
+  .details-summary {
+    min-height: var(--touch-target);
+    display: flex;
+    align-items: center;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    color: var(--text-secondary);
+    cursor: pointer;
+  }
+
+  .details-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    padding-bottom: var(--space-2);
+  }
+
+  .privacy-title {
+    margin: 0;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+    color: var(--text-primary);
+  }
+
+  .privacy-body {
+    margin: 0;
+    font-size: var(--text-sm);
+    line-height: 1.5;
+    color: var(--text-secondary);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .segmented-thumb {
+      transition: none;
+    }
   }
 </style>

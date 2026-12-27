@@ -83,6 +83,15 @@ export function pressable(node: HTMLElement, options: PressableOptions = {}) {
     }
   }
 
+  function syncModeAttr(): void {
+    if (mode === 'row') {
+      node.setAttribute('data-press-row', '');
+    } else {
+      node.removeAttribute('data-press-row');
+    }
+  }
+
+  syncModeAttr();
   node.addEventListener('pointerdown', handlePointerDown);
   node.addEventListener('pointermove', handlePointerMove, { passive: true });
   node.addEventListener('pointerup', handlePointerEnd);
@@ -94,10 +103,12 @@ export function pressable(node: HTMLElement, options: PressableOptions = {}) {
     update(next: PressableOptions = {}) {
       mode = next.mode ?? 'button';
       disabled = Boolean(next.disabled);
+      syncModeAttr();
       if (disabled) release();
     },
     destroy() {
       release();
+      node.removeAttribute('data-press-row');
       node.removeEventListener('pointerdown', handlePointerDown);
       node.removeEventListener('pointermove', handlePointerMove);
       node.removeEventListener('pointerup', handlePointerEnd);

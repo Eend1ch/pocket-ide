@@ -1,7 +1,9 @@
 <script lang="ts">
   import { t, type TranslationKey } from '../../core/i18n';
   import type { ProjectLang, TemplateId } from '../../core/projects/types';
-  import { getLangBadgeLabel, getLangTone } from '../common/format';
+  import Icon from '../common/Icon.svelte';
+  import { getLangBadgeLabel } from '../common/format';
+  import { pressable } from '../common/pressable';
 
   export type StarterTemplateId = 'python' | 'python-visualizer' | 'cpp-console' | 'web';
 
@@ -57,105 +59,108 @@
   ];
 </script>
 
-<div class="starter-grid" data-testid="starter-cards-grid">
+<div class="starter-list" data-testid="starter-cards-grid">
   {#each STARTERS as card (card.id)}
-    {@const tone = getLangTone(card.lang)}
     <button
       type="button"
-      class="starter-card"
+      class="starter-row"
       data-testid={card.testId}
       disabled={busy}
+      use:pressable={{ mode: 'row' }}
       onclick={() => onSelectStarter(card.id)}
     >
-      <div class="starter-head">
-        <span class="lang-badge tone-{tone} mono">
-          {getLangBadgeLabel(card.lang, $t)}
-        </span>
-        <span class="starter-title">{$t(card.titleKey)}</span>
+      <div class="starter-copy">
+        <div class="starter-head">
+          <span class="starter-title">{$t(card.titleKey)}</span>
+          <span class="starter-lang mono">{getLangBadgeLabel(card.lang, $t)}</span>
+        </div>
+        <span class="starter-desc">{$t(card.descKey)}</span>
       </div>
-      <span class="starter-desc">{$t(card.descKey)}</span>
+      <span class="starter-chevron" aria-hidden="true">
+        <Icon name="chevron-right" size={16} />
+      </span>
     </button>
   {/each}
 </div>
 
 <style>
-  .starter-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-    gap: var(--space-2);
-    width: 100%;
-  }
-
-  .starter-card {
-    min-height: 76px;
-    padding: var(--space-3);
-    border-radius: var(--radius-md);
-    background-color: var(--bg-surface-secondary);
-    border: 1px solid var(--border-hairline);
+  .starter-list {
     display: flex;
     flex-direction: column;
-    align-items: flex-start;
-    justify-content: flex-start;
-    gap: 6px;
+    width: 100%;
+    border-radius: var(--radius-md);
+    background-color: var(--bg-elevated);
+    overflow: hidden;
+  }
+
+  .starter-row {
+    width: 100%;
+    min-height: 56px;
+    padding: var(--space-3) var(--space-4);
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
     text-align: left;
   }
 
-  .starter-card:hover:not(:disabled) {
-    border-color: var(--accent);
-    background-color: var(--bg-control-hover);
+  .starter-row + .starter-row {
+    border-top: 1px solid var(--border-hairline);
+  }
+
+  @media (hover: hover) {
+    .starter-row:hover:not(:disabled) {
+      background-color: var(--bg-control);
+    }
+  }
+
+  .starter-copy {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
   }
 
   .starter-head {
     display: flex;
-    align-items: center;
-    gap: 8px;
-    width: 100%;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-2);
     min-width: 0;
   }
 
-  .lang-badge {
-    display: inline-flex;
-    align-items: center;
-    padding: 2px 8px;
-    border-radius: var(--radius-pill);
-    font-size: 0.72rem;
-    font-weight: 650;
-    flex-shrink: 0;
-  }
-
-  .lang-badge.tone-blue {
-    background-color: var(--accent-soft);
-    color: var(--accent);
-  }
-
-  .lang-badge.tone-emerald {
-    background-color: var(--color-emerald-soft);
-    color: var(--color-emerald);
-  }
-
-  .lang-badge.tone-amber {
-    background-color: var(--color-amber-soft);
-    color: var(--color-amber);
-  }
-
-  .lang-badge.tone-neutral {
-    background-color: var(--bg-control);
-    color: var(--text-secondary);
-  }
-
   .starter-title {
-    font-size: 0.9375rem;
-    font-weight: 650;
+    font-size: var(--text-base);
+    font-weight: var(--weight-medium);
     color: var(--text-primary);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    min-width: 0;
+  }
+
+  .starter-lang {
+    font-size: var(--text-xs);
+    font-weight: var(--weight-regular);
+    color: var(--text-muted);
+    flex-shrink: 0;
   }
 
   .starter-desc {
-    font-size: 0.8125rem;
+    font-size: var(--text-sm);
     line-height: 1.4;
     color: var(--text-secondary);
     white-space: normal;
+  }
+
+  .starter-chevron {
+    color: var(--text-muted);
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
   }
 </style>

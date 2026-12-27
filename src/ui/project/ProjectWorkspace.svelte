@@ -34,8 +34,10 @@
   import type { Workspace } from '../../core/workspace/types';
   import type { Trace } from '../../core/trace/types';
   import AccessoryBar from '../accessory-bar/AccessoryBar.svelte';
+  import Button from '../common/Button.svelte';
   import ConfirmDialog from '../common/ConfirmDialog.svelte';
   import EngineConsentModal from '../common/EngineConsentModal.svelte';
+  import Icon from '../common/Icon.svelte';
   import ConsoleView, {
     type ConsoleLine,
     type NeedsEngineInfo,
@@ -122,7 +124,7 @@
   let hasEditorSelection = $state(false);
   let isBinaryFile = $state(false);
   let binaryByteLength = $state(0);
-  let saveState = $state<'saved' | 'saving' | 'dirty'>('saved');
+  let saveState = $state<'saved' | 'saving' | 'dirty' | 'error'>('saved');
   let errorBanner = $state<string | null>(null);
   let busy = $state(false);
   let hasNextTabstop = $state(false);
@@ -372,7 +374,7 @@
     } catch (err) {
       dirtyFilePath = targetRelPath;
       dirtyText = contentToSave;
-      saveState = 'dirty';
+      saveState = 'error';
       errorBanner = err instanceof Error ? err.message : String(err);
     }
   }
@@ -1224,55 +1226,29 @@
 >
   <header class="ws-topbar safe-top safe-x" class:is-collapsed={headerCollapsed}>
     <div class="ws-topbar-left">
-      <button
-        type="button"
-        class="icon-btn touch-target"
-        aria-label={$t('common.back')}
+      <Button
+        variant="quiet"
+        iconOnly
+        ariaLabel={$t('common.back')}
         title={$t('common.back')}
-        data-testid="back-home-btn"
+        testId="back-home-btn"
         onclick={handleBack}
       >
-        <svg
-          width="20"
-          height="20"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <polyline points="15 18 9 12 15 6" />
-        </svg>
-      </button>
+        <Icon name="back" size={18} />
+      </Button>
 
-      <button
-        type="button"
-        class="icon-btn touch-target"
-        aria-label={$t('workspace.openFiles')}
+      <Button
+        variant="quiet"
+        iconOnly
+        ariaLabel={$t('workspace.openFiles')}
         title={$t('workspace.openFiles')}
-        data-testid="toggle-files-btn"
+        testId="toggle-files-btn"
         onclick={() => {
           drawerOpen = !drawerOpen;
         }}
       >
-        <svg
-          width="19"
-          height="19"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.9"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path
-            d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"
-          />
-        </svg>
-      </button>
+        <Icon name="folder" size={18} />
+      </Button>
 
       <button
         type="button"
@@ -1283,75 +1259,60 @@
           quickOpen = true;
         }}
       >
-        <span class="file-pill-project">{project.name}</span>
         {#if activeFile}
           <span class="file-pill-name mono" data-testid="active-file-label">
             {activeFile}
           </span>
+        {:else}
+          <span class="file-pill-name">{project.name}</span>
         {/if}
+        <span
+          class="save-indicator"
+          class:is-saving={saveState === 'saving' || saveState === 'dirty'}
+          class:is-error={saveState === 'error'}
+          data-testid="save-status"
+          title={saveState === 'saved'
+            ? $t('workspace.saved')
+            : saveState === 'error'
+              ? $t('common.error')
+              : $t('workspace.saving')}
+        >
+          <span class="save-dot" aria-hidden="true"></span>
+          {#if saveState === 'error'}
+            <span class="save-error-text">{$t('common.error')}</span>
+          {:else}
+            <span class="sr-only">
+              {saveState === 'saved' ? $t('workspace.saved') : $t('workspace.saving')}
+            </span>
+          {/if}
+        </span>
       </button>
     </div>
 
     <div class="ws-topbar-right">
-      <span
-        class="save-pill"
-        class:is-saving={saveState !== 'saved'}
-        data-testid="save-status"
-      >
-        {saveState === 'saved' ? $t('workspace.saved') : $t('workspace.saving')}
-      </span>
-
       {#if activeTab === 'code' && activeFile && !isBinaryFile}
-        <button
-          type="button"
-          class="icon-btn touch-target"
-          aria-label={$t('common.search')}
+        <Button
+          variant="quiet"
+          iconOnly
+          ariaLabel={$t('common.search')}
           title={$t('common.search')}
-          data-testid="editor-search-btn"
+          testId="editor-search-btn"
           onclick={() => editorRef?.openSearch()}
         >
-          <svg
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.9"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <circle cx="11" cy="11" r="8" />
-            <line x1="21" y1="21" x2="16.65" y2="16.65" />
-          </svg>
-        </button>
+          <Icon name="search" size={18} />
+        </Button>
       {/if}
 
-      <button
-        type="button"
-        class="icon-btn touch-target"
-        aria-label={$t('home.settings')}
+      <Button
+        variant="quiet"
+        iconOnly
+        ariaLabel={$t('home.settings')}
         title={$t('home.settings')}
-        data-testid="workspace-settings-btn"
+        testId="workspace-settings-btn"
         onclick={() => onOpenSettings('general')}
       >
-        <svg
-          width="19"
-          height="19"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.8"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <circle cx="12" cy="12" r="3" />
-          <path
-            d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.78 1 1.41 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"
-          />
-        </svg>
-      </button>
+        <Icon name="settings" size={18} />
+      </Button>
     </div>
   </header>
 
@@ -1600,17 +1561,19 @@
           {$t('workspace.tabs.preview')}
         </button>
       {/if}
-      <button
-        type="button"
-        role="tab"
-        class="bottom-tab touch-target"
-        class:is-active={activeTab === 'memory'}
-        aria-selected={activeTab === 'memory'}
-        data-testid="tab-memory"
-        onclick={() => void switchTab('memory')}
-      >
-        {$t('workspace.tabs.memory')}
-      </button>
+      {#if project.lang === 'python'}
+        <button
+          type="button"
+          role="tab"
+          class="bottom-tab touch-target"
+          class:is-active={activeTab === 'memory'}
+          aria-selected={activeTab === 'memory'}
+          data-testid="tab-memory"
+          onclick={() => void switchTab('memory')}
+        >
+          {$t('workspace.tabs.memory')}
+        </button>
+      {/if}
       <button
         type="button"
         role="tab"
@@ -1632,36 +1595,29 @@
         data-run-state={runState}
         onclick={handleStop}
       >
-        <svg
-          width="14"
-          height="14"
-          viewBox="0 0 24 24"
-          fill="currentColor"
-          aria-hidden="true"
-        >
-          <rect x="5" y="5" width="14" height="14" rx="2" />
-        </svg>
+        <Icon name="stop" size={16} />
         <span>{$t('workspace.stop')}</span>
       </button>
     {:else}
       <button
         type="button"
         class="run-fab touch-target"
+        class:is-loading={runState === 'loading'}
         class:is-done={runState === 'done'}
         class:is-failed={runState === 'failed'}
         data-testid="run-btn"
         data-run-state={runState}
         onclick={handleRun}
       >
-        <svg
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="currentColor"
-          aria-hidden="true"
-        >
-          <polygon points="6 4 20 12 6 20 6 4" />
-        </svg>
+        {#if runState === 'loading'}
+          <span class="run-spinner" aria-hidden="true"></span>
+        {:else if runState === 'done'}
+          <Icon name="check" size={16} />
+        {:else if runState === 'failed'}
+          <Icon name="alert" size={16} />
+        {:else}
+          <Icon name="play" size={16} />
+        {/if}
         <span>{$t('workspace.run')}</span>
       </button>
     {/if}
@@ -1734,10 +1690,10 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-2);
+    gap: var(--space-1);
     min-height: calc(52px + env(safe-area-inset-top, 0px));
-    padding: calc(4px + env(safe-area-inset-top, 0px))
-      calc(var(--space-2) + env(safe-area-inset-right, 0px)) 4px
+    padding: calc(var(--space-1) + env(safe-area-inset-top, 0px))
+      calc(var(--space-2) + env(safe-area-inset-right, 0px)) var(--space-1)
       calc(var(--space-2) + env(safe-area-inset-left, 0px));
     background-color: var(--bg-header);
     border-bottom: 1px solid var(--border-hairline);
@@ -1751,7 +1707,7 @@
   .ws-topbar-left {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--space-1);
     min-width: 0;
     flex: 1 1 auto;
   }
@@ -1759,80 +1715,78 @@
   .ws-topbar-right {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--space-1);
     flex: 0 0 auto;
   }
 
-  .icon-btn {
-    min-width: var(--touch-target);
-    min-height: var(--touch-target);
-    border-radius: var(--radius-sm);
-    color: var(--text-primary);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-  }
-
-  .icon-btn:hover {
-    background-color: var(--bg-control);
-  }
-
   .file-pill {
+    flex: 1 1 auto;
     min-height: var(--touch-target);
     min-width: 0;
     max-width: 100%;
-    padding: 4px var(--space-2);
+    padding: 0 var(--space-2);
+    border: 0;
     border-radius: var(--radius-sm);
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    justify-content: center;
-    gap: 1px;
+    background: transparent;
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: var(--space-2);
     color: var(--text-primary);
     overflow: hidden;
     text-align: left;
   }
 
-  .file-pill:hover {
-    background-color: var(--bg-control);
-  }
-
-  .file-pill-project {
-    max-width: 100%;
-    font-size: 0.6875rem;
-    line-height: 1.15;
-    font-weight: 500;
-    color: var(--text-muted);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+  @media (hover: hover) {
+    .file-pill:hover {
+      background-color: var(--bg-control);
+    }
   }
 
   .file-pill-name {
-    max-width: 100%;
-    font-size: 0.875rem;
+    min-width: 0;
+    font-size: var(--text-base);
     line-height: 1.25;
-    font-weight: 650;
+    font-weight: var(--weight-medium);
     color: var(--text-primary);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
 
-  .save-pill {
-    font-size: 0.72rem;
-    font-weight: 600;
-    padding: 3px 8px;
-    border-radius: var(--radius-pill);
-    background-color: var(--color-emerald-soft);
-    color: var(--color-emerald);
-    white-space: nowrap;
+  .save-indicator {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
   }
 
-  .save-pill.is-saving {
-    background-color: var(--color-amber-soft);
-    color: var(--color-amber);
+  .save-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: var(--radius-pill);
+    background-color: var(--color-emerald-dot);
+    opacity: 0.72;
+  }
+
+  .save-indicator.is-saving .save-dot {
+    background-color: var(--color-amber-dot);
+    opacity: 1;
+  }
+
+  .save-indicator.is-error {
+    gap: var(--space-1);
+    color: var(--color-crimson);
+  }
+
+  .save-indicator.is-error .save-dot {
+    background-color: var(--color-crimson-dot);
+    opacity: 1;
+  }
+
+  .save-error-text {
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    white-space: nowrap;
   }
 
   .ws-error-banner {
@@ -1843,14 +1797,16 @@
     padding: var(--space-2) var(--space-3);
     background-color: var(--color-crimson-soft);
     color: var(--color-crimson);
-    font-size: 0.8125rem;
+    font-size: var(--text-sm);
     border-bottom: 1px solid var(--border-hairline);
   }
 
   .banner-close {
     min-width: var(--touch-target);
     min-height: var(--touch-target);
-    font-size: 1.125rem;
+    border: 0;
+    background: transparent;
+    font-size: var(--text-lg);
     color: inherit;
   }
 
@@ -1887,17 +1843,18 @@
     padding: var(--space-6);
     text-align: center;
     color: var(--text-secondary);
-    font-size: 0.9375rem;
+    font-size: var(--text-base);
   }
 
   .secondary-action {
     min-height: var(--touch-target);
     padding: 0 var(--space-4);
+    border: 0;
     border-radius: var(--radius-md);
     background-color: var(--bg-control);
-    border: 1px solid var(--border-hairline);
     color: var(--text-primary);
-    font-weight: 600;
+    font-size: var(--text-base);
+    font-weight: var(--weight-medium);
   }
 
   .ws-bottom-bar {
@@ -1906,9 +1863,9 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-2);
-    padding: 6px calc(var(--space-3) + env(safe-area-inset-right, 0px))
-      calc(6px + env(safe-area-inset-bottom, 0px))
-      calc(var(--space-3) + env(safe-area-inset-left, 0px));
+    padding: var(--space-2) calc(var(--space-2) + env(safe-area-inset-right, 0px))
+      max(var(--space-2), env(safe-area-inset-bottom, 0px))
+      calc(var(--space-2) + env(safe-area-inset-left, 0px));
     background-color: var(--bg-header);
     border-top: 1px solid var(--border-hairline);
   }
@@ -1920,45 +1877,69 @@
   .bottom-tabs {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--space-1);
     min-width: 0;
     flex: 1 1 auto;
   }
 
   .bottom-tab {
+    position: relative;
     flex: 1 1 0;
-    min-width: 0;
+    min-width: var(--touch-target);
     min-height: var(--touch-target);
-    padding: 0 6px;
+    padding: 0 var(--space-1);
+    border: 0;
     border-radius: var(--radius-sm);
-    font-size: 0.8125rem;
-    font-weight: 600;
+    background: transparent;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
     color: var(--text-secondary);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
 
+  .bottom-tab::after {
+    content: '';
+    position: absolute;
+    left: var(--space-2);
+    right: var(--space-2);
+    bottom: var(--space-1);
+    height: 2px;
+    border-radius: var(--radius-pill);
+    background-color: var(--accent);
+    transform: scaleX(0);
+    opacity: 0;
+    transition:
+      transform var(--duration-fast) var(--ease-out),
+      opacity var(--duration-fast) var(--ease-out);
+  }
+
   .bottom-tab.is-active {
-    background-color: var(--accent-soft);
-    color: var(--accent);
+    color: var(--text-primary);
+    font-weight: var(--weight-semibold);
+  }
+
+  .bottom-tab.is-active::after {
+    transform: scaleX(1);
+    opacity: 1;
   }
 
   .run-fab {
     flex: 0 0 auto;
     min-height: var(--touch-target);
-    min-width: 82px;
-    padding: 0 var(--space-4);
-    border-radius: var(--radius-pill);
-    background-color: var(--color-emerald);
-    color: var(--bg-primary);
-    font-size: 0.875rem;
-    font-weight: 700;
+    padding: 0 var(--space-3);
+    border: 0;
+    border-radius: var(--radius-md);
+    background-color: var(--accent);
+    color: var(--accent-fg);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-    box-shadow: var(--shadow-card);
+    gap: var(--space-1);
+    white-space: nowrap;
   }
 
   .run-fab.is-stop {
@@ -1966,7 +1947,38 @@
     color: var(--danger-fg);
   }
 
-  .run-fab:hover {
-    filter: brightness(1.06);
+  .run-fab.is-done {
+    background-color: var(--color-emerald);
+    color: var(--emerald-fg);
+  }
+
+  .run-fab.is-failed {
+    background-color: var(--color-crimson);
+    color: var(--danger-fg);
+  }
+
+  .run-spinner {
+    width: 14px;
+    height: 14px;
+    border-radius: var(--radius-pill);
+    border: 2px solid currentColor;
+    border-top-color: transparent;
+    animation: ws-run-spin 0.8s linear infinite;
+  }
+
+  @keyframes ws-run-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .bottom-tab::after {
+      transition: none;
+    }
+
+    .run-spinner {
+      animation: none;
+    }
   }
 </style>

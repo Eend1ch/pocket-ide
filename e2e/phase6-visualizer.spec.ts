@@ -168,6 +168,7 @@ print(head.value, head.next.value, head.next.next.value)
 
       // 4. Lower traceMaxSteps to 80 in Settings and trace a longer loop -> verify truncation banner without crash.
       await page.getByTestId('workspace-settings-btn').click();
+      await page.getByTestId('settings-section-editor').click();
       const limitInput = page.getByTestId('settings-trace-max-steps');
       await limitInput.fill('80');
       await limitInput.dispatchEvent('change');

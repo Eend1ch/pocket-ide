@@ -1,6 +1,6 @@
 <script lang="ts">
   import { t } from '../../core/i18n';
-  import type { AppSettings } from '../../core/meta/types';
+  import type { AppSettings, ThemeMode } from '../../core/meta/types';
   import { DEFAULT_THEME_ID } from '../../core/themes/builtins';
   import {
     cloneThemeForCustomization,
@@ -10,7 +10,8 @@
     validateCustomThemeJson,
   } from '../../core/themes/registry';
   import type { ResolvedThemeMode, ThemeDefinition } from '../../core/themes/types';
-  import CustomThemeEditor from './CustomThemeEditor.svelte';
+  import Button from '../common/Button.svelte';
+  import Icon from '../common/Icon.svelte';
 
   interface Props {
     settings: AppSettings;
@@ -20,27 +21,25 @@
 
   let { settings, resolvedMode, onUpdateSettings }: Props = $props();
 
+  const THEME_MODES = ['system', 'dark', 'light'] as const satisfies readonly ThemeMode[];
+
   let editingTheme = $state<ThemeDefinition | null>(null);
   let importOpen = $state(false);
   let importText = $state('');
   let importError = $state<string | null>(null);
   let statusNotice = $state<string | null>(null);
   let exportedJsonText = $state<string | null>(null);
-  let previewModeOverrides = $state<Record<string, ResolvedThemeMode>>({});
+  let previewModeOverride = $state<ResolvedThemeMode | null>(null);
 
   const allThemes = $derived(getAllThemes(settings.customThemes));
   const activeTheme = $derived(resolveActiveTheme(settings.themeId, settings.customThemes));
+  const previewMode = $derived<ResolvedThemeMode>(previewModeOverride ?? resolvedMode);
+  const previewPalette = $derived(activeTheme[previewMode]);
+  const activeModeIndex = $derived(Math.max(0, THEME_MODES.indexOf(settings.theme)));
 
-  function getCardPreviewMode(themeId: string): ResolvedThemeMode {
-    return previewModeOverrides[themeId] ?? resolvedMode;
-  }
-
-  function toggleCardPreviewMode(themeId: string): void {
-    const current = getCardPreviewMode(themeId);
-    previewModeOverrides = {
-      ...previewModeOverrides,
-      [themeId]: current === 'dark' ? 'light' : 'dark',
-    };
+  async function selectThemeMode(mode: ThemeMode): Promise<void> {
+    previewModeOverride = null;
+    await onUpdateSettings({ ...settings, theme: mode });
   }
 
   async function selectThemePreset(themeId: string): Promise<void> {
@@ -146,139 +145,142 @@
 </script>
 
 <div class="theme-picker" data-testid="theme-picker">
-  <span class="setting-label">{$t('settings.themePalette')}</span>
-
-  <div class="theme-grid">
-    {#each allThemes as theme (theme.id)}
-      {@const cardPreviewMode = getCardPreviewMode(theme.id)}
-      {@const palette = theme[resolvedMode]}
-      {@const previewPalette = theme[cardPreviewMode]}
-      {@const isSelected = activeTheme.id === theme.id}
-      <div class="theme-card-wrap" class:is-selected={isSelected}>
-        <div class="theme-card-top">
-          <button
-            type="button"
-            class="theme-card"
-            aria-pressed={isSelected}
-            data-testid={`theme-card-${theme.id}`}
-            onclick={() => selectThemePreset(theme.id)}
-          >
-            <div class="swatches" aria-hidden="true">
-              <span class="swatch-dot" style:background-color={palette.bgPrimary}></span>
-              <span class="swatch-dot" style:background-color={palette.accent}></span>
-              <span class="swatch-dot" style:background-color={palette.synKeyword}></span>
-              <span class="swatch-dot" style:background-color={palette.synString}></span>
-              <span class="swatch-dot" style:background-color={palette.synFunction}></span>
-            </div>
-            <div class="theme-info">
-              <div class="theme-title-row">
-                <span class="theme-name">{theme.name}</span>
-                {#if theme.custom}
-                  <span class="custom-pill">{$t('settings.themeCustomBadge')}</span>
-                {/if}
-              </div>
-              {#if theme.descriptionKey}
-                <span class="theme-desc">{$t(theme.descriptionKey)}</span>
-              {/if}
-            </div>
-          </button>
-
-          <button
-            type="button"
-            class="preview-mode-btn"
-            aria-label={`${theme.name} | ${cardPreviewMode === 'dark' ? $t('settings.themeVariantDark') : $t('settings.themeVariantLight')}`}
-            data-testid={`theme-preview-toggle-${theme.id}`}
-            onclick={() => toggleCardPreviewMode(theme.id)}
-          >
-            {cardPreviewMode === 'dark'
-              ? $t('settings.themeVariantDark')
-              : $t('settings.themeVariantLight')}
-          </button>
-        </div>
-
+  <div class="group">
+    <span class="setting-label">{$t('settings.themeMode')}</span>
+    <div
+      class="segmented-track"
+      role="group"
+      aria-label={$t('settings.theme')}
+    >
+      <span
+        class="segmented-thumb"
+        aria-hidden="true"
+        style:transform={`translateX(${activeModeIndex * 100}%)`}
+      ></span>
+      {#each THEME_MODES as mode (mode)}
+        {@const isSelected = settings.theme === mode}
         <button
           type="button"
-          class="mini-code-preview mono"
-          aria-label={theme.name}
-          data-testid={`theme-code-preview-${theme.id}`}
-          data-preview-mode={cardPreviewMode}
-          style:background-color={previewPalette.bgPrimary}
-          style:color={previewPalette.textPrimary}
-          style:border-color={previewPalette.borderHairline}
+          class="segment-btn"
+          class:is-active={isSelected}
+          aria-pressed={isSelected}
+          data-testid={`settings-theme-${mode}`}
+          onclick={() => selectThemeMode(mode)}
+        >
+          {$t(`theme.${mode}`)}
+        </button>
+      {/each}
+    </div>
+  </div>
+
+  <div class="group">
+    <span class="setting-label">{$t('settings.themePalette')}</span>
+    <div class="swatch-grid">
+      {#each allThemes as theme (theme.id)}
+        {@const palette = theme[resolvedMode]}
+        {@const isSelected = activeTheme.id === theme.id}
+        <button
+          type="button"
+          class="swatch-tile"
+          class:is-selected={isSelected}
+          aria-pressed={isSelected}
+          data-testid={`theme-card-${theme.id}`}
           onclick={() => selectThemePreset(theme.id)}
         >
-          <span class="mini-line">
-            <span class="mini-ln" style:background-color={previewPalette.bgSurfaceSecondary} style:color={previewPalette.textMuted}>1</span>
-            <span><span style:color={previewPalette.synKeyword}>def</span> <span style:color={previewPalette.synFunction}>greet</span>(n):</span>
+          <span
+            class="swatch-circle"
+            aria-hidden="true"
+            style:background-color={palette.bgPrimary}
+            style:border-color={palette.borderStrong}
+          >
+            <span class="swatch-accent" style:background-color={palette.accent}></span>
+            <span class="swatch-kw" style:background-color={palette.synKeyword}></span>
           </span>
-          <span class="mini-line">
-            <span class="mini-ln" style:background-color={previewPalette.bgSurfaceSecondary} style:color={previewPalette.textMuted}>2</span>
-            <span>  msg <span style:color={previewPalette.synOperator}>=</span> <span style:color={previewPalette.synString}>"hi"</span></span>
-          </span>
-          <span class="mini-line">
-            <span class="mini-ln" style:background-color={previewPalette.bgSurfaceSecondary} style:color={previewPalette.textMuted}>3</span>
-            <span>  <span style:color={previewPalette.synKeyword}>return</span> msg, <span style:color={previewPalette.synNumber}>{42}</span></span>
-          </span>
+          <span class="swatch-name">{theme.name}</span>
         </button>
+      {/each}
+    </div>
+  </div>
 
-        {#if theme.custom || isSelected}
-          <div class="card-actions">
-            {#if theme.custom}
-              <button
-                type="button"
-                class="mini-action"
-                data-testid={`theme-edit-${theme.id}`}
-                onclick={() => editCustomTheme(theme)}
-              >
-                {$t('settings.themeEdit')}
-              </button>
-              <button
-                type="button"
-                class="mini-action is-danger"
-                data-testid={`theme-delete-${theme.id}`}
-                onclick={() => deleteCustomTheme(theme.id)}
-              >
-                {$t('settings.themeDelete')}
-              </button>
-            {/if}
-            <button
-              type="button"
-              class="mini-action"
-              data-testid={`theme-export-${theme.id}`}
-              onclick={() => handleExportTheme(theme)}
-            >
-              {$t('settings.themeExportJson')}
-            </button>
-          </div>
-        {/if}
-      </div>
-    {/each}
+  <div class="group">
+    <div class="preview-header">
+      <span class="setting-label">{activeTheme.name}</span>
+      <Button
+        variant="quiet"
+        testId={`theme-preview-toggle-${activeTheme.id}`}
+        onclick={() => {
+          previewModeOverride = previewMode === 'dark' ? 'light' : 'dark';
+        }}
+      >
+        {previewMode === 'dark'
+          ? $t('settings.themeVariantDark')
+          : $t('settings.themeVariantLight')}
+      </Button>
+    </div>
+
+    <pre
+      class="shared-preview mono"
+      data-testid={`theme-code-preview-${activeTheme.id}`}
+      data-preview-mode={previewMode}
+      style:background-color={previewPalette.bgPrimary}
+      style:color={previewPalette.textPrimary}
+      style:border-color={previewPalette.borderHairline}
+    ><code><span style:color={previewPalette.synKeyword}>def</span> <span style:color={previewPalette.synFunction}>greet</span>(name):
+    msg <span style:color={previewPalette.synOperator}>=</span> <span style:color={previewPalette.synString}>f"Hello, &#123;name&#125;"</span>
+    <span style:color={previewPalette.synKeywordControl}>return</span> msg</code></pre>
+
+    <div class="active-actions">
+      <Button
+        variant="secondary"
+        testId={`theme-export-${activeTheme.id}`}
+        onclick={() => handleExportTheme(activeTheme)}
+      >
+        <Icon name="upload" size={16} />
+        <span>{$t('settings.themeExportJson')}</span>
+      </Button>
+      {#if activeTheme.custom}
+        <Button
+          variant="secondary"
+          testId={`theme-edit-${activeTheme.id}`}
+          onclick={() => editCustomTheme(activeTheme)}
+        >
+          {$t('settings.themeEdit')}
+        </Button>
+        <Button
+          variant="destructive"
+          testId={`theme-delete-${activeTheme.id}`}
+          onclick={() => deleteCustomTheme(activeTheme.id)}
+        >
+          {$t('settings.themeDelete')}
+        </Button>
+      {/if}
+    </div>
   </div>
 
   <div class="picker-footer">
-    <button
-      type="button"
-      class="footer-btn"
-      data-testid="theme-new-custom"
+    <Button
+      variant="secondary"
+      testId="theme-new-custom"
       onclick={startNewCustomTheme}
     >
-      {$t('settings.themeNewCustom')}
-    </button>
-    <button
-      type="button"
-      class="footer-btn"
-      data-testid="theme-import-btn"
+      <Icon name="plus" size={16} />
+      <span>{$t('settings.themeNewCustom')}</span>
+    </Button>
+    <Button
+      variant="secondary"
+      testId="theme-import-btn"
       onclick={() => {
         importOpen = !importOpen;
         importError = null;
       }}
     >
-      {$t('settings.themeImportJson')}
-    </button>
+      <Icon name="download" size={16} />
+      <span>{$t('settings.themeImportJson')}</span>
+    </Button>
   </div>
 
   {#if statusNotice}
-    <div class="status-notice" data-testid="theme-status-notice">{statusNotice}</div>
+    <p class="status-notice" data-testid="theme-status-notice">{statusNotice}</p>
   {/if}
 
   {#if exportedJsonText}
@@ -287,6 +289,7 @@
       readonly
       rows="4"
       value={exportedJsonText}
+      aria-label={$t('settings.themeExportJson')}
       data-testid="theme-exported-json"
     ></textarea>
   {/if}
@@ -298,12 +301,13 @@
         rows="5"
         bind:value={importText}
         placeholder={$t('settings.themeImportPlaceholder')}
+        aria-label={$t('settings.themeImportJson')}
         data-testid="theme-import-textarea"
       ></textarea>
       {#if importError}
-        <div class="import-error" role="alert" data-testid="theme-import-error">
+        <p class="import-error" role="alert" data-testid="theme-import-error">
           {importError}
-        </div>
+        </p>
       {/if}
       <div class="import-actions">
         <label class="file-upload-btn">
@@ -316,27 +320,31 @@
             onchange={handleImportFile}
           />
         </label>
-        <button
-          type="button"
-          class="apply-btn"
-          data-testid="theme-import-submit"
+        <Button
+          variant="primary"
+          testId="theme-import-submit"
           onclick={handleImportJson}
         >
           {$t('settings.themeApplyJson')}
-        </button>
+        </Button>
       </div>
     </div>
   {/if}
 
   {#if editingTheme}
-    <CustomThemeEditor
-      initialTheme={editingTheme}
-      initialVariant={resolvedMode}
-      onSave={handleSaveCustomTheme}
-      onCancel={() => {
-        editingTheme = null;
-      }}
-    />
+    {#await import('./CustomThemeEditor.svelte')}
+      <p class="status-notice">{$t('common.loading')}</p>
+    {:then mod}
+      {@const CustomThemeEditor = mod.default}
+      <CustomThemeEditor
+        initialTheme={editingTheme}
+        initialVariant={resolvedMode}
+        onSave={handleSaveCustomTheme}
+        onCancel={() => {
+          editingTheme = null;
+        }}
+      />
+    {/await}
   {/if}
 </div>
 
@@ -344,274 +352,216 @@
   .theme-picker {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--space-5);
+    min-width: 0;
+  }
+
+  .group {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
   }
 
   .setting-label {
-    font-size: 13px;
-    font-weight: 600;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
     color: var(--text-secondary);
-    letter-spacing: 0.01em;
-    text-transform: uppercase;
   }
 
-  .theme-grid {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .theme-card-wrap {
+  .segmented-track {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: var(--space-1);
     border-radius: var(--radius-md);
     background-color: var(--bg-elevated);
-    border: 1px solid var(--border-hairline);
-    overflow: hidden;
   }
 
-  .theme-card-wrap.is-selected {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 1px var(--accent);
-  }
-
-  .theme-card-top {
-    display: flex;
-    align-items: flex-start;
-    gap: 6px;
-    padding: 4px 8px 0 0;
-  }
-
-  .theme-card {
-    flex: 1 1 auto;
-    min-width: 0;
-    min-height: 52px;
-    padding: 8px 8px 8px 12px;
-    border: none;
-    background: transparent;
-    color: var(--text-primary);
-    display: flex;
-    align-items: flex-start;
-    gap: 10px;
-    text-align: left;
-    cursor: pointer;
-  }
-
-  .preview-mode-btn {
-    flex: 0 0 auto;
-    min-width: var(--touch-target);
-    min-height: var(--touch-target);
-    margin-top: 2px;
-    padding: 0 10px;
+  .segmented-thumb {
+    position: absolute;
+    top: var(--space-1);
+    bottom: var(--space-1);
+    left: var(--space-1);
+    width: calc((100% - var(--space-2)) / 3);
     border-radius: var(--radius-sm);
-    border: 1px solid var(--border-hairline);
-    background-color: var(--bg-surface-secondary);
+    background-color: var(--bg-control);
+    transition: transform var(--duration-fast) var(--ease-out);
+    pointer-events: none;
+  }
+
+  .segment-btn {
+    position: relative;
+    z-index: 1;
+    min-width: 0;
+    min-height: var(--touch-target);
+    padding: 0 var(--space-2);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
     color: var(--text-secondary);
-    font-size: 0.72rem;
-    font-weight: 650;
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .swatches {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    flex-shrink: 0;
-    margin-top: 4px;
-  }
-
-  .swatch-dot {
-    width: 14px;
-    height: 14px;
-    border-radius: 50%;
-    border: 1px solid var(--border-strong);
-  }
-
-  .theme-info {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    min-width: 0;
-    flex: 1;
-  }
-
-  .theme-title-row {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-
-  .theme-name {
-    font-size: 14px;
-    font-weight: 600;
+  .segment-btn.is-active {
     color: var(--text-primary);
+    font-weight: var(--weight-semibold);
   }
 
-  .custom-pill {
-    font-size: 11px;
-    font-weight: 600;
-    padding: 1px 6px;
-    border-radius: var(--radius-pill);
-    background-color: var(--accent-soft);
-    color: var(--accent);
+  .swatch-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
   }
 
-  .theme-desc {
-    font-size: 12px;
-    line-height: 1.4;
-    color: var(--text-secondary);
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-
-  .mini-code-preview {
-    width: calc(100% - 24px);
-    min-height: 44px;
-    margin: 4px 12px 10px;
-    padding: 6px 8px;
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--border-hairline);
-    font-size: 11.5px;
-    line-height: 1.45;
+  .swatch-tile {
+    min-height: var(--touch-target);
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid transparent;
+    border-radius: var(--radius-md);
+    background-color: var(--bg-elevated);
+    color: var(--text-primary);
     display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 1px;
+    align-items: center;
+    gap: var(--space-2);
     text-align: left;
+    min-width: 0;
+  }
+
+  .swatch-tile.is-selected {
+    border-color: var(--accent);
+    background-color: var(--accent-soft);
+  }
+
+  .swatch-circle {
+    width: 28px;
+    height: 28px;
+    border-radius: var(--radius-pill);
+    border: 1px solid;
+    position: relative;
+    flex-shrink: 0;
+    overflow: hidden;
+  }
+
+  .swatch-accent {
+    position: absolute;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    width: 50%;
+  }
+
+  .swatch-kw {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 50%;
+    height: 45%;
+  }
+
+  .swatch-name {
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    color: var(--text-primary);
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .preview-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+
+  .shared-preview {
+    margin: 0;
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-md);
+    border: 1px solid;
+    font-size: var(--text-sm);
+    line-height: 1.55;
+    white-space: pre;
     overflow-x: auto;
   }
 
-  .mini-line {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    white-space: pre;
-  }
-
-  .mini-ln {
-    display: inline-block;
-    min-width: 16px;
-    padding: 0 4px;
-    border-radius: 3px;
-    text-align: right;
-    font-size: 10.5px;
-    user-select: none;
-  }
-
-  .card-actions {
+  .active-actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
-    padding: 0 12px 10px;
-  }
-
-  .mini-action {
-    min-height: 44px;
-    padding: 0 12px;
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--border-hairline);
-    background-color: var(--bg-control);
-    color: var(--text-primary);
-    font-size: 12px;
-    font-weight: 600;
-    cursor: pointer;
-  }
-
-  .mini-action.is-danger {
-    color: var(--color-crimson);
+    gap: var(--space-2);
   }
 
   .picker-footer {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-  }
-
-  .footer-btn {
-    min-height: 44px;
-    padding: 0 12px;
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--border-strong);
-    background-color: var(--bg-elevated);
-    color: var(--text-primary);
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    padding-top: var(--space-2);
+    border-top: 1px solid var(--border-hairline);
   }
 
   .status-notice {
-    padding: 8px 12px;
-    border-radius: var(--radius-sm);
-    background-color: var(--color-emerald-soft);
-    color: var(--color-emerald);
-    font-size: 13px;
+    margin: 0;
+    font-size: var(--text-xs);
+    color: var(--text-secondary);
   }
 
   .import-box {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding: 10px;
-    border-radius: var(--radius-sm);
+    gap: var(--space-2);
+    padding: var(--space-3);
+    border-radius: var(--radius-md);
     background-color: var(--bg-elevated);
-    border: 1px solid var(--border-strong);
   }
 
   .json-box {
     width: 100%;
-    padding: 8px 10px;
+    padding: var(--space-3);
     border-radius: var(--radius-sm);
-    border: 1px solid var(--border-hairline);
-    background-color: var(--bg-surface-secondary);
+    border: 1px solid var(--border-strong);
+    background-color: var(--bg-primary);
     color: var(--text-primary);
-    font-size: 12px;
+    font-size: var(--text-input);
+    line-height: 1.45;
     resize: vertical;
   }
 
   .import-error {
-    padding: 8px 10px;
-    border-radius: var(--radius-sm);
-    background-color: var(--color-crimson-soft);
+    margin: 0;
+    font-size: var(--text-sm);
     color: var(--color-crimson);
-    font-size: 12px;
   }
 
   .import-actions {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     justify-content: space-between;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .file-upload-btn,
-  .apply-btn {
-    min-height: 44px;
-    padding: 0 14px;
-    border-radius: var(--radius-sm);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
+    gap: var(--space-2);
   }
 
   .file-upload-btn {
+    min-height: var(--touch-target);
+    padding: 0 var(--space-3);
+    border-radius: var(--radius-md);
     background-color: var(--bg-control);
-    border: 1px solid var(--border-hairline);
     color: var(--text-primary);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    display: inline-flex;
+    align-items: center;
+    cursor: pointer;
   }
 
-  .apply-btn {
-    background-color: var(--accent);
-    border: 1px solid transparent;
-    color: var(--accent-fg);
-  }
-
-  .sr-only {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
+  @media (prefers-reduced-motion: reduce) {
+    .segmented-thumb {
+      transition: none;
+    }
   }
 </style>

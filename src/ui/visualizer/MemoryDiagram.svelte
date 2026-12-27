@@ -112,12 +112,15 @@
         return;
       }
 
+      const srcTop = srcRect.top - canvasRect.top + scrollTop;
       const srcLeft = srcRect.left - canvasRect.left + scrollLeft;
       const srcRight = srcLeft + srcRect.width;
-      const srcCenterY =
-        srcRect.top - canvasRect.top + scrollTop + srcRect.height / 2;
+      const srcBottom = srcTop + srcRect.height;
+      const srcCenterX = srcLeft + srcRect.width / 2;
+      const srcCenterY = srcTop + srcRect.height / 2;
 
       const tgtLeft = targetRect.left - canvasRect.left + scrollLeft;
+      const tgtRight = tgtLeft + targetRect.width;
       const tgtTop = targetRect.top - canvasRect.top + scrollTop;
       const tgtHeight = targetRect.height;
       const tgtBottom = tgtTop + tgtHeight;
@@ -125,35 +128,54 @@
       const srcHeapEl = srcEl.closest<HTMLElement>('[data-heap-id]');
       const srcHeapId = srcHeapEl?.getAttribute('data-heap-id') ?? null;
 
-      const x1 = srcRight;
-      const y1 = srcCenterY;
-      const x2 = tgtLeft;
-
       let d: string;
 
       if (srcHeapId !== null && srcHeapId === targetId) {
-        // Self-referencing heap object: curve smoothly upward and leftward back into its own card
+        // Self-referencing heap object: curve smoothly back into its own card
+        const x1 = srcRight;
+        const y1 = srcCenterY;
+        const x2 = tgtLeft;
         const y2 = tgtTop + Math.min(18, tgtHeight * 0.35);
-        const arcTop = Math.min(y1, y2) - 34;
-        const c1x = x1 + 34;
-        const c2x = x2 - 36;
+        const arcTop = Math.max(8, Math.min(y1, y2) - 28);
+        const c1x = Math.min(nextWidth - 6, x1 + 26);
+        const c2x = Math.max(6, x2 - 26);
         d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${c1x.toFixed(1)} ${arcTop.toFixed(1)}, ${c2x.toFixed(1)} ${arcTop.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+      } else if (srcHeapId === null && tgtTop > srcBottom - 4) {
+        // Vertical stacked layout: route from stack variable dot downward into target heap card
+        const x1 = srcCenterX;
+        const y1 = srcBottom;
+        const x2 = Math.min(tgtRight - 14, Math.max(tgtLeft + 14, srcCenterX));
+        const y2 = tgtTop;
+        const dy = Math.max(20, Math.min(64, (y2 - y1) * 0.45));
+        d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${x1.toFixed(1)} ${(y1 + dy).toFixed(1)}, ${x2.toFixed(1)} ${(y2 - dy).toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
       } else if (srcHeapId !== null || tgtLeft <= srcRight + 8) {
-        // Same-column / heap-to-heap curve
-        const y2 = tgtTop + Math.min(20, tgtHeight * 0.35);
-        const c1x = x1 + 28;
-        const c2x = x2 - 34;
-        if (y2 >= y1) {
-          const c1y = y1 + 14;
-          const c2y = y2 - 14;
-          d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+        // Same-column / heap-to-heap curve staying inside canvas width
+        const isTargetBelow = tgtTop > srcBottom - 4;
+        if (isTargetBelow && nextWidth < 680) {
+          const x1 = srcCenterX;
+          const y1 = srcBottom;
+          const x2 = Math.min(tgtRight - 14, Math.max(tgtLeft + 14, tgtLeft + 24));
+          const y2 = tgtTop;
+          const dy = Math.max(16, Math.min(48, (y2 - y1) * 0.5));
+          d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${x1.toFixed(1)} ${(y1 + dy).toFixed(1)}, ${x2.toFixed(1)} ${(y2 - dy).toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
         } else {
-          const c1y = y1 - 24;
-          const c2y = y2 - 22;
-          d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+          const x1 = srcRight;
+          const y1 = srcCenterY;
+          const x2 = tgtLeft;
+          const y2 = tgtTop + Math.min(20, tgtHeight * 0.35);
+          const c1x = Math.min(nextWidth - 6, x1 + 24);
+          const c2x = Math.max(6, x2 - 24);
+          if (y2 >= y1) {
+            d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${c1x.toFixed(1)} ${(y1 + 14).toFixed(1)}, ${c2x.toFixed(1)} ${(y2 - 14).toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+          } else {
+            d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${c1x.toFixed(1)} ${(y1 - 24).toFixed(1)}, ${c2x.toFixed(1)} ${(y2 - 22).toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+          }
         }
       } else {
         // Standard cross-column curve from stack/source to heap target
+        const x1 = srcRight;
+        const y1 = srcCenterY;
+        const x2 = tgtLeft;
         const pad = Math.min(16, tgtHeight / 2);
         const y2 = Math.max(tgtTop + pad, Math.min(tgtBottom - pad, y1));
         const dx = Math.max(24, (x2 - x1) * 0.52);
@@ -586,12 +608,24 @@
     position: relative;
     z-index: 1;
     display: grid;
-    grid-template-columns: minmax(140px, 0.9fr) minmax(170px, 1.2fr);
-    gap: 32px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
     align-items: start;
-    padding: 18px var(--space-3) var(--space-4);
-    min-width: 100%;
-    width: max-content;
+    padding: var(--space-3);
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  @media (min-width: 700px) {
+    .diagram-columns {
+      grid-template-columns: minmax(160px, 0.9fr) minmax(200px, 1.2fr);
+      gap: var(--space-8);
+      padding: var(--space-4) var(--space-3);
+      min-width: 100%;
+      width: max-content;
+      max-width: none;
+    }
   }
 
   .diagram-col {
@@ -599,29 +633,29 @@
     flex-direction: column;
     gap: var(--space-2);
     min-width: 0;
+    max-width: 100%;
   }
 
   .col-heading {
-    font-size: 0.72rem;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-semibold);
     color: var(--text-secondary);
-    padding: 0 2px;
+    padding: 0 var(--space-1);
   }
 
   .col-empty {
     padding: var(--space-3);
     border-radius: var(--radius-sm);
-    border: 1px dashed var(--border-hairline);
+    background-color: var(--bg-elevated);
     color: var(--text-muted);
-    font-size: 0.8rem;
+    font-size: var(--text-sm);
   }
 
   .cards-stack {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--space-3);
+    min-width: 0;
   }
 
   .mem-card {
@@ -630,6 +664,8 @@
     border-radius: var(--radius-md);
     box-shadow: var(--shadow-card);
     overflow: hidden;
+    min-width: 0;
+    max-width: 100%;
   }
 
   .mem-card[data-changed='true'] {
@@ -642,14 +678,14 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-2);
-    padding: 6px 10px;
-    background-color: var(--bg-surface-secondary);
+    padding: var(--space-2) var(--space-3);
+    background-color: var(--bg-control);
     border-bottom: 1px solid var(--border-hairline);
   }
 
   .card-title {
-    font-size: 0.8rem;
-    font-weight: 700;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
     color: var(--text-primary);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -657,14 +693,14 @@
   }
 
   .card-meta {
-    font-size: 0.74rem;
+    font-size: var(--text-xs);
     color: var(--text-muted);
     flex-shrink: 0;
   }
 
   .card-type-badge {
-    font-size: 0.74rem;
-    font-weight: 650;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-semibold);
     color: var(--text-secondary);
   }
 
@@ -679,10 +715,11 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
-    padding: 5px 10px;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
     border-top: 1px solid var(--border-hairline);
-    font-size: 0.8rem;
+    font-size: var(--text-sm);
+    min-width: 0;
   }
 
   .local-row:first-child,
@@ -702,7 +739,7 @@
   .local-name,
   .field-name {
     color: var(--text-secondary);
-    font-weight: 550;
+    font-weight: var(--weight-medium);
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -710,10 +747,8 @@
   }
 
   .return-label {
-    font-size: 0.74rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-semibold);
     color: var(--accent);
   }
 
@@ -722,13 +757,14 @@
     display: inline-flex;
     align-items: center;
     flex-shrink: 0;
+    min-width: 0;
   }
 
   .val-badge {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 0.8rem;
+    font-size: var(--text-sm);
     line-height: 1.25;
     max-width: 180px;
     overflow: hidden;
@@ -737,17 +773,17 @@
   }
 
   .val-badge.is-ref {
-    width: 22px;
-    height: 22px;
-    border-radius: 50%;
+    width: 24px;
+    height: 24px;
+    border-radius: var(--radius-pill);
     background-color: var(--accent-soft);
     border: 1.5px solid var(--accent);
     color: var(--accent);
-    font-weight: 700;
+    font-weight: var(--weight-semibold);
   }
 
   .ref-dot {
-    font-size: 1rem;
+    font-size: var(--text-base);
     line-height: 1;
   }
 
@@ -758,12 +794,12 @@
 
   .val-badge.is-bool {
     color: var(--accent);
-    font-weight: 650;
+    font-weight: var(--weight-semibold);
   }
 
   .val-badge.is-number {
     color: var(--color-emerald);
-    font-weight: 600;
+    font-weight: var(--weight-semibold);
   }
 
   .val-badge.is-string {
@@ -771,32 +807,32 @@
   }
 
   .val-badge.is-special {
-    padding: 1px 6px;
+    padding: 2px var(--space-2);
     border-radius: var(--radius-sm);
-    background-color: var(--bg-surface-secondary);
+    background-color: var(--bg-control);
     color: var(--text-secondary);
-    font-size: 0.74rem;
+    font-size: var(--text-xs);
   }
 
   .heap-empty-val {
-    padding: 8px 10px;
+    padding: var(--space-2) var(--space-3);
     color: var(--text-muted);
-    font-size: 0.8rem;
+    font-size: var(--text-sm);
   }
 
   .seq-cells {
     display: flex;
     flex-wrap: wrap;
-    padding: 8px;
-    gap: 6px;
+    padding: var(--space-2);
+    gap: var(--space-2);
   }
 
   .seq-cell {
     display: flex;
     flex-direction: column;
     align-items: center;
-    min-width: 34px;
-    border-radius: 6px;
+    min-width: 36px;
+    border-radius: var(--radius-xs);
     border: 1px solid var(--border-hairline);
     background-color: var(--bg-primary);
     overflow: hidden;
@@ -810,15 +846,15 @@
   .seq-index {
     width: 100%;
     text-align: center;
-    padding: 2px 6px;
-    font-size: 0.68rem;
+    padding: 2px var(--space-1);
+    font-size: var(--text-xs);
     color: var(--text-muted);
-    background-color: var(--bg-surface-secondary);
+    background-color: var(--bg-control);
     border-bottom: 1px solid var(--border-hairline);
   }
 
   .seq-val {
-    padding: 5px 7px;
+    padding: var(--space-1) var(--space-2);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -827,7 +863,7 @@
   .dict-table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 0.8rem;
+    font-size: var(--text-sm);
   }
 
   .dict-row {
@@ -844,20 +880,20 @@
 
   .dict-key,
   .dict-val {
-    padding: 5px 8px;
+    padding: var(--space-1) var(--space-2);
     vertical-align: middle;
   }
 
   .dict-sep {
-    padding: 5px 2px;
+    padding: var(--space-1) 2px;
     color: var(--text-muted);
     text-align: center;
-    width: 18px;
+    width: 20px;
   }
 
   .other-repr {
-    padding: 8px 10px;
-    font-size: 0.78rem;
+    padding: var(--space-2) var(--space-3);
+    font-size: var(--text-xs);
     color: var(--text-primary);
     overflow-wrap: anywhere;
     white-space: pre-wrap;
@@ -867,8 +903,8 @@
     flex: 0 0 auto;
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    padding: 8px var(--space-3);
+    gap: var(--space-1);
+    padding: var(--space-2) var(--space-3);
     background-color: var(--bg-elevated);
     border-top: 1px solid var(--border-hairline);
     max-height: 112px;
@@ -876,15 +912,13 @@
   }
 
   .stdout-label {
-    font-size: 0.72rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-semibold);
     color: var(--text-secondary);
   }
 
   .stdout-content {
-    font-size: 0.8rem;
+    font-size: var(--text-sm);
     line-height: 1.4;
     color: var(--text-primary);
     white-space: pre-wrap;

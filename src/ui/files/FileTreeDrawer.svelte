@@ -362,6 +362,7 @@
           style:padding-left={`${12 + depth * 16}px`}
           aria-expanded={isDir ? isExpanded : undefined}
           aria-current={isActive ? 'page' : undefined}
+          use:pressable={{ mode: 'row' }}
           data-testid={`file-tree-item-${node.path}`}
           onpointerdown={(e) => handlePointerDown(e, node)}
           onpointermove={handlePointerMove}
@@ -376,51 +377,15 @@
         >
           {#if isDir}
             <span class="chevron" class:is-expanded={isExpanded} aria-hidden="true">
-              <svg
-                width="14"
-                height="14"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <polyline points="9 18 15 12 9 6" />
-              </svg>
+              <Icon name="chevron-right" size={14} />
             </span>
             <span class="entry-icon is-folder" aria-hidden="true">
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <path
-                  d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"
-                />
-              </svg>
+              <Icon name="folder" size={16} />
             </span>
           {:else}
             <span class="chevron-spacer" aria-hidden="true"></span>
             <span class="entry-icon" aria-hidden="true">
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
-                <polyline points="14 2 14 8 20 8" />
-              </svg>
+              <Icon name="file" size={16} />
             </span>
           {/if}
 
@@ -435,17 +400,14 @@
           type="button"
           class="row-action-btn touch-target"
           aria-label={$t('files.entryActions', { name: node.name })}
+          use:pressable={{ mode: 'button' }}
           data-testid={`file-actions-${node.path}`}
           onclick={(e) => {
             e.stopPropagation();
             contextNode = node;
           }}
         >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <circle cx="5" cy="12" r="2" />
-            <circle cx="12" cy="12" r="2" />
-            <circle cx="19" cy="12" r="2" />
-          </svg>
+          <Icon name="more" size={16} />
         </button>
       </div>
 
@@ -523,20 +485,7 @@
           use:pressable={{ mode: 'button' }}
           onclick={onClose}
         >
-          <svg
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <line x1="18" y1="6" x2="6" y2="18" />
-            <line x1="6" y1="6" x2="18" y2="18" />
-          </svg>
+          <Icon name="close" size={18} />
         </button>
       </header>
 
@@ -546,24 +495,10 @@
           class="toolbar-btn"
           data-testid="new-file-btn"
           disabled={busy}
+          use:pressable={{ mode: 'button', disabled: busy }}
           onclick={openNewFilePrompt}
         >
-          <svg
-            width="15"
-            height="15"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
-            <polyline points="14 2 14 8 20 8" />
-            <line x1="12" y1="18" x2="12" y2="12" />
-            <line x1="9" y1="15" x2="15" y2="15" />
-          </svg>
+          <Icon name="file-plus" size={16} />
           <span>{$t('files.newFile')}</span>
         </button>
 
@@ -572,25 +507,10 @@
           class="toolbar-btn"
           data-testid="new-folder-btn"
           disabled={busy}
+          use:pressable={{ mode: 'button', disabled: busy }}
           onclick={openNewFolderPrompt}
         >
-          <svg
-            width="15"
-            height="15"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path
-              d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"
-            />
-            <line x1="12" y1="11" x2="12" y2="16" />
-            <line x1="9.5" y1="13.5" x2="14.5" y2="13.5" />
-          </svg>
+          <Icon name="folder-plus" size={16} />
           <span>{$t('files.newFolder')}</span>
         </button>
 
@@ -599,23 +519,10 @@
           class="toolbar-btn"
           data-testid="drawer-import-btn"
           disabled={busy}
+          use:pressable={{ mode: 'button', disabled: busy }}
           onclick={triggerImport}
         >
-          <svg
-            width="15"
-            height="15"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-            <polyline points="17 8 12 3 7 8" />
-            <line x1="12" y1="3" x2="12" y2="15" />
-          </svg>
+          <Icon name="download" size={16} />
           <span>{$t('files.importIntoProject')}</span>
         </button>
 
@@ -624,23 +531,10 @@
           class="toolbar-btn"
           data-testid="drawer-export-project-btn"
           disabled={busy}
+          use:pressable={{ mode: 'button', disabled: busy }}
           onclick={() => onExportProject()}
         >
-          <svg
-            width="15"
-            height="15"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-            <polyline points="7 10 12 15 17 10" />
-            <line x1="12" y1="15" x2="12" y2="3" />
-          </svg>
+          <Icon name="upload" size={16} />
           <span>{$t('files.exportProject')}</span>
         </button>
       </div>
@@ -682,6 +576,7 @@
               type="button"
               class="context-btn"
               role="menuitem"
+              use:pressable={{ mode: 'row' }}
               data-testid="context-action-rename"
               onclick={() => openRenamePrompt(contextNode!)}
             >
@@ -691,6 +586,7 @@
               type="button"
               class="context-btn"
               role="menuitem"
+              use:pressable={{ mode: 'row' }}
               data-testid="context-action-move"
               onclick={() => openMovePrompt(contextNode!)}
             >
@@ -701,6 +597,7 @@
                 type="button"
                 class="context-btn"
                 role="menuitem"
+                use:pressable={{ mode: 'row' }}
                 data-testid="context-action-export"
                 onclick={() => handleExportSingle(contextNode!)}
               >
@@ -711,6 +608,7 @@
               type="button"
               class="context-btn is-danger"
               role="menuitem"
+              use:pressable={{ mode: 'row' }}
               data-testid="context-action-delete"
               onclick={() => openDeleteConfirm(contextNode!)}
             >
@@ -720,6 +618,7 @@
               type="button"
               class="context-btn is-cancel"
               role="menuitem"
+              use:pressable={{ mode: 'row' }}
               onclick={() => {
                 contextNode = null;
               }}
@@ -873,16 +772,14 @@
   }
 
   .drawer-subtitle {
-    font-size: 0.72rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-semibold);
     color: var(--text-muted);
   }
 
   .drawer-title {
-    font-size: 1rem;
-    font-weight: 650;
+    font-size: var(--text-base);
+    font-weight: var(--weight-semibold);
     color: var(--text-primary);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -898,15 +795,17 @@
     flex-shrink: 0;
   }
 
-  .icon-btn:hover {
-    background-color: var(--bg-control-hover);
-    color: var(--text-primary);
+  @media (hover: hover) and (pointer: fine) {
+    .icon-btn:hover {
+      background-color: var(--bg-control-hover);
+      color: var(--text-primary);
+    }
   }
 
   .drawer-toolbar {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 6px;
+    gap: var(--space-2);
     padding: var(--space-2) var(--space-3);
     border-bottom: 1px solid var(--border-hairline);
     background-color: var(--bg-surface-secondary);
@@ -917,15 +816,14 @@
     min-height: var(--touch-target);
     padding: 0 var(--space-2);
     border-radius: var(--radius-sm);
-    background-color: var(--bg-elevated);
-    border: 1px solid var(--border-hairline);
+    background-color: var(--bg-control);
     color: var(--text-primary);
-    font-size: 0.78rem;
-    font-weight: 600;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-semibold);
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 5px;
+    gap: var(--space-1);
     min-width: 0;
   }
 
@@ -935,8 +833,10 @@
     white-space: nowrap;
   }
 
-  .toolbar-btn:hover:not(:disabled) {
-    background-color: var(--bg-control-hover);
+  @media (hover: hover) and (pointer: fine) {
+    .toolbar-btn:hover:not(:disabled) {
+      background-color: var(--bg-control-hover);
+    }
   }
 
   .tree-scroll {
@@ -949,7 +849,7 @@
   .tree-empty {
     padding: var(--space-5) var(--space-4);
     text-align: center;
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
     color: var(--text-secondary);
   }
 
@@ -978,16 +878,18 @@
     flex: 1 1 auto;
     min-width: 0;
     min-height: var(--touch-target);
-    padding: 6px var(--space-2);
+    padding: var(--space-1) var(--space-2);
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-2);
     text-align: left;
     color: var(--text-primary);
   }
 
-  .tree-row:not(.is-active) .tree-row-main:hover {
-    background-color: var(--bg-control);
+  @media (hover: hover) and (pointer: fine) {
+    .tree-row:not(.is-active) .tree-row-main:hover {
+      background-color: var(--bg-control);
+    }
   }
 
   .chevron {
@@ -1027,20 +929,20 @@
   .entry-name {
     flex: 1 1 auto;
     min-width: 0;
-    font-size: 0.875rem;
-    font-weight: 500;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
   .tree-row.is-active .entry-name {
-    font-weight: 650;
+    font-weight: var(--weight-semibold);
     color: var(--accent);
   }
 
   .entry-size {
-    font-size: 0.72rem;
+    font-size: var(--text-xs);
     color: var(--text-muted);
     flex-shrink: 0;
   }
@@ -1053,9 +955,11 @@
     flex-shrink: 0;
   }
 
-  .row-action-btn:hover {
-    background-color: var(--bg-control-hover);
-    color: var(--text-primary);
+  @media (hover: hover) and (pointer: fine) {
+    .row-action-btn:hover {
+      background-color: var(--bg-control-hover);
+      color: var(--text-primary);
+    }
   }
 
   .context-sheet {
@@ -1065,7 +969,7 @@
     bottom: 0;
     z-index: 10;
     background-color: var(--bg-surface-secondary);
-    border-top: 1px solid var(--border-strong);
+    border-top: 1px solid var(--border-hairline);
     box-shadow: var(--shadow-elevated);
     padding: var(--space-3);
     padding-bottom: max(var(--space-3), env(safe-area-inset-bottom, 0px));
@@ -1080,7 +984,7 @@
 
   .context-path {
     display: block;
-    font-size: 0.78rem;
+    font-size: var(--text-xs);
     color: var(--text-secondary);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1090,7 +994,7 @@
   .context-actions {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-1);
   }
 
   .context-btn {
@@ -1098,18 +1002,19 @@
     min-height: var(--touch-target);
     padding: 0 var(--space-3);
     border-radius: var(--radius-sm);
-    background-color: var(--bg-elevated);
-    border: 1px solid var(--border-hairline);
+    background-color: var(--bg-control);
     color: var(--text-primary);
-    font-size: 0.9375rem;
-    font-weight: 600;
+    font-size: var(--text-base);
+    font-weight: var(--weight-semibold);
     text-align: left;
     display: flex;
     align-items: center;
   }
 
-  .context-btn:hover {
-    background-color: var(--bg-control-hover);
+  @media (hover: hover) and (pointer: fine) {
+    .context-btn:hover {
+      background-color: var(--bg-control-hover);
+    }
   }
 
   .context-btn.is-danger {

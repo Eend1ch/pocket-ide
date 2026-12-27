@@ -8,6 +8,9 @@
   import type { Trace } from '../../core/trace/types';
   import type { NeedsEngineInfo } from '../console/ConsoleView.svelte';
   import EngineDownloadSkeleton from '../common/EngineDownloadSkeleton.svelte';
+  import Button from '../common/Button.svelte';
+  import Icon from '../common/Icon.svelte';
+  import { pressable } from '../common/pressable';
   import CodeTracePane from './CodeTracePane.svelte';
   import MemoryDiagram from './MemoryDiagram.svelte';
   import TimelineControls from './TimelineControls.svelte';
@@ -60,8 +63,6 @@
 
   let lastTrace: Trace | null | undefined = undefined;
   let resizeObserver: ResizeObserver | null = null;
-  let touchStartX: number | null = null;
-  let touchStartY: number | null = null;
 
   function setActivePane(next: VisualizerPane): void {
     if (onChangePane) {
@@ -184,43 +185,6 @@
       setCurrentIndex(totalSteps - 1);
     }
   }
-
-  function handleTouchStart(event: TouchEvent): void {
-    if (isSideBySide) return;
-    const target = event.target as HTMLElement | null;
-    if (target?.closest('input[type="range"]')) {
-      touchStartX = null;
-      touchStartY = null;
-      return;
-    }
-    const touch = event.touches[0] ?? event.changedTouches[0];
-    if (!touch) return;
-    touchStartX = touch.clientX;
-    touchStartY = touch.clientY;
-  }
-
-  function handleTouchEnd(event: TouchEvent): void {
-    if (isSideBySide || touchStartX === null || touchStartY === null) {
-      touchStartX = null;
-      touchStartY = null;
-      return;
-    }
-    const touch = event.changedTouches[0] ?? event.touches[0];
-    if (!touch) {
-      touchStartX = null;
-      touchStartY = null;
-      return;
-    }
-
-    const dx = touch.clientX - touchStartX;
-    const dy = touch.clientY - touchStartY;
-    touchStartX = null;
-    touchStartY = null;
-
-    if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy)) {
-      setActivePane(dx < 0 ? 'memory' : 'code');
-    }
-  }
 </script>
 
 <section
@@ -238,11 +202,17 @@
           role="group"
           aria-label={$t('visualizer.title')}
         >
+          <span
+            class="pane-thumb"
+            aria-hidden="true"
+            style:transform={`translateX(${activePane === 'memory' ? '100%' : '0%'})`}
+          ></span>
           <button
             type="button"
-            class="pane-toggle-btn touch-target"
+            class="pane-toggle-btn"
             class:is-active={activePane === 'code'}
             aria-pressed={activePane === 'code'}
+            use:pressable={{ mode: 'button' }}
             data-testid="visualizer-pane-code"
             onclick={() => setActivePane('code')}
           >
@@ -250,9 +220,10 @@
           </button>
           <button
             type="button"
-            class="pane-toggle-btn touch-target"
+            class="pane-toggle-btn"
             class:is-active={activePane === 'memory'}
             aria-pressed={activePane === 'memory'}
+            use:pressable={{ mode: 'button' }}
             data-testid="visualizer-pane-memory"
             onclick={() => setActivePane('memory')}
           >
@@ -265,34 +236,18 @@
     </div>
 
     <div class="header-actions">
-      <button
-        type="button"
-        class="trace-btn touch-target"
-        class:is-tracing={tracing}
+      <Button
+        variant="primary"
         disabled={tracing || lang !== 'python'}
-        data-testid="visualizer-trace-btn"
+        loading={tracing}
+        testId="visualizer-trace-btn"
         onclick={() => void onStartTrace()}
       >
-        {#if tracing}
-          <span class="trace-spinner" aria-hidden="true"></span>
-        {:else}
-          <svg
-            width="15"
-            height="15"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2.2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <circle cx="12" cy="12" r="3" />
-            <path d="M3 12h6m6 0h6" />
-          </svg>
+        {#if !tracing}
+          <Icon name="play" size={16} />
         {/if}
         <span>{traceButtonLabel}</span>
-      </button>
+      </Button>
     </div>
   </header>
 
@@ -321,14 +276,13 @@
         </span>
       </div>
       {#if onRetryEngineDownload}
-        <button
-          type="button"
-          class="trace-btn touch-target"
-          data-testid="needs-engine-download-btn"
+        <Button
+          variant="primary"
+          testId="needs-engine-download-btn"
           onclick={() => void onRetryEngineDownload()}
         >
           {$t('consent.needsEngineAction', { name: needsEngine.engineName })}
-        </button>
+        </Button>
       {/if}
     </div>
   {/if}
@@ -356,19 +310,7 @@
   {#if lang !== 'python'}
     <div class="visualizer-empty" data-testid="visualizer-unsupported">
       <div class="empty-icon" aria-hidden="true">
-        <svg
-          width="24"
-          height="24"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.8"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        >
-          <rect x="3" y="4" width="18" height="16" rx="2" />
-          <path d="M7 8h4M7 12h10M7 16h6" />
-        </svg>
+        <Icon name="code" size={24} />
       </div>
       <h3 class="empty-title">{$t('visualizer.unsupportedTitle')}</h3>
       <p class="empty-desc">{$t('visualizer.unsupportedDesc')}</p>
@@ -376,41 +318,25 @@
   {:else if !trace}
     <div class="visualizer-empty" data-testid="visualizer-empty">
       <div class="empty-icon is-accent" aria-hidden="true">
-        <svg
-          width="24"
-          height="24"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.8"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        >
-          <circle cx="6" cy="6" r="3" />
-          <circle cx="18" cy="6" r="3" />
-          <circle cx="18" cy="18" r="3" />
-          <path d="M8.5 7.5L15.5 16.5M9 6h6" />
-        </svg>
+        <Icon name="sliders" size={24} />
       </div>
       <h3 class="empty-title">{$t('visualizer.emptyTitle')}</h3>
       <p class="empty-desc">{$t('visualizer.emptyDesc')}</p>
-      <button
-        type="button"
-        class="empty-cta touch-target"
+      <Button
+        variant="secondary"
         disabled={tracing}
-        data-testid="visualizer-empty-trace-btn"
+        loading={tracing}
+        testId="visualizer-empty-trace-btn"
         onclick={() => void onStartTrace()}
       >
         {traceButtonLabel}
-      </button>
+      </Button>
     </div>
   {:else}
     <div
       class="visualizer-stage"
       role="region"
       aria-label={$t('visualizer.title')}
-      ontouchstart={handleTouchStart}
-      ontouchend={handleTouchEnd}
     >
       {#if isSideBySide}
         <div class="stage-side-by-side">
@@ -477,7 +403,7 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-2);
-    padding: 6px var(--space-3);
+    padding: var(--space-2) var(--space-3);
     background-color: var(--bg-elevated);
     border-bottom: 1px solid var(--border-hairline);
     min-width: 0;
@@ -491,8 +417,8 @@
   }
 
   .visualizer-title {
-    font-size: 0.92rem;
-    font-weight: 650;
+    font-size: var(--text-base);
+    font-weight: var(--weight-semibold);
     color: var(--text-primary);
     white-space: nowrap;
     overflow: hidden;
@@ -500,24 +426,38 @@
   }
 
   .pane-switcher {
+    position: relative;
     display: inline-grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     padding: 2px;
     border-radius: var(--radius-md);
-    background-color: var(--bg-surface-secondary);
-    border: 1px solid var(--border-hairline);
-    gap: 2px;
+    background-color: var(--bg-control);
     min-width: 0;
     max-width: 100%;
   }
 
+  .pane-thumb {
+    position: absolute;
+    top: 2px;
+    bottom: 2px;
+    left: 2px;
+    width: calc(50% - 2px);
+    border-radius: var(--radius-sm);
+    background-color: var(--bg-elevated);
+    box-shadow: var(--shadow-segment);
+    transition: transform var(--duration-fast) var(--ease-out);
+    pointer-events: none;
+  }
+
   .pane-toggle-btn {
+    position: relative;
+    z-index: 1;
     min-height: var(--touch-target);
     min-width: 68px;
-    padding: 0 12px;
-    border-radius: 9px;
-    font-size: 0.82rem;
-    font-weight: 600;
+    padding: 0 var(--space-3);
+    border-radius: var(--radius-sm);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
     color: var(--text-secondary);
     white-space: nowrap;
     overflow: hidden;
@@ -525,9 +465,7 @@
   }
 
   .pane-toggle-btn.is-active {
-    background-color: var(--bg-elevated);
     color: var(--text-primary);
-    box-shadow: var(--shadow-segment);
   }
 
   .header-actions {
@@ -537,53 +475,14 @@
     flex: 0 0 auto;
   }
 
-  .trace-btn {
-    min-height: var(--touch-target);
-    padding: 0 var(--space-3);
-    border-radius: var(--radius-pill);
-    background-color: var(--accent);
-    color: var(--accent-fg);
-    font-size: 0.84rem;
-    font-weight: 650;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    white-space: nowrap;
-  }
-
-  .trace-btn:hover:not(:disabled) {
-    filter: brightness(1.08);
-  }
-
-  .trace-btn.is-tracing {
-    background-color: var(--accent-soft);
-    color: var(--accent);
-  }
-
-  .trace-spinner {
-    width: 14px;
-    height: 14px;
-    border-radius: 50%;
-    border: 2px solid currentColor;
-    border-top-color: transparent;
-    animation: trace-spin 0.8s linear infinite;
-  }
-
-  @keyframes trace-spin {
-    to {
-      transform: rotate(360deg);
-    }
-  }
-
   .install-wrap {
     flex-shrink: 0;
   }
 
   .visualizer-banner {
     flex: 0 0 auto;
-    padding: 8px var(--space-3);
-    font-size: 0.82rem;
+    padding: var(--space-2) var(--space-3);
+    font-size: var(--text-sm);
     line-height: 1.4;
     border-bottom: 1px solid var(--border-hairline);
     overflow-wrap: anywhere;
@@ -628,11 +527,10 @@
   }
 
   .empty-icon {
-    width: 52px;
-    height: 52px;
-    border-radius: var(--radius-lg);
-    background-color: var(--bg-surface-secondary);
-    border: 1px solid var(--border-hairline);
+    width: 48px;
+    height: 48px;
+    border-radius: var(--radius-md);
+    background-color: var(--bg-elevated);
     color: var(--text-secondary);
     display: inline-flex;
     align-items: center;
@@ -641,34 +539,20 @@
 
   .empty-icon.is-accent {
     background-color: var(--accent-soft);
-    border-color: var(--accent-border);
     color: var(--accent);
   }
 
   .empty-title {
-    font-size: 1rem;
-    font-weight: 650;
+    font-size: var(--text-lg);
+    font-weight: var(--weight-semibold);
     color: var(--text-primary);
   }
 
   .empty-desc {
-    max-width: 360px;
-    font-size: 0.875rem;
+    max-width: 340px;
+    font-size: var(--text-sm);
     line-height: 1.5;
     color: var(--text-secondary);
-  }
-
-  .empty-cta {
-    min-height: var(--touch-target);
-    padding: 0 var(--space-4);
-    border-radius: var(--radius-pill);
-    background-color: var(--accent);
-    color: var(--accent-fg);
-    font-size: 0.875rem;
-    font-weight: 650;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
   }
 
   .visualizer-stage {

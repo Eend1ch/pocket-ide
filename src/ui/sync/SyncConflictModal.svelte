@@ -1,7 +1,9 @@
 <script lang="ts">
   import { t } from '../../core/i18n';
   import type { SyncConflict, SyncResolution } from '../../core/sync/types';
+  import Button from '../common/Button.svelte';
   import ModalDialog from '../common/ModalDialog.svelte';
+  import { pressable } from '../common/pressable';
 
   interface Props {
     open: boolean;
@@ -91,6 +93,7 @@
               class:is-selected={selected === 'keep-local'}
               aria-pressed={selected === 'keep-local'}
               disabled={busy}
+              use:pressable={{ mode: 'button', disabled: busy }}
               data-testid={`sync-conflict-keep-local-${conflict.projectId}`}
               onclick={() => selectChoice(conflict.projectId, 'keep-local')}
             >
@@ -102,6 +105,7 @@
               class:is-selected={selected === 'keep-remote'}
               aria-pressed={selected === 'keep-remote'}
               disabled={busy}
+              use:pressable={{ mode: 'button', disabled: busy }}
               data-testid={`sync-conflict-keep-remote-${conflict.projectId}`}
               onclick={() => selectChoice(conflict.projectId, 'keep-remote')}
             >
@@ -113,24 +117,23 @@
     </ul>
 
     <div class="modal-actions">
-      <button
-        type="button"
-        class="secondary-btn"
+      <Button
+        variant="secondary"
         disabled={busy}
-        data-testid="sync-conflict-cancel-btn"
+        testId="sync-conflict-cancel-btn"
         onclick={onCancel}
       >
         {$t('consent.cancelBtn')}
-      </button>
-      <button
-        type="button"
-        class="primary-btn"
+      </Button>
+      <Button
+        variant="primary"
         disabled={busy}
-        data-testid="sync-conflict-apply-btn"
+        loading={busy}
+        testId="sync-conflict-apply-btn"
         onclick={handleSubmit}
       >
         {$t('sync.conflictApplyBtn')}
-      </button>
+      </Button>
     </div>
   </div>
 </ModalDialog>
@@ -144,7 +147,7 @@
 
   .conflict-intro {
     margin: 0;
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
     line-height: 1.45;
     color: var(--text-secondary);
   }
@@ -161,8 +164,7 @@
   .conflict-card {
     padding: var(--space-3);
     border-radius: var(--radius-md);
-    border: 1px solid var(--border-strong);
-    background-color: var(--bg-surface-secondary);
+    background-color: var(--bg-primary);
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
@@ -173,24 +175,24 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: var(--space-2);
   }
 
   .conflict-name {
-    font-size: 0.9375rem;
+    font-size: var(--text-base);
+    font-weight: var(--weight-semibold);
     color: var(--text-primary);
   }
 
   .lww-badge {
     display: inline-flex;
     align-items: center;
-    padding: 3px 9px;
+    padding: var(--space-1) var(--space-2);
     border-radius: var(--radius-pill);
-    background-color: var(--bg-elevated);
-    border: 1px solid var(--border-subtle);
+    background-color: var(--bg-control);
     color: var(--text-secondary);
-    font-size: 0.75rem;
-    font-weight: 600;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-semibold);
   }
 
   .conflict-meta {
@@ -201,14 +203,14 @@
 
   .meta-line {
     margin: 0;
-    font-size: 0.8125rem;
+    font-size: var(--text-sm);
     color: var(--text-secondary);
   }
 
   .choice-row {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 8px;
+    gap: var(--space-2);
     margin-top: 2px;
   }
 
@@ -216,52 +218,28 @@
     min-height: var(--touch-target);
     padding: 0 var(--space-3);
     border-radius: var(--radius-sm);
-    border: 1px solid var(--border-strong);
-    background-color: var(--bg-elevated);
+    background-color: var(--bg-control);
     color: var(--text-primary);
-    font-size: 0.875rem;
-    font-weight: 600;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
     cursor: pointer;
   }
 
   .choice-btn.is-selected {
-    background-color: var(--accent);
-    border-color: var(--accent);
-    color: var(--accent-fg);
+    background-color: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  .choice-btn:disabled {
+    background-color: var(--bg-disabled);
+    color: var(--text-disabled);
+    cursor: not-allowed;
   }
 
   .modal-actions {
     display: flex;
     justify-content: flex-end;
-    gap: 8px;
-    margin-top: 4px;
-  }
-
-  .secondary-btn,
-  .primary-btn {
-    min-height: var(--touch-target);
-    padding: 0 var(--space-4);
-    border-radius: var(--radius-sm);
-    font-size: 0.875rem;
-    font-weight: 600;
-    cursor: pointer;
-  }
-
-  .secondary-btn {
-    border: 1px solid var(--border-strong);
-    background-color: var(--bg-surface-secondary);
-    color: var(--text-primary);
-  }
-
-  .primary-btn {
-    background-color: var(--accent);
-    color: var(--accent-fg);
-  }
-
-  .primary-btn:disabled,
-  .secondary-btn:disabled,
-  .choice-btn:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
+    gap: var(--space-2);
+    margin-top: var(--space-1);
   }
 </style>

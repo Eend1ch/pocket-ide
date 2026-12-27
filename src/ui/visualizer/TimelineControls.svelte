@@ -1,5 +1,7 @@
 <script lang="ts">
   import { t } from '../../core/i18n';
+  import Icon from '../common/Icon.svelte';
+  import { pressable } from '../common/pressable';
 
   interface Props {
     currentIndex: number;
@@ -62,82 +64,50 @@
   <div class="controls-row">
     <button
       type="button"
-      class="timeline-btn touch-target"
+      class="timeline-btn"
       disabled={totalSteps === 0 || clampedIndex <= 0}
       onclick={onStepBack}
+      use:pressable={{ mode: 'button', disabled: totalSteps === 0 || clampedIndex <= 0 }}
       data-testid="trace-step-back"
     >
-      <svg
-        width="15"
-        height="15"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2.2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        aria-hidden="true"
-      >
-        <polyline points="15 18 9 12 15 6" />
-      </svg>
+      <Icon name="arrow-left" size={16} />
       <span class="btn-label">{$t('visualizer.stepBack')}</span>
     </button>
 
     <button
       type="button"
-      class="timeline-btn is-primary touch-target"
+      class="timeline-btn is-primary"
       disabled={totalSteps === 0 || clampedIndex >= maxIndex}
       onclick={onStepForward}
+      use:pressable={{ mode: 'button', disabled: totalSteps === 0 || clampedIndex >= maxIndex }}
       data-testid="trace-step-forward"
     >
       <span class="btn-label">{$t('visualizer.stepForward')}</span>
-      <svg
-        width="15"
-        height="15"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2.2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        aria-hidden="true"
-      >
-        <polyline points="9 18 15 12 9 6" />
-      </svg>
+      <Icon name="arrow-right" size={16} />
     </button>
 
     <button
       type="button"
-      class="timeline-btn touch-target"
+      class="timeline-btn"
       disabled={totalSteps === 0 || clampedIndex >= maxIndex}
       onclick={onNextCall}
+      use:pressable={{ mode: 'button', disabled: totalSteps === 0 || clampedIndex >= maxIndex }}
       data-testid="trace-next-call"
     >
+      <Icon name="step-call" size={16} />
       <span class="btn-label">{$t('visualizer.nextCall')}</span>
     </button>
 
     <button
       type="button"
-      class="timeline-btn touch-target"
+      class="timeline-btn"
       disabled={totalSteps === 0 || clampedIndex >= maxIndex}
       onclick={onToEnd}
+      use:pressable={{ mode: 'button', disabled: totalSteps === 0 || clampedIndex >= maxIndex }}
       data-testid="trace-to-end"
     >
       <span class="btn-label">{$t('visualizer.toEnd')}</span>
-      <svg
-        width="14"
-        height="14"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2.2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        aria-hidden="true"
-      >
-        <polygon points="5 4 15 12 5 20 5 4" />
-        <line x1="19" y1="5" x2="19" y2="19" />
-      </svg>
+      <Icon name="step-end" size={16} />
     </button>
   </div>
 </footer>
@@ -147,8 +117,8 @@
     flex: 0 0 auto;
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding: 8px var(--space-3);
+    gap: var(--space-1);
+    padding: var(--space-2) var(--space-3);
     background-color: var(--bg-elevated);
     border-top: 1px solid var(--border-hairline);
     width: 100%;
@@ -179,13 +149,12 @@
 
   .step-counter {
     flex: 0 0 auto;
-    padding: 4px 10px;
+    padding: var(--space-1) var(--space-2);
     border-radius: var(--radius-pill);
-    background-color: var(--bg-surface-secondary);
-    border: 1px solid var(--border-hairline);
+    background-color: var(--bg-control);
     color: var(--text-secondary);
-    font-size: 0.76rem;
-    font-weight: 600;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
@@ -193,40 +162,42 @@
   .controls-row {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 6px;
+    gap: var(--space-1);
     min-width: 0;
   }
 
   .timeline-btn {
-    min-width: 0;
+    min-width: var(--touch-target);
     min-height: var(--touch-target);
-    padding: 0 8px;
-    border-radius: var(--radius-sm);
+    padding: 0 var(--space-1);
+    border-radius: var(--radius-md);
     background-color: var(--bg-control);
-    border: 1px solid var(--border-hairline);
     color: var(--text-primary);
-    font-size: 0.8rem;
-    font-weight: 600;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-semibold);
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 4px;
+    gap: var(--space-1);
   }
 
-  .timeline-btn:hover:not(:disabled) {
-    background-color: var(--bg-control-hover);
+  @media (hover: hover) and (pointer: fine) {
+    .timeline-btn:hover:not(:disabled) {
+      background-color: var(--bg-control-hover);
+    }
   }
 
   .timeline-btn.is-primary:not(:disabled) {
     background-color: var(--accent-soft);
-    border-color: var(--accent-border);
     color: var(--accent);
   }
 
+  .timeline-btn:disabled {
+    background-color: var(--bg-disabled);
+    color: var(--text-disabled);
+  }
+
   .btn-label {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
     white-space: nowrap;
   }
 </style>

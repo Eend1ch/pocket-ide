@@ -7,6 +7,7 @@
     parseDiagnosticsFromText,
     parseLocationToken,
   } from '../../core/runner/diagnostics';
+  import Button from '../common/Button.svelte';
   import EngineDownloadSkeleton from '../common/EngineDownloadSkeleton.svelte';
   import StdinPrompt from './StdinPrompt.svelte';
 
@@ -157,37 +158,34 @@
     </div>
 
     <div class="topbar-actions">
-      <button
-        type="button"
-        class="toolbar-btn touch-target"
-        class:is-active={stdinPanelOpen}
-        class:has-indicator={hasBufferOrPresets}
-        aria-expanded={stdinPanelOpen}
-        data-testid="console-stdin-toggle"
+      <Button
+        variant={stdinPanelOpen ? 'secondary' : 'quiet'}
+        testId="console-stdin-toggle"
         onclick={toggleStdinPanel}
       >
-        {$t('console.stdinToggle')}
-      </button>
+        <span>{$t('console.stdinToggle')}</span>
+        {#if hasBufferOrPresets}
+          <span class="stdin-dot" aria-hidden="true"></span>
+        {/if}
+      </Button>
 
       {#if running}
-        <button
-          type="button"
-          class="toolbar-btn stop-btn touch-target"
-          data-testid="console-stop-btn"
+        <Button
+          variant="destructive"
+          testId="console-stop-btn"
           onclick={onStop}
         >
           {$t('workspace.stop')}
-        </button>
+        </Button>
       {/if}
 
-      <button
-        type="button"
-        class="toolbar-btn touch-target"
-        data-testid="console-clear-btn"
+      <Button
+        variant="quiet"
+        testId="console-clear-btn"
         onclick={onClear}
       >
         {$t('console.clear')}
-      </button>
+      </Button>
     </div>
   </header>
 
@@ -214,14 +212,13 @@
         </p>
       </div>
       {#if onRetryEngineDownload}
-        <button
-          type="button"
-          class="needs-engine-btn touch-target"
-          data-testid="needs-engine-download-btn"
+        <Button
+          variant="secondary"
+          testId="needs-engine-download-btn"
           onclick={() => void onRetryEngineDownload()}
         >
           {$t('consent.needsEngineAction', { name: needsEngine.engineName })}
-        </button>
+        </Button>
       {/if}
     </div>
   {/if}
@@ -359,25 +356,20 @@
   .status-pill {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    min-height: 28px;
-    padding: 0 10px;
-    border-radius: var(--radius-pill);
-    background-color: var(--bg-surface-secondary);
+    gap: var(--space-2);
     color: var(--text-secondary);
-    font-size: 0.78rem;
-    font-weight: 600;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
   }
 
   .status-pill.is-running {
-    background-color: var(--accent-soft);
     color: var(--accent);
   }
 
   .status-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
+    width: 8px;
+    height: 8px;
+    border-radius: var(--radius-pill);
     background-color: var(--color-emerald-dot);
     flex-shrink: 0;
   }
@@ -401,11 +393,12 @@
     min-height: var(--touch-target);
     min-width: var(--touch-target);
     padding: 0 var(--space-3);
+    border: 0;
     border-radius: var(--radius-pill);
     background-color: var(--color-crimson-soft);
     color: var(--color-crimson);
-    font-size: 0.8125rem;
-    font-weight: 600;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
     display: inline-flex;
     align-items: center;
   }
@@ -413,52 +406,17 @@
   .topbar-actions {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-2);
+    gap: var(--space-1);
     flex-wrap: wrap;
     min-width: 0;
     max-width: 100%;
   }
 
-  .toolbar-btn {
-    min-width: var(--touch-target);
-    min-height: var(--touch-target);
-    padding: 0 var(--space-3);
-    border-radius: var(--radius-sm);
-    background-color: var(--bg-control);
-    border: 1px solid var(--border-hairline);
-    color: var(--text-primary);
-    font-size: 0.84rem;
-    font-weight: 550;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    position: relative;
-  }
-
-  .toolbar-btn:hover {
-    background-color: var(--bg-control-hover);
-  }
-
-  .toolbar-btn.is-active {
-    background-color: var(--accent-soft);
-    border-color: var(--accent);
-    color: var(--accent);
-  }
-
-  .toolbar-btn.has-indicator::after {
-    content: '';
+  .stdin-dot {
     width: 6px;
     height: 6px;
-    border-radius: 50%;
+    border-radius: var(--radius-pill);
     background-color: var(--accent);
-    margin-left: 6px;
-  }
-
-  .toolbar-btn.stop-btn {
-    background-color: transparent;
-    border-color: var(--border-hairline);
-    color: var(--color-crimson);
-    font-weight: 600;
   }
 
   .stdin-drawer {
@@ -474,13 +432,13 @@
   .presets-row {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-1);
   }
 
   .presets-label,
   .buffer-label {
-    font-size: 0.78rem;
-    font-weight: 600;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
     color: var(--text-secondary);
   }
 
@@ -494,26 +452,27 @@
     min-height: var(--touch-target);
     min-width: var(--touch-target);
     padding: 0 var(--space-3);
+    border: 0;
     border-radius: var(--radius-sm);
-    background-color: var(--bg-surface-secondary);
-    border: 1px solid var(--border-hairline);
+    background-color: var(--bg-control);
     color: var(--text-primary);
-    font-size: 0.8rem;
+    font-size: var(--text-xs);
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .preset-chip:hover {
-    background-color: var(--bg-control-hover);
-    border-color: var(--border-strong);
+  @media (hover: hover) {
+    .preset-chip:hover {
+      background-color: var(--bg-control-hover);
+    }
   }
 
   .buffer-field {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-1);
   }
 
   .buffer-textarea {
@@ -524,7 +483,7 @@
     border: 1px solid var(--border-strong);
     background-color: var(--bg-primary);
     color: var(--text-primary);
-    font-size: 16px;
+    font-size: var(--text-input);
     line-height: 1.45;
     resize: vertical;
   }
@@ -538,8 +497,8 @@
     padding: var(--space-3);
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    font-size: 0.875rem;
+    gap: var(--space-1);
+    font-size: var(--text-sm);
     line-height: 1.5;
     -webkit-overflow-scrolling: touch;
   }
@@ -552,15 +511,15 @@
     padding: var(--space-6);
     color: var(--text-muted);
     font-family: var(--font-sans);
-    font-size: 0.92rem;
+    font-size: var(--text-sm);
   }
 
   .console-line {
     white-space: pre-wrap;
     word-break: break-word;
     overflow-wrap: anywhere;
-    padding: 2px 4px;
-    border-radius: 4px;
+    padding: var(--space-1);
+    border-radius: var(--radius-xs);
     user-select: text;
     -webkit-user-select: text;
   }
@@ -572,7 +531,7 @@
   .console-line.stream-stderr {
     color: var(--color-crimson);
     background-color: var(--color-crimson-soft);
-    padding: 4px 8px;
+    padding: var(--space-1) var(--space-2);
   }
 
   .console-line.stream-info {
@@ -590,7 +549,7 @@
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 4px;
+    gap: var(--space-1);
     text-align: left;
     white-space: pre-wrap;
     word-break: break-word;
@@ -615,20 +574,16 @@
     color: var(--accent);
   }
 
-  .diag-line-btn:hover {
-    filter: brightness(1.06);
-  }
-
   .diag-loc-badge {
-    font-size: 0.78rem;
-    font-weight: 700;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-semibold);
     text-decoration: underline;
     text-underline-offset: 2px;
   }
 
   .diag-line-text {
     color: var(--text-primary);
-    font-size: 0.84rem;
+    font-size: var(--text-sm);
     line-height: 1.45;
   }
 
@@ -648,29 +603,25 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--space-1);
   }
 
   .needs-engine-title {
-    font-size: 0.875rem;
-    font-weight: 650;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
     color: var(--text-primary);
   }
 
   .needs-engine-desc {
-    font-size: 0.8125rem;
+    margin: 0;
+    font-size: var(--text-xs);
     line-height: 1.45;
     color: var(--text-secondary);
   }
 
-  .needs-engine-btn {
-    min-height: var(--touch-target);
-    padding: 0 var(--space-3);
-    border-radius: var(--radius-sm);
-    background-color: var(--accent);
-    color: var(--accent-fg);
-    font-size: 0.84375rem;
-    font-weight: 600;
-    flex-shrink: 0;
+  @media (prefers-reduced-motion: reduce) {
+    .status-pill.is-running .status-dot {
+      animation: none;
+    }
   }
 </style>

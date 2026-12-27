@@ -3,8 +3,10 @@
   import { isTranslationKey, t } from '../../core/i18n';
   import { PROJECT_TEMPLATES } from '../../core/projects/templates';
   import type { ProjectTemplate, TemplateId } from '../../core/projects/types';
+  import Button from '../common/Button.svelte';
   import ModalDialog from '../common/ModalDialog.svelte';
-  import { getLangBadgeLabel, getLangTone } from '../common/format';
+  import { getLangBadgeLabel } from '../common/format';
+  import { pressable } from '../common/pressable';
 
   interface Props {
     open: boolean;
@@ -29,6 +31,7 @@
   let nameInput = $state<HTMLInputElement | null>(null);
   let wasOpen = $state(false);
   const nameInputId = `new-project-name-${Math.random().toString(36).slice(2, 9)}`;
+  const formId = `new-project-form-${Math.random().toString(36).slice(2, 9)}`;
 
   $effect(() => {
     if (open && !wasOpen) {
@@ -67,9 +70,10 @@
   variant="sheet"
   maxWidth="560px"
   testId="new-project-modal"
+  hasUnsavedChanges={projectName.trim().length > 0}
   {onClose}
 >
-  <form class="new-project-form" onsubmit={handleSubmit}>
+  <form id={formId} class="new-project-form" onsubmit={handleSubmit}>
     <div class="field">
       <label for={nameInputId} class="field-label">{$t('home.projectName')}</label>
       <input
@@ -91,27 +95,25 @@
 
     <div class="field">
       <span class="field-label">{$t('home.chooseTemplate')}</span>
-      <div class="template-grid" role="radiogroup" aria-label={$t('home.chooseTemplate')}>
+      <div class="template-list" role="radiogroup" aria-label={$t('home.chooseTemplate')}>
         {#each templates as tpl (tpl.id)}
           {@const selected = selectedTemplateId === tpl.id}
-          {@const tone = getLangTone(tpl.lang)}
           <button
             type="button"
-            class="template-card"
+            class="template-row"
             class:is-selected={selected}
             role="radio"
             aria-checked={selected}
             data-testid={`template-${tpl.id}`}
             disabled={busy}
+            use:pressable={{ mode: 'row' }}
             onclick={() => {
               selectedTemplateId = tpl.id;
             }}
           >
             <div class="template-head">
-              <span class="lang-badge tone-{tone} mono">
-                {getLangBadgeLabel(tpl.lang, $t)}
-              </span>
               <span class="template-name">{resolveKey(tpl.nameKey)}</span>
+              <span class="template-lang mono">{getLangBadgeLabel(tpl.lang, $t)}</span>
             </div>
             <p class="template-desc">{resolveKey(tpl.descKey)}</p>
           </button>
@@ -124,27 +126,33 @@
         {errorMessage}
       </p>
     {/if}
+  </form>
 
+  {#snippet footer()}
     <div class="modal-actions">
-      <button
-        type="button"
-        class="btn btn-secondary"
+      <Button
+        variant="secondary"
         disabled={busy}
         onclick={onClose}
-        data-testid="create-project-cancel"
+        testId="create-project-cancel"
       >
         {$t('common.cancel')}
-      </button>
-      <button
-        type="submit"
-        class="btn btn-primary"
+      </Button>
+      <Button
+        variant="primary"
+        type="button"
+        loading={busy}
         disabled={busy}
-        data-testid="create-project-submit"
+        testId="create-project-submit"
+        onclick={() => {
+          const form = document.getElementById(formId) as HTMLFormElement | null;
+          form?.requestSubmit();
+        }}
       >
         {busy ? $t('common.loading') : $t('common.create')}
-      </button>
+      </Button>
     </div>
-  </form>
+  {/snippet}
 </ModalDialog>
 
 <style>
@@ -163,159 +171,110 @@
   }
 
   .field-label {
-    font-size: 0.8125rem;
-    font-weight: 600;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
     color: var(--text-secondary);
   }
 
   .text-input {
     width: 100%;
     min-height: var(--touch-target);
-    padding: 10px var(--space-3);
+    padding: 0 var(--space-3);
     border-radius: var(--radius-sm);
     border: 1px solid var(--border-strong);
-    background-color: var(--bg-surface-secondary);
+    background-color: var(--bg-primary);
     color: var(--text-primary);
-    font-size: 1rem;
+    font-size: var(--text-input);
     line-height: 1.4;
   }
 
-  .text-input:focus {
-    outline: none;
+  .text-input:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 0;
     border-color: var(--accent);
   }
 
-  .template-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-2);
+  .template-list {
+    display: flex;
+    flex-direction: column;
+    border-radius: var(--radius-md);
+    background-color: var(--bg-elevated);
+    overflow: hidden;
   }
 
-  .template-card {
-    min-height: 82px;
-    padding: var(--space-3);
-    border-radius: var(--radius-md);
-    border: 1px solid var(--border-hairline);
-    background-color: var(--bg-surface-secondary);
+  .template-row {
+    width: 100%;
+    min-height: 56px;
+    padding: var(--space-3) var(--space-4);
+    border: 0;
+    border-radius: 0;
+    background: transparent;
     text-align: left;
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    justify-content: flex-start;
-    gap: 6px;
+    justify-content: center;
+    gap: var(--space-1);
     min-width: 0;
   }
 
-  .template-card:hover {
-    background-color: var(--bg-control-hover);
+  .template-row + .template-row {
+    border-top: 1px solid var(--border-hairline);
   }
 
-  .template-card.is-selected {
-    border-color: var(--accent);
+  @media (hover: hover) {
+    .template-row:hover:not(:disabled) {
+      background-color: var(--bg-control);
+    }
+  }
+
+  .template-row.is-selected {
     background-color: var(--accent-soft);
   }
 
   .template-head {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-2);
     width: 100%;
     min-width: 0;
   }
 
-  .lang-badge {
-    display: inline-flex;
-    align-items: center;
-    padding: 2px 7px;
-    border-radius: var(--radius-pill);
-    font-size: 0.7rem;
-    font-weight: 650;
+  .template-lang {
+    font-size: var(--text-xs);
+    font-weight: var(--weight-regular);
+    color: var(--text-muted);
     flex-shrink: 0;
   }
 
-  .lang-badge.tone-blue {
-    background-color: var(--accent-soft);
-    color: var(--accent);
-  }
-
-  .lang-badge.tone-emerald {
-    background-color: var(--color-emerald-soft);
-    color: var(--color-emerald);
-  }
-
-  .lang-badge.tone-amber {
-    background-color: var(--color-amber-soft);
-    color: var(--color-amber);
-  }
-
-  .lang-badge.tone-neutral {
-    background-color: var(--bg-control);
-    color: var(--text-secondary);
-  }
-
   .template-name {
-    font-size: 0.875rem;
-    font-weight: 650;
+    font-size: var(--text-base);
+    font-weight: var(--weight-medium);
     color: var(--text-primary);
     min-width: 0;
     overflow-wrap: anywhere;
   }
 
   .template-desc {
-    font-size: 0.78rem;
+    margin: 0;
+    font-size: var(--text-sm);
     line-height: 1.4;
     color: var(--text-secondary);
     overflow-wrap: anywhere;
   }
 
   .form-error {
-    font-size: 0.8125rem;
+    margin: 0;
+    font-size: var(--text-sm);
     color: var(--color-crimson);
     line-height: 1.4;
   }
 
   .modal-actions {
     display: flex;
-    flex-wrap: wrap;
     justify-content: flex-end;
     gap: var(--space-2);
-    padding-top: var(--space-1);
-  }
-
-  .btn {
-    min-height: var(--touch-target);
-    padding: 0 var(--space-4);
-    border-radius: var(--radius-sm);
-    font-size: 0.9375rem;
-    font-weight: 600;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  .btn-secondary {
-    background-color: var(--bg-control);
-    border: 1px solid var(--border-hairline);
-    color: var(--text-primary);
-  }
-
-  .btn-secondary:hover {
-    background-color: var(--bg-control-hover);
-  }
-
-  .btn-primary {
-    background-color: var(--accent);
-    color: var(--accent-fg);
-  }
-
-  .btn-primary:hover {
-    opacity: 0.92;
-  }
-
-  @media (max-width: 480px) {
-    .template-grid {
-      grid-template-columns: 1fr;
-    }
+    width: 100%;
   }
 </style>
