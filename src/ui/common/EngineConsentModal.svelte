@@ -7,6 +7,7 @@
   import { isTranslationKey, localeStore, t } from '../../core/i18n';
   import Button from './Button.svelte';
   import Checkbox from './Checkbox.svelte';
+  import { formatBytes } from './format';
   import Icon from './Icon.svelte';
   import ModalDialog from './ModalDialog.svelte';
 
@@ -39,9 +40,7 @@
       : first.id;
   });
 
-  const formattedTotalSize = $derived(
-    formatExactDownloadSize(totalBytes, $localeStore),
-  );
+  const formattedTotalSize = $derived(formatBytes(totalBytes, $localeStore));
 
   $effect(() => {
     if (open && !wasOpen) {
@@ -82,8 +81,16 @@
           <span class="consent-item-name" data-testid="consent-engine-name">
             {resolveName(item)}
           </span>
-          <span class="consent-item-size mono" data-testid="consent-engine-size">
-            {formatExactDownloadSize(item.estimatedBytes, $localeStore)}
+          <span class="consent-item-size" data-testid="consent-engine-size">
+            <span class="size-human mono">
+              {formatBytes(item.estimatedBytes, $localeStore)}
+            </span>
+            <details class="size-details">
+              <summary class="size-summary">{$t('common.details')}</summary>
+              <span class="size-exact mono">
+                {formatExactDownloadSize(item.estimatedBytes, $localeStore)}
+              </span>
+            </details>
           </span>
         </li>
       {/each}
@@ -164,7 +171,7 @@
 
   .consent-item {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     justify-content: space-between;
     gap: var(--space-2);
     flex-wrap: wrap;
@@ -177,8 +184,44 @@
   }
 
   .consent-item-size {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: var(--space-1);
+    max-width: 100%;
+  }
+
+  .size-human {
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    color: var(--text-primary);
+  }
+
+  .size-details {
+    text-align: right;
+  }
+
+  .size-summary {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--space-6);
+    list-style: none;
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .size-summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .size-exact {
+    display: block;
+    margin-top: var(--space-1);
     font-size: var(--text-xs);
     color: var(--text-secondary);
+    overflow-wrap: anywhere;
   }
 
   .consent-total-row {

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { t } from '../../core/i18n';
+  import { isTranslationKey, t, type TranslationKey } from '../../core/i18n';
   import { contrastRatio, isValidHexColor, normalizeHexColor } from '../../core/themes/contrast';
   import type {
     ResolvedThemeMode,
@@ -104,7 +104,11 @@
     };
   });
 
-  function formatTokenLabel(key: string): string {
+  function formatTokenLabel(key: ThemeTokenKey): string {
+    const translationKey = `settings.themeToken.${key}`;
+    if (isTranslationKey(translationKey)) {
+      return $t(translationKey as TranslationKey);
+    }
     return key.replace(/([A-Z])/g, ' $1').replace(/^./, (ch) => ch.toUpperCase());
   }
 
@@ -203,7 +207,7 @@
       style:background-color={activeTokens.bgPrimary}
       style:color={activeTokens.textPrimary}
       style:border-color={activeTokens.borderStrong}
-    ><code><span style:color={activeTokens.synComment}># Preview snippet</span>
+    ><code><span style:color={activeTokens.synComment}>{$t('settings.themePreviewComment')}</span>
 <span style:color={activeTokens.synKeyword}>def</span> <span style:color={activeTokens.synFunction}>greet</span>(name):
     count = <span style:color={activeTokens.synNumber}>3</span>
     <span style:color={activeTokens.synKeywordControl}>return</span> <span style:color={activeTokens.synString}>f"Hello, &#123;name&#125;!"</span></code></pre>

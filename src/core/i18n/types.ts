@@ -523,6 +523,45 @@ export interface TranslationDict {
   'search.matchCase': string;
   'search.regexp': string;
   'search.wholeWord': string;
+
+  'console.stdinEofLabel': string;
+  'vault.modePassphrase': string;
+  'vault.modeDevice': string;
+  'settings.themePreviewComment': string;
+  'settings.themeToken.bgPrimary': string;
+  'settings.themeToken.bgElevated': string;
+  'settings.themeToken.bgSurfaceSecondary': string;
+  'settings.themeToken.bgHeader': string;
+  'settings.themeToken.bgControl': string;
+  'settings.themeToken.bgControlHover': string;
+  'settings.themeToken.borderHairline': string;
+  'settings.themeToken.borderStrong': string;
+  'settings.themeToken.textPrimary': string;
+  'settings.themeToken.textSecondary': string;
+  'settings.themeToken.textMuted': string;
+  'settings.themeToken.accent': string;
+  'settings.themeToken.colorEmerald': string;
+  'settings.themeToken.colorAmber': string;
+  'settings.themeToken.colorCrimson': string;
+  'settings.themeToken.editorSelection': string;
+  'settings.themeToken.editorActiveLine': string;
+  'settings.themeToken.editorSelectionMatch': string;
+  'settings.themeToken.editorBracketBg': string;
+  'settings.themeToken.editorBracketOutline': string;
+  'settings.themeToken.editorSnippetBg': string;
+  'settings.themeToken.synComment': string;
+  'settings.themeToken.synVariable': string;
+  'settings.themeToken.synOperator': string;
+  'settings.themeToken.synProperty': string;
+  'settings.themeToken.synKeyword': string;
+  'settings.themeToken.synKeywordControl': string;
+  'settings.themeToken.synString': string;
+  'settings.themeToken.synNumber': string;
+  'settings.themeToken.synMeta': string;
+  'settings.themeToken.synType': string;
+  'settings.themeToken.synFunction': string;
+  'settings.themeToken.synRegexp': string;
+  'settings.themeToken.synInvalid': string;
 }
 
 export type TranslationKey = keyof TranslationDict;

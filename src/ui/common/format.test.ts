@@ -42,10 +42,23 @@ describe('ui/common/format', () => {
     expect(formatted).not.toContain('ago');
   });
 
-  it('formats byte sizes cleanly', () => {
+  it('formats byte sizes cleanly across locales and GB rollover', () => {
     expect(formatBytes(0)).toBe('0 B');
-    expect(formatBytes(512)).toBe('512 B');
-    expect(formatBytes(1536)).toBe('1.5 KB');
-    expect(formatBytes(2 * 1024 * 1024)).toBe('2.0 MB');
+    expect(formatBytes(0, 'en')).toBe('0 B');
+    expect(formatBytes(512, 'en')).toBe('512 B');
+    expect(formatBytes(1536, 'en')).toBe('1.5 KB');
+    expect(formatBytes(2 * 1024 * 1024, 'en')).toBe('2.0 MB');
+    expect(formatBytes(1.5 * 1024 * 1024 * 1024, 'en')).toBe('1.5 GB');
+
+    expect(formatBytes(0, 'ru')).toBe('0 Б');
+    expect(formatBytes(512, 'ru')).toBe('512 Б');
+    expect(formatBytes(1536, 'ru')).toBe('1.5 КБ');
+    expect(formatBytes(2 * 1024 * 1024, 'ru')).toBe('2.0 МБ');
+    expect(formatBytes(2 * 1024 * 1024 * 1024, 'ru')).toBe('2.0 ГБ');
+
+    expect(formatBytes(0, 'uk')).toBe('0 Б');
+    expect(formatBytes(1536, 'uk')).toBe('1.5 КБ');
+    expect(formatBytes(2 * 1024 * 1024, 'uk')).toBe('2.0 МБ');
+    expect(formatBytes(2 * 1024 * 1024 * 1024, 'uk')).toBe('2.0 ГБ');
   });
 });

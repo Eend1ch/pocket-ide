@@ -144,7 +144,12 @@
     {:else if status.unlocked}
       <span class="status-dot is-ready" aria-hidden="true"></span>
       <span class="status-text">
-        {$t('ai.statusReady', { mode: status.mode === 'passphrase' ? 'PBKDF2' : 'Device Key' })}
+        {$t('ai.statusReady', {
+          mode: $t(status.mode === 'passphrase' ? 'vault.modePassphrase' : 'vault.modeDevice'),
+        })}
+        {#if status.mode === 'passphrase'}
+          <span class="sr-only"> (PBKDF2)</span>
+        {/if}
       </span>
     {:else}
       <span class="status-dot is-warn" aria-hidden="true"></span>

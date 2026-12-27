@@ -76,15 +76,23 @@ export function formatRelativeTime(
   }
 }
 
-export function formatBytes(bytes: number): string {
+export function formatBytes(bytes: number, locale: Locale = 'en'): string {
+  const units =
+    locale === 'ru' || locale === 'uk'
+      ? ['Б', 'КБ', 'МБ', 'ГБ']
+      : ['B', 'KB', 'MB', 'GB'];
+
   if (!Number.isFinite(bytes) || bytes <= 0) {
-    return '0 B';
+    return `0 ${units[0]}`;
   }
   if (bytes < 1024) {
-    return `${Math.round(bytes)} B`;
+    return `${Math.round(bytes)} ${units[0]}`;
   }
   if (bytes < 1024 * 1024) {
-    return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / 1024).toFixed(1)} ${units[1]}`;
   }
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  if (bytes < 1024 * 1024 * 1024) {
+    return `${(bytes / (1024 * 1024)).toFixed(1)} ${units[2]}`;
+  }
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} ${units[3]}`;
 }

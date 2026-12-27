@@ -13,7 +13,7 @@
     StorageSummary,
   } from '../../core/engines/manager';
   import type { EngineInstallProgress } from '../../core/engines/types';
-  import { isTranslationKey, t } from '../../core/i18n';
+  import { isTranslationKey, localeStore, t } from '../../core/i18n';
   import type { AppSettings } from '../../core/meta/types';
   import type { Workspace } from '../../core/workspace/types';
   import Button from '../common/Button.svelte';
@@ -94,12 +94,12 @@
     if (!summary) return '';
     if (summary.estimateSupported && summary.quotaBytes > 0) {
       return $t('storage.usedOfQuota', {
-        used: formatBytes(summary.usageBytes),
-        quota: formatBytes(summary.quotaBytes),
+        used: formatBytes(summary.usageBytes, $localeStore),
+        quota: formatBytes(summary.quotaBytes, $localeStore),
       });
     }
     return $t('storage.usedTotal', {
-      used: formatBytes(summary.usageBytes),
+      used: formatBytes(summary.usageBytes, $localeStore),
     });
   });
 
@@ -468,7 +468,7 @@
               <span class="legend-label">{$t('storage.enginesLabel')}</span>
             </span>
             <span class="legend-size mono" data-testid="storage-engines-size">
-              {formatBytes(summary.enginesBytes)}
+              {formatBytes(summary.enginesBytes, $localeStore)}
             </span>
           </li>
           <li class="legend-item">
@@ -477,7 +477,7 @@
               <span class="legend-label">{$t('storage.buildCacheLabel')}</span>
             </span>
             <span class="legend-size mono" data-testid="storage-build-cache-size">
-              {formatBytes(summary.buildCacheBytes)}
+              {formatBytes(summary.buildCacheBytes, $localeStore)}
             </span>
           </li>
           <li class="legend-item">
@@ -486,7 +486,7 @@
               <span class="legend-label">{$t('storage.projectsLabel')}</span>
             </span>
             <span class="legend-size mono" data-testid="storage-projects-size">
-              {formatBytes(summary.projectsBytes)}
+              {formatBytes(summary.projectsBytes, $localeStore)}
             </span>
           </li>
         </ul>
@@ -538,10 +538,10 @@
                 <span class="engine-size mono" data-testid={`engine-size-${engine.id}`}>
                   {#if engine.status === 'not_installed'}
                     {$t('storage.estimatedSize', {
-                      size: formatBytes(engine.estimatedBytes),
+                      size: formatBytes(engine.estimatedBytes, $localeStore),
                     })}
                   {:else}
-                    {formatBytes(engine.sizeBytes)}
+                    {formatBytes(engine.sizeBytes, $localeStore)}
                   {/if}
                 </span>
               </div>
@@ -557,7 +557,7 @@
                 <div class="progress-meta">
                   <span class="progress-label">{$t('storage.installing')}</span>
                   <span class="progress-stats mono">
-                    {formatBytes(activeInstallProgress.loadedBytes)} / {formatBytes(activeInstallProgress.totalBytes)} ({installPct}%)
+                    {formatBytes(activeInstallProgress.loadedBytes, $localeStore)} / {formatBytes(activeInstallProgress.totalBytes, $localeStore)} ({installPct}%)
                   </span>
                 </div>
                 <div
@@ -643,7 +643,7 @@
                   onchange={() => toggleOfflineSelection(engine.id)}
                 />
                 <span class="offline-option-size mono">
-                  {formatBytes(engine.estimatedBytes)}
+                  {formatBytes(engine.estimatedBytes, $localeStore)}
                 </span>
               </div>
             {/each}
@@ -665,7 +665,7 @@
                   {$t('storage.installing')} {getEngineNameById(bundleProgress.currentEngineId)}
                 </span>
                 <span class="progress-stats mono">
-                  {bundleProgress.completedCount}/{bundleProgress.totalCount} · {formatBytes(bundleProgress.loadedBytes)} / {formatBytes(bundleProgress.totalBytes)} ({bundlePct}%)
+                  {bundleProgress.completedCount}/{bundleProgress.totalCount} · {formatBytes(bundleProgress.loadedBytes, $localeStore)} / {formatBytes(bundleProgress.totalBytes, $localeStore)} ({bundlePct}%)
                 </span>
               </div>
               <div
@@ -691,7 +691,7 @@
             <span>{$t('storage.offlineDownloadBtn')}</span>
             {#if selectedEstimatedBytes > 0}
               <span class="btn-size-hint mono">
-                ({formatBytes(selectedEstimatedBytes)})
+                ({formatBytes(selectedEstimatedBytes, $localeStore)})
               </span>
             {/if}
           </Button>

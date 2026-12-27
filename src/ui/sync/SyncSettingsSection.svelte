@@ -330,8 +330,11 @@
         <span class="status-dot is-ready" aria-hidden="true"></span>
         <span class="status-text">
           {$t('sync.statusReady', {
-            mode: tokenStatus.mode === 'passphrase' ? 'PBKDF2' : 'Device Key',
+            mode: $t(tokenStatus.mode === 'passphrase' ? 'vault.modePassphrase' : 'vault.modeDevice'),
           })}
+          {#if tokenStatus.mode === 'passphrase'}
+            <span class="sr-only"> (PBKDF2)</span>
+          {/if}
         </span>
       {:else}
         <span class="status-dot is-warn" aria-hidden="true"></span>

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { t } from '../../core/i18n';
+  import { localeStore, t } from '../../core/i18n';
   import type { ProjectMeta } from '../../core/meta/types';
   import Button from '../common/Button.svelte';
   import ConfirmDialog from '../common/ConfirmDialog.svelte';
@@ -392,7 +392,7 @@
           <span class="entry-name">{node.name}</span>
 
           {#if !isDir}
-            <span class="entry-size mono">{formatBytes(node.size)}</span>
+            <span class="entry-size mono">{formatBytes(node.size, $localeStore)}</span>
           {/if}
         </button>
 

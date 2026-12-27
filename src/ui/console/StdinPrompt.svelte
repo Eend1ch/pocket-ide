@@ -72,6 +72,7 @@
     <Button
       variant="secondary"
       {disabled}
+      ariaLabel={$t('console.stdinEofLabel')}
       onclick={onSendEof}
       testId="stdin-eof-btn"
     >

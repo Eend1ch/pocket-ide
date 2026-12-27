@@ -265,9 +265,11 @@ function createThemeExtension(mode: EditorThemeMode, fontSize: number): Extensio
       },
       '.cm-panel.cm-search': {
         padding: '4px 4px',
+        margin: '0',
         display: 'flex',
         flexDirection: 'column',
         gap: '4px',
+        boxSizing: 'border-box',
         fontFamily: 'var(--font-sans)',
       },
       '.cm-search-row': {
@@ -282,6 +284,8 @@ function createThemeExtension(mode: EditorThemeMode, fontSize: number): Extensio
         flex: '1 1 auto',
         minWidth: '0',
         height: '44px',
+        margin: '0',
+        boxSizing: 'border-box',
         backgroundColor: 'var(--bg-primary)',
         color: 'var(--text-primary)',
         border: '1px solid var(--border-strong)',
@@ -309,7 +313,9 @@ function createThemeExtension(mode: EditorThemeMode, fontSize: number): Extensio
         flex: '0 0 44px',
         width: '44px',
         height: '44px',
+        margin: '0',
         padding: '0',
+        boxSizing: 'border-box',
         border: '0',
         borderRadius: 'var(--radius-sm)',
         backgroundColor: 'transparent',
@@ -318,6 +324,9 @@ function createThemeExtension(mode: EditorThemeMode, fontSize: number): Extensio
         alignItems: 'center',
         justifyContent: 'center',
         cursor: 'pointer',
+      },
+      '.cm-panel.cm-search .cm-search-input, .cm-panel.cm-search .cm-search-icon-btn, .cm-panel.cm-search .cm-search-action-btn, .cm-panel.cm-search .cm-search-chip': {
+        margin: '0',
       },
       '.cm-panel.cm-search [name=close]': {
         position: 'static',
