@@ -100,8 +100,7 @@ button:disabled {
   opacity: 1;
 }
 
-/* List rows override scale to background-only highlight */
-[data-press-row]:active:not(:disabled),
+/* List rows override scale to background-only highlight (driven by pressable.ts delay) */
 [data-press-row].is-pressed:not(:disabled) {
   transform: none;
   opacity: 1;

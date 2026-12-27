@@ -48,6 +48,9 @@
   let dragStartX = 0;
   let dragStartY = 0;
   let dragStartTime = 0;
+  let lastMoveY = 0;
+  let lastMoveTime = 0;
+  let recentVelocity = 0;
   let dragStartedFromHeader = false;
   let dragAxisLocked: 'none' | 'y' | 'cancel' = 'none';
 
@@ -149,16 +152,22 @@
     if (event.pointerType === 'mouse' && event.button !== 0) return;
     if (!canStartDrag(event.target, fromHeader)) return;
 
+    const now = performance.now();
     dragPointerId = event.pointerId;
     dragStartX = event.clientX;
     dragStartY = event.clientY;
-    dragStartTime = performance.now();
+    dragStartTime = now;
+    lastMoveY = event.clientY;
+    lastMoveTime = now;
+    recentVelocity = 0;
     dragStartedFromHeader = fromHeader;
     dragAxisLocked = fromHeader ? 'y' : 'none';
   }
 
   function handlePointerMove(event: PointerEvent): void {
-    if (dragPointerId !== event.pointerId || dragAxisLocked === 'cancel') return;
+    if (dragPointerId === null || dragPointerId !== event.pointerId || dragAxisLocked === 'cancel') {
+      return;
+    }
     const dx = event.clientX - dragStartX;
     const dy = event.clientY - dragStartY;
 
@@ -175,6 +184,14 @@
       dragAxisLocked = 'y';
     }
 
+    const now = performance.now();
+    const dt = now - lastMoveTime;
+    if (dt > 0) {
+      recentVelocity = (event.clientY - lastMoveY) / dt;
+      lastMoveY = event.clientY;
+      lastMoveTime = now;
+    }
+
     if (dy <= 0) {
       dragOffsetY = 0;
       dragging = false;
@@ -187,9 +204,10 @@
   }
 
   function finishDrag(event: PointerEvent): void {
-    if (dragPointerId !== event.pointerId) return;
-    const elapsed = Math.max(1, performance.now() - dragStartTime);
-    const velocity = dragOffsetY / elapsed;
+    if (dragPointerId === null || dragPointerId !== event.pointerId) return;
+    const staleMs = performance.now() - lastMoveTime;
+    const avgVelocity = dragOffsetY / Math.max(1, performance.now() - dragStartTime);
+    const velocity = staleMs < 120 ? recentVelocity : avgVelocity;
     const shouldDismiss =
       dragging &&
       !hasUnsavedChanges &&
@@ -197,18 +215,22 @@
 
     dragPointerId = null;
     dragAxisLocked = 'none';
+    recentVelocity = 0;
     dragging = false;
+    dragOffsetY = 0;
 
     if (shouldDismiss) {
-      dragOffsetY = 0;
       onClose();
-    } else {
-      dragOffsetY = 0;
     }
   }
 </script>
 
-<svelte:window onkeydown={handleKeydown} />
+<svelte:window
+  onkeydown={handleKeydown}
+  onpointermove={handlePointerMove}
+  onpointerup={finishDrag}
+  onpointercancel={finishDrag}
+/>
 
 {#if open}
   <!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -229,9 +251,6 @@
       aria-labelledby={titleId}
       tabindex="-1"
       data-testid={testId}
-      onpointermove={handlePointerMove}
-      onpointerup={finishDrag}
-      onpointercancel={finishDrag}
     >
       {#if variant === 'sheet'}
         <div
