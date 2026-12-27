@@ -188,7 +188,7 @@ persistentTest.describe('Phase 2: Web Live Preview & TypeScript (esbuild-wasm)',
         'ts-infinite-started',
         { timeout: 15_000 },
       );
-      await page.getByTestId('console-stop-btn').click();
+      await page.getByTestId('stop-btn').click();
       await expect(page.getByTestId('console-output')).toContainText(
         'Execution stopped',
       );

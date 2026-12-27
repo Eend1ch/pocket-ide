@@ -171,7 +171,7 @@ int main() {
       await expect(page.getByTestId('console-output')).toContainText('cpp-loop-started', {
         timeout: 30_000,
       });
-      await page.getByTestId('console-stop-btn').click();
+      await page.getByTestId('stop-btn').click();
       await expect(page.getByTestId('console-output')).toContainText('Execution stopped');
       await expect(page.getByTestId('run-btn')).toBeVisible();
 
