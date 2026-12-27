@@ -49,7 +49,7 @@
   import NewProjectModal from './ui/home/NewProjectModal.svelte';
   import type { StarterTemplateId } from './ui/home/StarterCards.svelte';
   import ProjectWorkspace from './ui/project/ProjectWorkspace.svelte';
-  import SettingsSheet from './ui/settings/SettingsSheet.svelte';
+  import SettingsSheet, { type SettingsTab } from './ui/settings/SettingsSheet.svelte';
 
   let workspace = $state.raw<Workspace | null>(null);
   let metaStore = $state.raw<MetaStore | null>(null);
@@ -69,6 +69,7 @@
   let busy = $state(false);
   let newProjectOpen = $state(false);
   let settingsOpen = $state(false);
+  let settingsInitialTab = $state<SettingsTab>('general');
   let perfOverlayOpen = $state(false);
   const versionTapCounter = createTapCounter(5, 2500);
   let statusMessage = $state<string | null>(null);
@@ -176,7 +177,8 @@
     }
   }
 
-  function openSettingsModal(): void {
+  function openSettingsModal(initialTab: SettingsTab = 'general'): void {
+    settingsInitialTab = initialTab;
     if (settingsOpen) return;
     settingsOpen = true;
     pushNav(
@@ -767,7 +769,7 @@
       onExportProject={handleExportProject}
       onExportAll={handleExportAll}
       onImportFiles={handleImportFiles}
-      onOpenSettings={openSettingsModal}
+      onOpenSettings={() => openSettingsModal('general')}
     />
   {/if}
 
@@ -781,6 +783,7 @@
 
   <SettingsSheet
     open={settingsOpen}
+    initialTab={settingsInitialTab}
     {settings}
     {resolvedTheme}
     {engineManager}

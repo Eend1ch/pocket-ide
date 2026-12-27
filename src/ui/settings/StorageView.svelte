@@ -20,6 +20,7 @@
   import EngineConsentModal from '../common/EngineConsentModal.svelte';
   import { formatBytes } from '../common/format';
   import DangerDeleteModal from './DangerDeleteModal.svelte';
+  import { computeStorageBarMetrics } from './storage-metrics';
 
   interface Props {
     engineManager: EngineManager;
@@ -78,42 +79,14 @@
       .reduce((sum, engine) => sum + Math.max(0, engine.estimatedBytes), 0),
   );
 
-  const barMetrics = $derived.by(() => {
-    const enginesBytes = Math.max(0, summary?.enginesBytes ?? 0);
-    const buildCacheBytes = Math.max(0, summary?.buildCacheBytes ?? 0);
-    const projectsBytes = Math.max(0, summary?.projectsBytes ?? 0);
-    const quotaBytes = Math.max(0, summary?.quotaBytes ?? 0);
-    const trackedTotal = enginesBytes + buildCacheBytes + projectsBytes;
-
-    // Use quota scale only when quota is close to tracked usage; otherwise scale
-    // against tracked bytes so engine additions/removals visibly resize the bar.
-    const useQuotaScale =
-      quotaBytes > 0 &&
-      trackedTotal > 0 &&
-      quotaBytes >= trackedTotal &&
-      quotaBytes <= trackedTotal * 4;
-
-    const denominator = Math.max(useQuotaScale ? quotaBytes : trackedTotal, 1);
-    const enginesPct =
-      trackedTotal > 0 ? Math.min(100, (enginesBytes / denominator) * 100) : 0;
-    const cachePct =
-      trackedTotal > 0
-        ? Math.min(100 - enginesPct, (buildCacheBytes / denominator) * 100)
-        : 0;
-    const projectsPct =
-      trackedTotal > 0
-        ? Math.min(100 - enginesPct - cachePct, (projectsBytes / denominator) * 100)
-        : 0;
-
-    return {
-      enginesBytes,
-      buildCacheBytes,
-      projectsBytes,
-      enginesPct,
-      cachePct,
-      projectsPct,
-    };
-  });
+  const barMetrics = $derived(
+    computeStorageBarMetrics({
+      enginesBytes: summary?.enginesBytes ?? 0,
+      buildCacheBytes: summary?.buildCacheBytes ?? 0,
+      projectsBytes: summary?.projectsBytes ?? 0,
+      quotaBytes: summary?.quotaBytes ?? 0,
+    }),
+  );
 
   const usageText = $derived.by(() => {
     if (!summary) return '';

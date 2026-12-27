@@ -67,16 +67,18 @@ button {
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
   user-select: none;
-  transition:
-    background-color var(--duration-fast) var(--ease-ios),
-    color var(--duration-fast) var(--ease-ios),
-    border-color var(--duration-fast) var(--ease-ios),
-    opacity var(--duration-fast) var(--ease-ios);
+  transition: transform var(--duration-fast) var(--ease-ios), opacity var(--duration-fast) var(--ease-ios);
 }
 
 button:disabled {
   cursor: not-allowed;
   opacity: 0.5;
+}
+
+:root[data-theme-switching] *,
+:root[data-theme-switching] *::before,
+:root[data-theme-switching] *::after {
+  transition: none !important;
 }
 
 :focus-visible {

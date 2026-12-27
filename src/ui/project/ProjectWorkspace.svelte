@@ -47,7 +47,9 @@
   import QuickOpenModal from '../files/QuickOpenModal.svelte';
   import type { FileTreeEntry } from '../files/tree';
   import PreviewPane, { type PreviewConsoleEntry } from '../preview/PreviewPane.svelte';
+  import type { SettingsTab } from '../settings/SettingsSheet.svelte';
   import VisualizerView from '../visualizer/VisualizerView.svelte';
+  import { isActiveRunState, resolveFinishedRunState, type RunState } from './run-state';
 
   type WorkspaceTab = 'code' | 'output' | 'preview' | 'memory' | 'ai';
 
@@ -62,7 +64,7 @@
     initialAction?: 'trace' | 'run' | null;
     onInitialActionHandled?: () => void;
     onBackHome: () => void | Promise<void>;
-    onOpenSettings: () => void;
+    onOpenSettings: (tab?: SettingsTab) => void;
     onUpdateSettings: (next: AppSettings) => void | Promise<void>;
     onProjectMetaChange?: (next: ProjectMeta) => void;
   }
@@ -133,13 +135,19 @@
   // Phase 2 runner, console, and preview state
   let consoleLines = $state<ConsoleLine[]>([]);
   let consoleDiagnostics = $state<Diagnostic[]>([]);
-  let running = $state(false);
+  let consoleStdinPanelOpen = $state(false);
+  let consoleScrollTop = $state(0);
+  let runState = $state<RunState>('idle');
+  const running = $derived(isActiveRunState(runState));
+  let runStateTimer: ReturnType<typeof setTimeout> | null = null;
   let waitingForStdin = $state(false);
   let stdinBuffer = $state('');
   let installProgress = $state<EngineInstallProgress | null>(null);
   let previewMounted = $state(false);
   let previewReloadSignal = $state(0);
   let activeTrace = $state<Trace | null>(null);
+  let visualizerActivePane = $state<'code' | 'memory'>('code');
+  let visualizerStepIndex = $state(0);
   let tracing = $state(false);
   let traceError = $state<string | null>(null);
   let traceInstallProgress = $state<EngineInstallProgress | null>(null);
@@ -477,8 +485,29 @@
     return true;
   }
 
+  function clearRunStateTimer(): void {
+    if (runStateTimer !== null) {
+      clearTimeout(runStateTimer);
+      runStateTimer = null;
+    }
+  }
+
+  function flashFinishedRunState(next: RunState): void {
+    clearRunStateTimer();
+    runState = next;
+    if (next === 'done' || next === 'failed') {
+      runStateTimer = setTimeout(() => {
+        runStateTimer = null;
+        if (runState === next) {
+          runState = 'idle';
+        }
+      }, 1800);
+    }
+  }
+
   function stopActiveRun(): void {
     runSeq += 1;
+    clearRunStateTimer();
     finishConsentDialog(false, false);
     if (activeStdinHost) {
       activeStdinHost.abort();
@@ -490,7 +519,7 @@
     }
     installProgress = null;
     waitingForStdin = false;
-    running = false;
+    runState = 'idle';
   }
 
   async function loadProjectState(): Promise<void> {
@@ -499,6 +528,10 @@
     dirtyFilePath = null;
     dirtyText = null;
     activeTrace = null;
+    visualizerActivePane = 'code';
+    visualizerStepIndex = 0;
+    consoleStdinPanelOpen = false;
+    consoleScrollTop = 0;
     traceError = null;
     traceInstallProgress = null;
     needsEngineState = null;
@@ -694,7 +727,7 @@
     }
 
     const currentRun = ++runSeq;
-    running = true;
+    clearRunStateTimer();
     waitingForStdin = false;
     needsEngineState = null;
 
@@ -702,7 +735,7 @@
       if (!(await adapter.isInstalled())) {
         const approved = await ensureEngineDownloadConsent(adapter);
         if (!approved || currentRun !== runSeq) {
-          running = false;
+          runState = 'idle';
           const missing = needsEngineState as NeedsEngineInfo | null;
           if (!approved && missing) {
             appendConsoleLine(
@@ -720,6 +753,7 @@
         }
       }
 
+      runState = 'loading';
       await engineManager?.prepareAdapterForRun(adapter.id);
       if (currentRun !== runSeq) {
         return;
@@ -741,6 +775,7 @@
         return;
       }
       installProgress = null;
+      runState = 'running';
 
       let stdinChannel: StdinHost | undefined;
       if (typeof SharedArrayBuffer !== 'undefined') {
@@ -790,7 +825,7 @@
       activeRunHandle = null;
       activeStdinHost = null;
       waitingForStdin = false;
-      running = false;
+      flashFinishedRunState(resolveFinishedRunState(outcome));
       partialLineIds = { stdout: null, stderr: null };
 
       if (project.lang !== 'web' || outcome.exitCode !== 0 || outcome.stopped) {
@@ -811,7 +846,7 @@
       activeRunHandle = null;
       activeStdinHost = null;
       waitingForStdin = false;
-      running = false;
+      flashFinishedRunState(resolveFinishedRunState({ error: true }));
       const msg = err instanceof Error ? err.message : String(err);
       appendConsoleLine('stderr', msg);
     }
@@ -1258,33 +1293,13 @@
     </div>
 
     <div class="ws-topbar-right">
-      {#if running}
-        <button
-          type="button"
-          class="topbar-stop-btn touch-target"
-          data-testid="topbar-stop-btn"
-          onclick={handleStop}
-        >
-          <svg
-            width="12"
-            height="12"
-            viewBox="0 0 24 24"
-            fill="currentColor"
-            aria-hidden="true"
-          >
-            <rect x="5" y="5" width="14" height="14" rx="2" />
-          </svg>
-          <span>{$t('workspace.stop')}</span>
-        </button>
-      {:else}
-        <span
-          class="save-pill"
-          class:is-saving={saveState !== 'saved'}
-          data-testid="save-status"
-        >
-          {saveState === 'saved' ? $t('workspace.saved') : $t('workspace.saving')}
-        </span>
-      {/if}
+      <span
+        class="save-pill"
+        class:is-saving={saveState !== 'saved'}
+        data-testid="save-status"
+      >
+        {saveState === 'saved' ? $t('workspace.saved') : $t('workspace.saving')}
+      </span>
 
       {#if activeTab === 'code' && activeFile && !isBinaryFile}
         <button
@@ -1318,7 +1333,7 @@
         aria-label={$t('home.settings')}
         title={$t('home.settings')}
         data-testid="workspace-settings-btn"
-        onclick={onOpenSettings}
+        onclick={() => onOpenSettings('general')}
       >
         <svg
           width="19"
@@ -1433,6 +1448,14 @@
           stdinPresets={projectConfig?.stdinPresets ?? []}
           {installProgress}
           needsEngine={needsEngineState}
+          stdinPanelOpen={consoleStdinPanelOpen}
+          initialScrollTop={consoleScrollTop}
+          onChangeStdinPanelOpen={(open) => {
+            consoleStdinPanelOpen = open;
+          }}
+          onScrollTopChange={(top) => {
+            consoleScrollTop = top;
+          }}
           onRetryEngineDownload={handleRun}
           onClear={resetConsoleOutput}
           onStop={handleStop}
@@ -1457,6 +1480,7 @@
           projectId={project.id}
           entryPath={project.lang === 'web' ? projectConfig?.entry || 'index.html' : 'index.html'}
           reloadSignal={previewReloadSignal}
+          active={activeTab === 'preview'}
           onConsoleMessage={handlePreviewConsole}
         />
       </div>
@@ -1472,6 +1496,14 @@
           needsEngine={needsEngineState}
           engineName={$t(adapters[project.lang]?.displayNameKey ?? 'engine.python.name')}
           error={traceError}
+          activePane={visualizerActivePane}
+          currentIndex={visualizerStepIndex}
+          onChangePane={(pane) => {
+            visualizerActivePane = pane;
+          }}
+          onChangeIndex={(idx) => {
+            visualizerStepIndex = idx;
+          }}
           onStartTrace={handleStartTrace}
           onRetryEngineDownload={handleStartTrace}
         />
@@ -1498,7 +1530,7 @@
             onApplyCode={(nextDoc) => {
               handleApplyAiCode(nextDoc);
             }}
-            {onOpenSettings}
+            onOpenSettings={() => onOpenSettings('ai')}
           />
         {/await}
       </div>
@@ -1597,6 +1629,7 @@
         type="button"
         class="run-fab is-stop touch-target"
         data-testid="stop-btn"
+        data-run-state={runState}
         onclick={handleStop}
       >
         <svg
@@ -1614,7 +1647,10 @@
       <button
         type="button"
         class="run-fab touch-target"
+        class:is-done={runState === 'done'}
+        class:is-failed={runState === 'failed'}
         data-testid="run-btn"
+        data-run-state={runState}
         onclick={handleRun}
       >
         <svg
@@ -1784,20 +1820,6 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-
-  .topbar-stop-btn {
-    min-height: var(--touch-target);
-    padding: 0 12px;
-    border-radius: var(--radius-pill);
-    background-color: var(--color-crimson);
-    color: var(--accent-fg);
-    font-size: 0.78rem;
-    font-weight: 650;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    white-space: nowrap;
   }
 
   .save-pill {

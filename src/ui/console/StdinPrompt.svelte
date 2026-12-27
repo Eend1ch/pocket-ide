@@ -106,10 +106,6 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
-    transition:
-      background-color var(--duration-fast) var(--ease-ios),
-      border-color var(--duration-fast) var(--ease-ios),
-      box-shadow var(--duration-fast) var(--ease-ios);
   }
 
   .stdin-prompt-bar.is-waiting {

@@ -68,4 +68,29 @@ describe('SecretVault (WebCrypto AES-GCM / PBKDF2)', () => {
     expect(clean).not.toContain('my-custom-token');
     expect(clean).toBe('Header failed with [REDACTED] and [REDACTED] and [REDACTED]');
   });
+
+  it('notifies subscribers when a secret changes, locks, unlocks, or is deleted', async () => {
+    const vault = new SecretVault({ forceMemory: true });
+    const events: string[] = [];
+    const unsubscribe = vault.onChange((slot) => events.push(slot));
+
+    await vault.setSecret('ai-anthropic', 'sk-ant-test-key-123456', {
+      passphrase: 'pw',
+    });
+    vault.lockSecret('ai-anthropic');
+    await vault.unlockSecret('ai-anthropic', 'pw');
+    await vault.deleteSecret('ai-anthropic');
+    await vault.clearAll();
+    unsubscribe();
+
+    await vault.setSecret('ai-gemini', 'AIzaTestKey1234567890');
+
+    expect(events).toEqual([
+      'ai-anthropic',
+      'ai-anthropic',
+      'ai-anthropic',
+      'ai-anthropic',
+      '*',
+    ]);
+  });
 });

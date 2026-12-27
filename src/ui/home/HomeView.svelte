@@ -382,6 +382,8 @@
                   <button
                     type="button"
                     class="project-card-main"
+                    disabled={busy}
+                    aria-busy={busy}
                     onclick={() => onOpenProject(project)}
                   >
                     <div class="card-top-line">

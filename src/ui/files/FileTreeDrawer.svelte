@@ -1080,7 +1080,7 @@
     flex: 0 0 auto;
     padding: var(--space-3);
     border-top: 1px solid var(--border-hairline);
-    background-color: var(--bg-surface);
+    background-color: var(--bg-elevated);
   }
 
   .close-project-btn {

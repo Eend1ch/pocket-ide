@@ -630,9 +630,6 @@
     border-radius: var(--radius-md);
     box-shadow: var(--shadow-card);
     overflow: hidden;
-    transition:
-      background-color var(--duration-fast) var(--ease-ios),
-      border-color var(--duration-fast) var(--ease-ios);
   }
 
   .mem-card[data-changed='true'] {
@@ -686,7 +683,6 @@
     padding: 5px 10px;
     border-top: 1px solid var(--border-hairline);
     font-size: 0.8rem;
-    transition: background-color var(--duration-fast) var(--ease-ios);
   }
 
   .local-row:first-child,
@@ -804,9 +800,6 @@
     border: 1px solid var(--border-hairline);
     background-color: var(--bg-primary);
     overflow: hidden;
-    transition:
-      background-color var(--duration-fast) var(--ease-ios),
-      border-color var(--duration-fast) var(--ease-ios);
   }
 
   .seq-cell[data-changed='true'] {
@@ -839,7 +832,6 @@
 
   .dict-row {
     border-top: 1px solid var(--border-hairline);
-    transition: background-color var(--duration-fast) var(--ease-ios);
   }
 
   .dict-row:first-child {

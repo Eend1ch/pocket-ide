@@ -132,10 +132,24 @@ export class SecretVault {
   private readonly memKeys = new Map<string, CryptoKey>();
   private readonly memSecrets = new Map<string, StoredSecretRecord>();
   private readonly unlockedPassphraseKeys = new Map<string, CryptoKey>();
+  private readonly changeListeners = new Set<(slot: string) => void>();
 
   constructor(options: SecretVaultOptions = {}) {
     this.dbName = options.dbName ?? SECRETS_DB_NAME;
     this.forceMemory = options.forceMemory ?? false;
+  }
+
+  onChange(listener: (slot: string) => void): () => void {
+    this.changeListeners.add(listener);
+    return () => {
+      this.changeListeners.delete(listener);
+    };
+  }
+
+  private notifyChange(slot: string): void {
+    for (const listener of this.changeListeners) {
+      listener(slot);
+    }
   }
 
   private async open(): Promise<void> {
@@ -248,6 +262,8 @@ export class SecretVault {
       updatedAt,
     });
 
+    this.notifyChange(slot);
+
     return {
       present: true,
       mode,
@@ -292,6 +308,7 @@ export class SecretVault {
         base64ToBytes(record.ciphertextB64),
       );
       this.unlockedPassphraseKeys.set(slot, derived);
+      this.notifyChange(slot);
       return textDecoder.decode(plainBuf);
     } catch {
       throw new SecretVaultError('invalid_passphrase', 'Incorrect passphrase.');
@@ -329,6 +346,7 @@ export class SecretVault {
 
   lockSecret(slot: string): void {
     this.unlockedPassphraseKeys.delete(slot);
+    this.notifyChange(slot);
   }
 
   async deleteSecret(slot: string): Promise<void> {
@@ -337,6 +355,7 @@ export class SecretVault {
     if (this.usingMemory || !this.db) {
       this.memSecrets.delete(slot);
       this.memKeys.delete(slot);
+      this.notifyChange(slot);
       return;
     }
     const tx = this.db.transaction(['secrets', 'keys'], 'readwrite');
@@ -345,6 +364,7 @@ export class SecretVault {
       tx.objectStore('keys').delete(slot),
       tx.done,
     ]);
+    this.notifyChange(slot);
   }
 
   async clearAll(): Promise<void> {
@@ -353,6 +373,7 @@ export class SecretVault {
     if (this.usingMemory || !this.db) {
       this.memSecrets.clear();
       this.memKeys.clear();
+      this.notifyChange('*');
       return;
     }
     const tx = this.db.transaction(['secrets', 'keys'], 'readwrite');
@@ -361,6 +382,7 @@ export class SecretVault {
       tx.objectStore('keys').clear(),
       tx.done,
     ]);
+    this.notifyChange('*');
   }
 }
 

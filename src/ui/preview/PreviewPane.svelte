@@ -19,6 +19,7 @@
     projectId: string;
     entryPath?: string;
     reloadSignal?: number;
+    active?: boolean;
     onConsoleMessage?: (entry: PreviewConsoleEntry) => void;
   }
 
@@ -27,6 +28,7 @@
     projectId,
     entryPath = 'index.html',
     reloadSignal = 0,
+    active = true,
     onConsoleMessage,
   }: Props = $props();
 
@@ -40,6 +42,7 @@
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
   let lastProjectKey: string | undefined;
   let lastReloadSignal: number | undefined;
+  let pendingRefreshWhileHidden = false;
   let existsCheckSeq = 0;
 
   const effectiveEntry = $derived(entryPath.trim() || 'index.html');
@@ -88,6 +91,11 @@
   }
 
   function scheduleDebouncedRefresh(): void {
+    if (!active) {
+      pendingRefreshWhileHidden = true;
+      clearDebounceTimer();
+      return;
+    }
     clearDebounceTimer();
     debounceTimer = setTimeout(() => {
       debounceTimer = null;
@@ -96,9 +104,17 @@
   }
 
   $effect(() => {
+    if (active && pendingRefreshWhileHidden) {
+      pendingRefreshWhileHidden = false;
+      triggerRefresh();
+    }
+  });
+
+  $effect(() => {
     const projectKey = `${projectId}\0${effectiveEntry}`;
     if (lastProjectKey !== projectKey) {
       lastProjectKey = projectKey;
+      pendingRefreshWhileHidden = false;
       clearDebounceTimer();
       entryExists = true;
       isLoading = true;
@@ -110,7 +126,11 @@
   $effect(() => {
     const currentSignal = reloadSignal;
     if (lastReloadSignal !== undefined && currentSignal !== lastReloadSignal) {
-      triggerRefresh();
+      if (active) {
+        triggerRefresh();
+      } else {
+        pendingRefreshWhileHidden = true;
+      }
     }
     lastReloadSignal = currentSignal;
   });

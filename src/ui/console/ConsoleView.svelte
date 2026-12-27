@@ -32,6 +32,10 @@
     stdinPresets?: string[];
     installProgress?: EngineInstallProgress | null;
     needsEngine?: NeedsEngineInfo | null;
+    stdinPanelOpen?: boolean;
+    initialScrollTop?: number;
+    onChangeStdinPanelOpen?: (open: boolean) => void;
+    onScrollTopChange?: (scrollTop: number) => void;
     onRetryEngineDownload?: () => void | Promise<void>;
     onClear: () => void;
     onStop: () => void;
@@ -50,6 +54,10 @@
     stdinPresets = [],
     installProgress = null,
     needsEngine = null,
+    stdinPanelOpen: controlledStdinOpen,
+    initialScrollTop = 0,
+    onChangeStdinPanelOpen,
+    onScrollTopChange,
     onRetryEngineDownload,
     onClear,
     onStop,
@@ -59,9 +67,20 @@
     onSendEof,
   }: Props = $props();
 
-  let stdinPanelOpen = $state(false);
+  let localStdinPanelOpen = $state(false);
+  const stdinPanelOpen = $derived(controlledStdinOpen ?? localStdinPanelOpen);
   let outputEl = $state<HTMLDivElement | null>(null);
   let stickToBottom = $state(true);
+  let restoredScroll = false;
+
+  function toggleStdinPanel(): void {
+    const next = !stdinPanelOpen;
+    if (onChangeStdinPanelOpen) {
+      onChangeStdinPanelOpen(next);
+    } else {
+      localStdinPanelOpen = next;
+    }
+  }
 
   const hasBufferOrPresets = $derived(
     stdinBuffer.length > 0 || stdinPresets.length > 0,
@@ -81,14 +100,26 @@
 
   function handleOutputScroll(): void {
     if (!outputEl) return;
+    onScrollTopChange?.(outputEl.scrollTop);
     const distanceFromBottom =
       outputEl.scrollHeight - outputEl.scrollTop - outputEl.clientHeight;
     stickToBottom = distanceFromBottom <= 32;
   }
 
   $effect(() => {
+    if (outputEl && !restoredScroll) {
+      restoredScroll = true;
+      if (initialScrollTop > 0) {
+        outputEl.scrollTop = initialScrollTop;
+        const dist = outputEl.scrollHeight - outputEl.scrollTop - outputEl.clientHeight;
+        stickToBottom = dist <= 32;
+      }
+    }
+  });
+
+  $effect(() => {
     const _count = lines.length;
-    if (_count >= 0 && stickToBottom && outputEl) {
+    if (_count >= 0 && stickToBottom && outputEl && restoredScroll) {
       void tick().then(() => {
         if (outputEl && stickToBottom) {
           outputEl.scrollTop = outputEl.scrollHeight;
@@ -133,9 +164,7 @@
         class:has-indicator={hasBufferOrPresets}
         aria-expanded={stdinPanelOpen}
         data-testid="console-stdin-toggle"
-        onclick={() => {
-          stdinPanelOpen = !stdinPanelOpen;
-        }}
+        onclick={toggleStdinPanel}
       >
         {$t('console.stdinToggle')}
       </button>
@@ -243,7 +272,7 @@
   >
     {#if lines.length === 0 && diagnostics.length === 0}
       <div class="console-empty" data-testid="console-empty">
-        <p>{$t('console.empty')}</p>
+        <p>{running ? $t('console.running') : $t('console.empty')}</p>
       </div>
     {:else}
       {#each lines as line (line.id)}
@@ -426,10 +455,10 @@
   }
 
   .toolbar-btn.stop-btn {
-    background-color: var(--color-crimson-soft);
-    border-color: var(--color-crimson);
+    background-color: transparent;
+    border-color: var(--border-hairline);
     color: var(--color-crimson);
-    font-weight: 650;
+    font-weight: 600;
   }
 
   .stdin-drawer {

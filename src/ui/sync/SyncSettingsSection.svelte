@@ -457,16 +457,18 @@
       type="button"
       class="primary-btn"
       disabled={busy || !ownerInput.trim() || !repoInput.trim() || (!tokenInput.trim() && !tokenStatus.present)}
+      aria-busy={busy}
       data-testid="sync-save-btn"
       onclick={handleSaveConfig}
     >
-      {$t('sync.saveBtn')}
+      {busy ? $t('common.loading') : $t('sync.saveBtn')}
     </button>
 
     <button
       type="button"
       class="secondary-btn"
       disabled={busy || !tokenStatus.present || !tokenStatus.unlocked || !ownerInput.trim() || !repoInput.trim()}
+      aria-busy={busy}
       data-testid="sync-test-btn"
       onclick={handleTestConnection}
     >
@@ -477,6 +479,7 @@
       type="button"
       class="primary-btn"
       disabled={busy || !workspace || !metaStore || !tokenStatus.present || !tokenStatus.unlocked || !ownerInput.trim() || !repoInput.trim()}
+      aria-busy={busy}
       data-testid="sync-now-btn"
       onclick={() => void executeSync()}
     >

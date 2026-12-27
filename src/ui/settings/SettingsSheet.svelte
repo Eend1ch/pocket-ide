@@ -20,8 +20,11 @@
   import StorageView from './StorageView.svelte';
   import ThemePicker from './ThemePicker.svelte';
 
+  export type SettingsTab = 'general' | 'storage' | 'ai' | 'sync';
+
   interface Props {
     open: boolean;
+    initialTab?: SettingsTab;
     settings: AppSettings;
     resolvedTheme?: 'dark' | 'light';
     onClose: () => void;
@@ -38,6 +41,7 @@
 
   let {
     open,
+    initialTab = 'general',
     settings,
     resolvedTheme,
     onClose,
@@ -68,7 +72,7 @@
   const MIN_TRACE_STEPS = 10;
   const MAX_TRACE_STEPS = 200_000;
 
-  let activeTab = $state<'general' | 'storage' | 'ai' | 'sync'>('general');
+  let activeTab = $state<SettingsTab>('general');
   let wasOpen = $state(false);
   const fontRangeId = `settings-font-size-${Math.random().toString(36).slice(2, 9)}`;
   const traceLimitId = `settings-trace-max-steps-${Math.random().toString(36).slice(2, 9)}`;
@@ -76,7 +80,7 @@
   $effect(() => {
     if (open && !wasOpen) {
       wasOpen = true;
-      activeTab = 'general';
+      activeTab = initialTab;
     } else if (!open && wasOpen) {
       wasOpen = false;
     }

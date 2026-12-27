@@ -22,6 +22,10 @@
     needsEngine?: NeedsEngineInfo | null;
     engineName?: string;
     error?: string | null;
+    activePane?: VisualizerPane;
+    currentIndex?: number;
+    onChangePane?: (pane: VisualizerPane) => void;
+    onChangeIndex?: (idx: number) => void;
     onStartTrace: () => void | Promise<void>;
     onRetryEngineDownload?: () => void | Promise<void>;
   }
@@ -34,6 +38,10 @@
     needsEngine = null,
     engineName,
     error = null,
+    activePane: controlledPane,
+    currentIndex: controlledIndex,
+    onChangePane,
+    onChangeIndex,
     onStartTrace,
     onRetryEngineDownload,
   }: Props = $props();
@@ -44,13 +52,32 @@
   let containerWidth = $state(
     typeof window !== 'undefined' ? window.innerWidth : 390,
   );
-  let activePane = $state<VisualizerPane>('code');
-  let currentIndex = $state(0);
+  let localActivePane = $state<VisualizerPane>('code');
+  let localCurrentIndex = $state(0);
+
+  const activePane = $derived<VisualizerPane>(controlledPane ?? localActivePane);
+  const currentIndex = $derived<number>(controlledIndex ?? localCurrentIndex);
 
   let lastTrace: Trace | null | undefined = undefined;
   let resizeObserver: ResizeObserver | null = null;
   let touchStartX: number | null = null;
   let touchStartY: number | null = null;
+
+  function setActivePane(next: VisualizerPane): void {
+    if (onChangePane) {
+      onChangePane(next);
+    } else {
+      localActivePane = next;
+    }
+  }
+
+  function setCurrentIndex(next: number): void {
+    if (onChangeIndex) {
+      onChangeIndex(next);
+    } else {
+      localCurrentIndex = next;
+    }
+  }
 
   const isSideBySide = $derived(containerWidth >= SIDE_BY_SIDE_BREAKPOINT);
   const steps = $derived(trace?.steps ?? []);
@@ -77,9 +104,13 @@
   );
 
   $effect(() => {
+    if (lastTrace === undefined) {
+      lastTrace = trace;
+      return;
+    }
     if (trace !== lastTrace) {
       lastTrace = trace;
-      currentIndex = 0;
+      setCurrentIndex(0);
     }
   });
 
@@ -125,18 +156,18 @@
 
   function handleChangeIndex(idx: number): void {
     if (totalSteps === 0) return;
-    currentIndex = Math.max(0, Math.min(totalSteps - 1, Math.round(idx)));
+    setCurrentIndex(Math.max(0, Math.min(totalSteps - 1, Math.round(idx))));
   }
 
   function handleStepBack(): void {
     if (safeIndex > 0) {
-      currentIndex = safeIndex - 1;
+      setCurrentIndex(safeIndex - 1);
     }
   }
 
   function handleStepForward(): void {
     if (safeIndex < totalSteps - 1) {
-      currentIndex = safeIndex + 1;
+      setCurrentIndex(safeIndex + 1);
     }
   }
 
@@ -144,13 +175,13 @@
     if (totalSteps === 0) return;
     const nextIdx = findNextCallStep(steps, safeIndex);
     if (nextIdx >= 0 && nextIdx < totalSteps) {
-      currentIndex = nextIdx;
+      setCurrentIndex(nextIdx);
     }
   }
 
   function handleToEnd(): void {
     if (totalSteps > 0) {
-      currentIndex = totalSteps - 1;
+      setCurrentIndex(totalSteps - 1);
     }
   }
 
@@ -187,7 +218,7 @@
     touchStartY = null;
 
     if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy)) {
-      activePane = dx < 0 ? 'memory' : 'code';
+      setActivePane(dx < 0 ? 'memory' : 'code');
     }
   }
 </script>
@@ -213,9 +244,7 @@
             class:is-active={activePane === 'code'}
             aria-pressed={activePane === 'code'}
             data-testid="visualizer-pane-code"
-            onclick={() => {
-              activePane = 'code';
-            }}
+            onclick={() => setActivePane('code')}
           >
             {$t('visualizer.pane.code')}
           </button>
@@ -225,9 +254,7 @@
             class:is-active={activePane === 'memory'}
             aria-pressed={activePane === 'memory'}
             data-testid="visualizer-pane-memory"
-            onclick={() => {
-              activePane = 'memory';
-            }}
+            onclick={() => setActivePane('memory')}
           >
             {$t('visualizer.pane.memory')}
           </button>

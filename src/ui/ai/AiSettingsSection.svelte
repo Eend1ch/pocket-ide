@@ -244,10 +244,11 @@
         type="button"
         class="primary-btn"
         disabled={busy || !apiKeyInput.trim()}
+        aria-busy={busy}
         data-testid="ai-save-key-btn"
         onclick={handleSaveKey}
       >
-        {$t('ai.saveKeyBtn')}
+        {busy ? $t('common.loading') : $t('ai.saveKeyBtn')}
       </button>
 
       {#if status.present}
@@ -255,6 +256,7 @@
           type="button"
           class="danger-btn"
           disabled={busy}
+          aria-busy={busy}
           data-testid="ai-delete-key-btn"
           onclick={handleDeleteKey}
         >

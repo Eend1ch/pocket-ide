@@ -79,7 +79,7 @@
   let abortController: AbortController | null = null;
 
   const attachment = $derived<AiContextAttachment | null>(
-    filePath
+    active && filePath
       ? prepareSafeAttachment({
           path: filePath,
           lang,
@@ -94,10 +94,16 @@
   }
 
   $effect(() => {
-    void slot;
-    if (active) {
+    const activeSlot = slot;
+    const isActive = active;
+    if (isActive) {
       void refreshKeyStatus();
     }
+    return vault.onChange((changedSlot) => {
+      if (isActive && (changedSlot === activeSlot || changedSlot === '*')) {
+        void refreshKeyStatus();
+      }
+    });
   });
 
   onDestroy(() => {

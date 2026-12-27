@@ -55,9 +55,10 @@
         class:btn-primary={!destructive}
         onclick={handleConfirm}
         disabled={busy}
+        aria-busy={busy}
         data-testid={`${testId}-submit`}
       >
-        {confirmLabel ?? $t('common.confirm')}
+        {busy ? $t('common.loading') : (confirmLabel ?? $t('common.confirm'))}
       </button>
     </div>
   </div>

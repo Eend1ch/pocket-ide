@@ -221,6 +221,7 @@ export function applyThemeToDocument(
 
   if (typeof document !== 'undefined') {
     const root = document.documentElement;
+    root.setAttribute('data-theme-switching', 'true');
     if (modePreference === 'system') {
       root.removeAttribute('data-theme');
     } else {
@@ -230,6 +231,14 @@ export function applyThemeToDocument(
     root.style.colorScheme = resolvedMode;
     for (const [cssVar, value] of Object.entries(activeVars)) {
       root.style.setProperty(cssVar, value);
+    }
+    void root.offsetHeight;
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => {
+        root.removeAttribute('data-theme-switching');
+      });
+    } else {
+      root.removeAttribute('data-theme-switching');
     }
   }
 
