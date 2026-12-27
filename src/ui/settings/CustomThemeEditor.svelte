@@ -432,13 +432,13 @@
 
   .editor-actions {
     position: sticky;
-    bottom: 0;
+    bottom: calc(var(--space-4) * -1);
     z-index: 2;
     display: flex;
     justify-content: flex-end;
     gap: var(--space-2);
-    padding: var(--space-3);
-    margin: var(--space-2) calc(var(--space-3) * -1) calc(var(--space-3) * -1);
+    padding: var(--space-3) var(--space-4) var(--space-4);
+    margin: var(--space-2) calc(var(--space-4) * -1) calc(var(--space-4) * -1);
     background-color: var(--bg-elevated);
     border-top: 1px solid var(--border-hairline);
     border-radius: 0 0 var(--radius-md) var(--radius-md);

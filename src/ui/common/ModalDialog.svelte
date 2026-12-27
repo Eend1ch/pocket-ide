@@ -43,6 +43,7 @@
 
   // Sheet drag-to-dismiss state (Decision 10)
   let dragging = $state(false);
+  let entering = $state(false);
   let dragOffsetY = $state(0);
   let dragPointerId: number | null = null;
   let dragStartX = 0;
@@ -68,6 +69,7 @@
   $effect(() => {
     if (open && !wasOpen) {
       wasOpen = true;
+      entering = true;
       dragOffsetY = 0;
       dragging = false;
       previouslyFocused =
@@ -87,6 +89,7 @@
       });
     } else if (!open && wasOpen) {
       wasOpen = false;
+      entering = false;
       dragOffsetY = 0;
       dragging = false;
       const toRestore = previouslyFocused;
@@ -243,6 +246,7 @@
     <div
       bind:this={panelEl}
       class="modal-panel variant-{variant}"
+      class:is-entering={entering}
       class:is-dragging={dragging}
       style:max-width={maxWidth}
       style:transform={dragOffsetY > 0 ? `translateY(${dragOffsetY}px)` : undefined}
@@ -251,6 +255,11 @@
       aria-labelledby={titleId}
       tabindex="-1"
       data-testid={testId}
+      onanimationend={(e) => {
+        if (e.target === e.currentTarget) {
+          entering = false;
+        }
+      }}
     >
       {#if variant === 'sheet'}
         <div
@@ -347,11 +356,11 @@
     transition: transform var(--duration-sheet) var(--ease-out);
   }
 
-  .modal-panel.variant-dialog {
+  .modal-panel.variant-dialog.is-entering {
     animation: dialog-pop-in var(--duration-sheet) var(--ease-out);
   }
 
-  .modal-panel.variant-sheet {
+  .modal-panel.variant-sheet.is-entering {
     animation: sheet-slide-in var(--duration-sheet) var(--ease-out);
   }
 

@@ -905,8 +905,24 @@
 
   @media (max-height: 700px) {
     .stdout-preview {
-      max-height: 56px;
-      padding: var(--space-1) var(--space-3);
+      flex-direction: row;
+      align-items: center;
+      gap: var(--space-2);
+      max-height: none;
+      padding: var(--space-2) var(--space-3);
+      overflow: hidden;
+    }
+
+    .stdout-preview .stdout-label {
+      flex-shrink: 0;
+    }
+
+    .stdout-preview .stdout-content {
+      min-width: 0;
+      flex: 1 1 auto;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
   }
 

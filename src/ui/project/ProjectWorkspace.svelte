@@ -1404,6 +1404,7 @@
           lines={consoleLines}
           diagnostics={consoleDiagnostics}
           {running}
+          failed={runState === 'failed'}
           {waitingForStdin}
           {stdinBuffer}
           stdinPresets={projectConfig?.stdinPresets ?? []}

@@ -249,10 +249,10 @@ export const ru: TranslationDict = {
   'console.stdinPresets': 'Заготовки',
   'console.stdinBufferLabel': 'Строки для ввода заранее',
   'console.stdinBufferPlaceholder': 'Введите строки, которые программа получит по очереди...',
-  'console.stdinPromptPlaceholder': 'Строка ввода...',
+  'console.stdinPromptPlaceholder': 'Ввод...',
   'console.stdinSend': 'Отправить',
   'console.stdinEof': 'Конец',
-  'console.stdinWaiting': 'Программа ждёт ввод...',
+  'console.stdinWaiting': 'Программа ждёт ввода...',
   'console.stdinActiveHint': 'Программа приостановлена в ожидании строки ввода',
   'console.diagnosticsCount': 'Проблем: {count}',
 
@@ -399,7 +399,7 @@ export const ru: TranslationDict = {
   'settings.themeCustomBadge': 'Своя',
 
   'templates.pythonVisualizer.name': 'Демо памяти Python',
-  'templates.pythonVisualizer.desc': 'Связный список и общие ссылки для пошагового разбора',
+  'templates.pythonVisualizer.desc': 'Связный список и общие ссылки для пошагового разбора.',
   'home.lastOpenedAt': 'Открыт {time}',
   'home.sortedByRecent': 'Сначала недавние',
   'home.importExisting': 'Импорт проекта или файлов',

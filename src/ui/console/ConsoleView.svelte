@@ -28,6 +28,7 @@
     lines: ConsoleLine[];
     diagnostics?: Diagnostic[];
     running?: boolean;
+    failed?: boolean;
     waitingForStdin?: boolean;
     stdinBuffer?: string;
     stdinPresets?: string[];
@@ -50,6 +51,7 @@
     lines,
     diagnostics = [],
     running = false,
+    failed = false,
     waitingForStdin = false,
     stdinBuffer = '',
     stdinPresets = [],
@@ -67,6 +69,8 @@
     onSubmitStdinLine,
     onSendEof,
   }: Props = $props();
+
+  const hasError = $derived(!running && (failed || diagnostics.length > 0));
 
   let localStdinPanelOpen = $state(false);
   const stdinPanelOpen = $derived(controlledStdinOpen ?? localStdinPanelOpen);
@@ -136,10 +140,19 @@
       <span
         class="status-pill"
         class:is-running={running}
+        class:is-error={hasError}
         data-testid="console-status-badge"
       >
         <span class="status-dot" aria-hidden="true"></span>
-        <span>{running ? $t('console.running') : $t('console.idle')}</span>
+        <span>
+          {#if running}
+            {$t('console.running')}
+          {:else if hasError}
+            {$t('common.error')}
+          {:else}
+            {$t('console.idle')}
+          {/if}
+        </span>
       </span>
 
       {#if diagnostics.length > 0}
@@ -324,15 +337,16 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-    padding: var(--space-2) var(--space-3);
+    flex-wrap: nowrap;
+    gap: var(--space-1);
+    padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
     background-color: var(--bg-elevated);
     border-bottom: 1px solid var(--border-hairline);
     flex-shrink: 0;
     width: 100%;
     max-width: 100%;
     min-width: 0;
+    overflow-x: auto;
   }
 
   .topbar-status {
@@ -340,7 +354,7 @@
     align-items: center;
     gap: var(--space-2);
     min-width: 0;
-    flex-wrap: wrap;
+    flex-shrink: 0;
   }
 
   .status-pill {
@@ -350,10 +364,15 @@
     color: var(--text-secondary);
     font-size: var(--text-sm);
     font-weight: var(--weight-medium);
+    white-space: nowrap;
   }
 
   .status-pill.is-running {
     color: var(--accent);
+  }
+
+  .status-pill.is-error {
+    color: var(--color-crimson);
   }
 
   .status-dot {
@@ -369,6 +388,10 @@
     animation: pulse-dot 1.1s ease-in-out infinite;
   }
 
+  .status-pill.is-error .status-dot {
+    background-color: var(--color-crimson-dot);
+  }
+
   @keyframes pulse-dot {
     0%,
     100% {
@@ -381,8 +404,7 @@
 
   .diag-count-pill {
     min-height: var(--touch-target);
-    min-width: var(--touch-target);
-    padding: 0 var(--space-3);
+    padding: 0 var(--space-2);
     border: 0;
     border-radius: var(--radius-pill);
     background-color: var(--color-crimson-soft);
@@ -391,15 +413,15 @@
     font-weight: var(--weight-medium);
     display: inline-flex;
     align-items: center;
+    white-space: nowrap;
   }
 
   .topbar-actions {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-1);
-    flex-wrap: wrap;
+    gap: 0;
+    flex-shrink: 0;
     min-width: 0;
-    max-width: 100%;
   }
 
   .stdin-dot {
@@ -505,10 +527,11 @@
   }
 
   .console-line {
+    flex-shrink: 0;
     white-space: pre-wrap;
     word-break: break-word;
     overflow-wrap: anywhere;
-    padding: var(--space-1);
+    padding: 2px var(--space-1);
     border-radius: var(--radius-xs);
     user-select: text;
     -webkit-user-select: text;
@@ -520,8 +543,7 @@
 
   .console-line.stream-stderr {
     color: var(--color-crimson);
-    background-color: var(--color-crimson-soft);
-    padding: var(--space-1) var(--space-2);
+    padding: 2px var(--space-1);
   }
 
   .console-line.stream-info {
@@ -529,12 +551,14 @@
   }
 
   .diag-line-btn {
+    flex-shrink: 0;
     width: 100%;
     min-width: var(--touch-target);
     min-height: var(--touch-target);
     padding: var(--space-2) var(--space-3);
     border-radius: var(--radius-sm);
-    border: 1px solid var(--border-hairline);
+    border: 0;
+    border-left: 2px solid var(--border-strong);
     background-color: var(--bg-elevated);
     display: flex;
     flex-direction: column;
@@ -547,19 +571,19 @@
   }
 
   .diag-line-btn.severity-error {
-    border-color: var(--crimson-border);
+    border-left-color: var(--color-crimson);
     background-color: var(--color-crimson-soft);
     color: var(--color-crimson);
   }
 
   .diag-line-btn.severity-warning {
-    border-color: var(--amber-border);
+    border-left-color: var(--color-amber);
     background-color: var(--color-amber-soft);
     color: var(--color-amber);
   }
 
   .diag-line-btn.severity-info {
-    border-color: var(--border-hairline);
+    border-left-color: var(--accent);
     background-color: var(--accent-soft);
     color: var(--accent);
   }

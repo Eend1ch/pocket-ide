@@ -470,6 +470,14 @@
           onClose();
         }
       }}
+      ontouchcancel={(e) => {
+        const el = e.currentTarget as HTMLDivElement;
+        delete el.dataset.swipeX;
+        delete el.dataset.swipeY;
+        delete el.dataset.swiping;
+        el.style.transition = '';
+        el.style.transform = '';
+      }}
     >
       <header class="drawer-header">
         <div class="drawer-title-wrap">

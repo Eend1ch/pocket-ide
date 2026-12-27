@@ -90,7 +90,8 @@ export function createQuietSearchPanel(view: EditorView): Panel {
   const counter = document.createElement('span');
   counter.className = 'cm-search-counter';
   counter.setAttribute('aria-live', 'polite');
-  counter.textContent = '0/0';
+  counter.textContent = '';
+  counter.hidden = true;
 
   const prevBtn = document.createElement('button');
   prevBtn.type = 'button';
@@ -109,7 +110,7 @@ export function createQuietSearchPanel(view: EditorView): Panel {
   expandBtn.className = 'cm-search-icon-btn';
   expandBtn.setAttribute('data-testid', 'search-expand-btn');
   expandBtn.setAttribute('aria-expanded', 'false');
-  const expandIcon = createIcon('M12 5v14M5 12h14', 16);
+  const expandIcon = createIcon('M4 8h8M16 8h4M14 6v4M4 16h4M12 16h8M10 14v4', 16);
   expandBtn.appendChild(expandIcon);
 
   const closeBtn = document.createElement('button');
@@ -217,10 +218,16 @@ export function createQuietSearchPanel(view: EditorView): Panel {
     wordBtn.classList.toggle('is-active', query.wholeWord);
 
     const stats = computeMatchStats(view, query);
-    counter.textContent =
-      stats.total === 0
-        ? '0/0'
-        : `${stats.current}/${stats.total}${stats.capped ? '+' : ''}`;
+    if (!query.search) {
+      counter.textContent = '';
+      counter.hidden = true;
+    } else {
+      counter.hidden = false;
+      counter.textContent =
+        stats.total === 0
+          ? '0/0'
+          : `${stats.current}/${stats.total}${stats.capped ? '+' : ''}`;
+    }
   }
 
   function commitQuery(partial: Partial<{

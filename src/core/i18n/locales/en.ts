@@ -249,7 +249,7 @@ export const en: TranslationDict = {
   'console.stdinPresets': 'Presets',
   'console.stdinBufferLabel': 'Preset input lines',
   'console.stdinBufferPlaceholder': 'Type lines to send when the program asks for input...',
-  'console.stdinPromptPlaceholder': 'Input line...',
+  'console.stdinPromptPlaceholder': 'Input...',
   'console.stdinSend': 'Send',
   'console.stdinEof': 'End',
   'console.stdinWaiting': 'Program is waiting for input...',
@@ -398,7 +398,7 @@ export const en: TranslationDict = {
   'settings.themeCustomBadge': 'Custom',
 
   'templates.pythonVisualizer.name': 'Python memory demo',
-  'templates.pythonVisualizer.desc': 'Linked list and shared references ready to step through',
+  'templates.pythonVisualizer.desc': 'Linked list and shared references ready to step through.',
   'home.lastOpenedAt': 'Opened {time}',
   'home.sortedByRecent': 'Last opened first',
   'home.importExisting': 'Import project or files',

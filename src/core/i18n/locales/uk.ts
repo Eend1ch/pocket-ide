@@ -249,7 +249,7 @@ export const uk: TranslationDict = {
   'console.stdinPresets': 'Заготовки',
   'console.stdinBufferLabel': 'Рядки для вводу заздалегідь',
   'console.stdinBufferPlaceholder': 'Введіть рядки, які програма отримає по черзі...',
-  'console.stdinPromptPlaceholder': 'Рядок вводу...',
+  'console.stdinPromptPlaceholder': 'Ввід...',
   'console.stdinSend': 'Надіслати',
   'console.stdinEof': 'Кінець',
   'console.stdinWaiting': 'Програма чекає на ввід...',
@@ -399,7 +399,7 @@ export const uk: TranslationDict = {
   'settings.themeCustomBadge': 'Власна',
 
   'templates.pythonVisualizer.name': 'Демо пам’яті Python',
-  'templates.pythonVisualizer.desc': 'Зв’язаний список і спільні посилання для покрокового розбору',
+  'templates.pythonVisualizer.desc': 'Зв’язаний список і спільні посилання для покрокового розбору.',
   'home.lastOpenedAt': 'Відкрито {time}',
   'home.sortedByRecent': 'Спочатку нещодавні',
   'home.importExisting': 'Імпортувати проєкт або файли',

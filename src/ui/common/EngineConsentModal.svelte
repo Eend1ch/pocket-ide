@@ -204,12 +204,24 @@
   .size-summary {
     display: inline-flex;
     align-items: center;
+    gap: var(--space-1);
     min-height: var(--space-6);
     list-style: none;
     font-size: var(--text-xs);
     color: var(--text-muted);
     cursor: pointer;
     user-select: none;
+  }
+
+  .size-summary::after {
+    content: '›';
+    font-size: var(--text-sm);
+    line-height: 1;
+    transition: transform var(--duration-fast) var(--ease-out);
+  }
+
+  .size-details[open] .size-summary::after {
+    transform: rotate(90deg);
   }
 
   .size-summary::-webkit-details-marker {
