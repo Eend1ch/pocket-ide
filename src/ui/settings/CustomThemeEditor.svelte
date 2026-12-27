@@ -322,7 +322,7 @@
     gap: var(--space-1);
     padding: var(--space-1);
     border-radius: var(--radius-md);
-    background-color: var(--bg-control);
+    background-color: var(--bg-primary);
   }
 
   .variant-btn {
@@ -336,7 +336,7 @@
   }
 
   .variant-btn.is-active {
-    background-color: var(--bg-elevated);
+    background-color: var(--bg-control);
     color: var(--text-primary);
     font-weight: var(--weight-semibold);
   }

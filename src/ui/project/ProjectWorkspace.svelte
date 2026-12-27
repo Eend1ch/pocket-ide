@@ -142,6 +142,7 @@
   let runState = $state<RunState>('idle');
   const running = $derived(isActiveRunState(runState));
   let runStateTimer: ReturnType<typeof setTimeout> | null = null;
+  let lastRunFailed = $state(false);
   let waitingForStdin = $state(false);
   let stdinBuffer = $state('');
   let installProgress = $state<EngineInstallProgress | null>(null);
@@ -315,6 +316,7 @@
     consoleLines = [];
     consoleDiagnostics = [];
     partialLineIds = { stdout: null, stderr: null };
+    lastRunFailed = false;
   }
 
   function recordDiagnostic(diag: Diagnostic): void {
@@ -497,6 +499,7 @@
   function flashFinishedRunState(next: RunState): void {
     clearRunStateTimer();
     runState = next;
+    lastRunFailed = next === 'failed';
     if (next === 'done' || next === 'failed') {
       runStateTimer = setTimeout(() => {
         runStateTimer = null;
@@ -521,6 +524,7 @@
     }
     installProgress = null;
     waitingForStdin = false;
+    lastRunFailed = false;
     runState = 'idle';
   }
 
@@ -1404,7 +1408,7 @@
           lines={consoleLines}
           diagnostics={consoleDiagnostics}
           {running}
-          failed={runState === 'failed'}
+          failed={runState === 'failed' || lastRunFailed}
           {waitingForStdin}
           {stdinBuffer}
           stdinPresets={projectConfig?.stdinPresets ?? []}

@@ -202,6 +202,7 @@
     }
 
     dragging = true;
+    entering = false;
     // Rubber-band resist if unsaved input exists so accidental swipes cannot lose data.
     dragOffsetY = hasUnsavedChanges ? Math.min(48, dy * 0.25) : dy;
   }

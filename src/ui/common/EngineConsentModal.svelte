@@ -205,7 +205,7 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-1);
-    min-height: var(--space-6);
+    min-height: var(--touch-target);
     list-style: none;
     font-size: var(--text-xs);
     color: var(--text-muted);
