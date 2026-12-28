@@ -2,11 +2,13 @@
   import { onDestroy, onMount, tick } from 'svelte';
   import { t } from '../../core/i18n';
   import Icon from '../common/Icon.svelte';
+  import { createHoldRepeater, type HoldRepeater } from '../common/hold-repeat';
   import {
     SNIPPET_KINDS,
     getSnippetPreview,
     type SnippetKind,
   } from '../editor/snippets';
+  import { PointerTapTracker, TrackpadDragTracker } from './gestures';
   import {
     getSymbolsForLang,
     type SymbolButton,
@@ -20,7 +22,9 @@
     hasNextTabstop?: boolean;
     keyboardOpen?: boolean;
     keyboardInset?: number;
+    overlayBottomPx?: number;
     onInsertSymbol?: (insert: string) => void;
+    onBackspace?: () => void;
     onMoveCursor?: (dir: 'left' | 'right' | 'up' | 'down') => void;
     onUndo?: () => void;
     onRedo?: () => void;
@@ -42,7 +46,9 @@
     hasNextTabstop = false,
     keyboardOpen = false,
     keyboardInset = 0,
+    overlayBottomPx = 0,
     onInsertSymbol,
+    onBackspace,
     onMoveCursor,
     onUndo,
     onRedo,
@@ -58,7 +64,7 @@
   }: Props = $props();
 
   const LONG_PRESS_MS = 380;
-  const DRAG_CANCEL_PX = 6;
+  const SYNTHETIC_CLICK_GUARD_MS = 400;
 
   interface VariantPickerState {
     anchorCenterX: number;
@@ -67,18 +73,40 @@
   }
 
   let barEl: HTMLElement | null = $state(null);
+  let stripEl: HTMLDivElement | null = $state(null);
   let variantPickerEl: HTMLDivElement | null = $state(null);
   let snippetMenuOpen = $state(false);
   let variantPicker = $state<VariantPickerState | null>(null);
   let variantPickerLeft = $state(8);
+  let trackpadActive = $state(false);
+  let forceSymbolsOverSelection = $state(false);
+
+  const showSelectionLayer = $derived(
+    selectionVisible && (!visible || !forceSymbolsOverSelection),
+  );
+  const barVisible = $derived(visible || selectionVisible);
+
+  const tapTracker = new PointerTapTracker();
+  const trackpad = new TrackpadDragTracker();
 
   let longPressTimer: ReturnType<typeof setTimeout> | null = null;
-  let longPressTriggered = false;
-  let dragCancelled = false;
-  let activePointerId: number | null = null;
-  let pointerStartX = 0;
-  let pointerStartY = 0;
+  let activeLongPressPointerId: number | null = null;
   let pressedKeyEl: HTMLElement | null = null;
+  let lastPointerHandledAt = 0;
+  let activeRepeater: HoldRepeater | null = null;
+  let activeRepeatPointerId: number | null = null;
+
+  const symbols = $derived(getSymbolsForLang(lang));
+
+  $effect(() => {
+    if (!selectionVisible) {
+      forceSymbolsOverSelection = false;
+    }
+  });
+
+  function currentScrollLeft(): number {
+    return stripEl?.scrollLeft ?? 0;
+  }
 
   function setPressedKey(el: HTMLElement | null): void {
     if (pressedKeyEl && pressedKeyEl !== el) {
@@ -90,6 +118,22 @@
     }
   }
 
+  function clearLongPressTimer(): void {
+    if (longPressTimer !== null) {
+      clearTimeout(longPressTimer);
+      longPressTimer = null;
+    }
+    activeLongPressPointerId = null;
+  }
+
+  function stopRepeater(): void {
+    if (activeRepeater) {
+      activeRepeater.stop();
+      activeRepeater = null;
+    }
+    activeRepeatPointerId = null;
+  }
+
   function handleStripPointerDown(event: PointerEvent): void {
     const target = event.target as HTMLElement | null;
     const btn = target?.closest<HTMLElement>('.key-btn');
@@ -99,17 +143,25 @@
   }
 
   function handleStripScroll(): void {
-    dragCancelled = true;
-    clearLongPressTimer();
-    setPressedKey(null);
-  }
-
-  const symbols = $derived(getSymbolsForLang(lang));
-
-  function clearLongPressTimer(): void {
-    if (longPressTimer !== null) {
-      clearTimeout(longPressTimer);
-      longPressTimer = null;
+    // Only mark currently-active pointers that scrolled past their own startScrollLeft.
+    // A clean tap started right after scrolling gets a fresh pointer entry and always fires.
+    const movedIds = tapTracker.markScrolled(currentScrollLeft());
+    if (movedIds.length > 0) {
+      if (
+        activeLongPressPointerId !== null &&
+        movedIds.includes(activeLongPressPointerId)
+      ) {
+        clearLongPressTimer();
+      }
+      if (
+        activeRepeatPointerId !== null &&
+        movedIds.includes(activeRepeatPointerId)
+      ) {
+        stopRepeater();
+      }
+      setPressedKey(null);
+    } else if (!trackpad.isActive()) {
+      setPressedKey(null);
     }
   }
 
@@ -130,14 +182,20 @@
     event.preventDefault();
   }
 
+  function markPointerHandled(): void {
+    lastPointerHandledAt = Date.now();
+  }
+
+  function wasJustHandledByPointer(): boolean {
+    return Date.now() - lastPointerHandledAt < SYNTHETIC_CLICK_GUARD_MS;
+  }
+
   function handleSymbolPointerDown(event: PointerEvent, btn: SymbolButton): void {
     clearLongPressTimer();
+    stopRepeater();
 
-    longPressTriggered = false;
-    dragCancelled = false;
-    activePointerId = event.pointerId;
-    pointerStartX = event.clientX;
-    pointerStartY = event.clientY;
+    const pointerId = event.pointerId;
+    tapTracker.begin(pointerId, event.clientX, event.clientY, currentScrollLeft());
 
     if (!btn.variants || btn.variants.length === 0) {
       return;
@@ -145,12 +203,15 @@
 
     const target = event.currentTarget as HTMLElement | null;
     const variants = btn.variants;
+    activeLongPressPointerId = pointerId;
 
     longPressTimer = setTimeout(() => {
       longPressTimer = null;
-      if (dragCancelled || !target) return;
-
-      longPressTriggered = true;
+      activeLongPressPointerId = null;
+      if (!tapTracker.isActive(pointerId) || tapTracker.isMoved(pointerId) || !target) {
+        return;
+      }
+      tapTracker.markConsumed(pointerId);
       snippetMenuOpen = false;
       const rect = target.getBoundingClientRect();
       variantPicker = {
@@ -163,49 +224,158 @@
   }
 
   function handleSymbolPointerMove(event: PointerEvent): void {
-    if (activePointerId !== event.pointerId) return;
-    const dist = Math.hypot(
-      event.clientX - pointerStartX,
-      event.clientY - pointerStartY,
+    const moved = tapTracker.move(
+      event.pointerId,
+      event.clientX,
+      event.clientY,
+      currentScrollLeft(),
     );
-    if (dist > DRAG_CANCEL_PX) {
-      dragCancelled = true;
-      clearLongPressTimer();
+    if (moved) {
+      if (activeLongPressPointerId === event.pointerId) {
+        clearLongPressTimer();
+      }
+      if (activeRepeatPointerId === event.pointerId) {
+        stopRepeater();
+      }
       setPressedKey(null);
     }
   }
 
-  function handleSymbolPointerUp(event: PointerEvent): void {
-    if (activePointerId === event.pointerId) {
-      activePointerId = null;
+  function handleSymbolPointerUp(event: PointerEvent, btn: SymbolButton): void {
+    if (activeLongPressPointerId === event.pointerId) {
+      clearLongPressTimer();
     }
-    clearLongPressTimer();
+    const result = tapTracker.end(
+      event.pointerId,
+      event.clientX,
+      event.clientY,
+      currentScrollLeft(),
+    );
     setPressedKey(null);
+    if (result === 'tap') {
+      markPointerHandled();
+      variantPicker = null;
+      snippetMenuOpen = false;
+      onInsertSymbol?.(btn.insert);
+    } else if (result === 'scroll' || result === 'consumed') {
+      markPointerHandled();
+    }
   }
 
-  function handleSymbolPointerCancel(): void {
-    activePointerId = null;
-    dragCancelled = true;
-    clearLongPressTimer();
+  function handleSymbolPointerCancel(event: PointerEvent): void {
+    if (activeLongPressPointerId === event.pointerId) {
+      clearLongPressTimer();
+    }
+    tapTracker.cancel(event.pointerId);
     setPressedKey(null);
   }
 
   function handleSymbolClick(btn: SymbolButton): void {
-    clearLongPressTimer();
-    if (longPressTriggered || dragCancelled) {
-      longPressTriggered = false;
-      dragCancelled = false;
-      return;
-    }
+    if (wasJustHandledByPointer()) return;
     variantPicker = null;
     snippetMenuOpen = false;
     onInsertSymbol?.(btn.insert);
   }
 
+  function handleRepeatKeyPointerDown(event: PointerEvent, action: () => void): void {
+    clearLongPressTimer();
+    stopRepeater();
+
+    const pointerId = event.pointerId;
+    tapTracker.begin(pointerId, event.clientX, event.clientY, currentScrollLeft());
+    activeRepeatPointerId = pointerId;
+    activeRepeater = createHoldRepeater({
+      initialDelayMs: 380,
+      fireOnDown: false,
+      onFire: () => {
+        if (!tapTracker.isActive(pointerId) || tapTracker.isMoved(pointerId)) {
+          stopRepeater();
+          return;
+        }
+        tapTracker.markConsumed(pointerId);
+        action();
+      },
+    });
+    activeRepeater.start();
+  }
+
+  function handleRepeatKeyPointerUp(event: PointerEvent, action: () => void): void {
+    if (activeRepeatPointerId === event.pointerId) {
+      stopRepeater();
+    }
+    const result = tapTracker.end(
+      event.pointerId,
+      event.clientX,
+      event.clientY,
+      currentScrollLeft(),
+    );
+    setPressedKey(null);
+    if (result === 'tap') {
+      markPointerHandled();
+      action();
+    } else {
+      markPointerHandled();
+    }
+  }
+
+  function handleRepeatKeyPointerCancel(event: PointerEvent): void {
+    if (activeRepeatPointerId === event.pointerId) {
+      stopRepeater();
+    }
+    tapTracker.cancel(event.pointerId);
+    setPressedKey(null);
+  }
+
+  function handleRepeatKeyClick(action: () => void): void {
+    if (wasJustHandledByPointer()) return;
+    action();
+  }
+
+  function handleTrackpadPointerDown(event: PointerEvent): void {
+    event.preventDefault();
+    stopRepeater();
+    clearLongPressTimer();
+    const target = event.currentTarget as HTMLElement | null;
+    try {
+      target?.setPointerCapture?.(event.pointerId);
+    } catch {
+      // Ignore synthetic events that lack pointer capture state.
+    }
+    trackpad.begin(event.pointerId, event.clientX, event.clientY);
+    trackpadActive = true;
+  }
+
+  function handleTrackpadPointerMove(event: PointerEvent): void {
+    if (!trackpad.isActive()) return;
+    event.preventDefault();
+    const { dxSteps, dySteps } = trackpad.move(
+      event.pointerId,
+      event.clientX,
+      event.clientY,
+    );
+    const hCount = Math.abs(dxSteps);
+    for (let i = 0; i < hCount; i += 1) {
+      onMoveCursor?.(dxSteps > 0 ? 'right' : 'left');
+    }
+    const vCount = Math.abs(dySteps);
+    for (let i = 0; i < vCount; i += 1) {
+      onMoveCursor?.(dySteps > 0 ? 'down' : 'up');
+    }
+  }
+
+  function handleTrackpadPointerEnd(event: PointerEvent): void {
+    const target = event.currentTarget as HTMLElement | null;
+    try {
+      target?.releasePointerCapture?.(event.pointerId);
+    } catch {
+      // Ignore.
+    }
+    trackpad.end(event.pointerId);
+    trackpadActive = false;
+  }
+
   function handleSelectVariant(variant: SymbolVariant): void {
     variantPicker = null;
-    longPressTriggered = false;
-    dragCancelled = false;
     onInsertSymbol?.(variant.insert);
   }
 
@@ -260,22 +430,23 @@
 
   onDestroy(() => {
     clearLongPressTimer();
+    stopRepeater();
+    tapTracker.cancel();
     setPressedKey(null);
   });
 
   $effect(() => {
     if (!visible) {
       clearLongPressTimer();
+      stopRepeater();
       snippetMenuOpen = false;
       variantPicker = null;
-      longPressTriggered = false;
-      dragCancelled = false;
     }
   });
 </script>
 
-{#if visible || selectionVisible}
-  {#if visible && variantPicker}
+{#if barVisible}
+  {#if visible && !showSelectionLayer && variantPicker}
     <div
       class="variant-picker"
       bind:this={variantPickerEl}
@@ -302,13 +473,18 @@
   <div
     class="accessory-bar"
     class:is-docked-above-keyboard={keyboardOpen}
+    class:is-overlay-above-bottom={!keyboardOpen && !visible && selectionVisible}
     bind:this={barEl}
     role="toolbar"
     aria-label={$t('workspace.tabs.code')}
     data-testid="accessory-bar"
-    style:bottom={keyboardOpen ? `${keyboardInset}px` : undefined}
+    style:bottom={keyboardOpen
+      ? `${keyboardInset}px`
+      : !visible && selectionVisible
+        ? `${overlayBottomPx}px`
+        : undefined}
   >
-    {#if visible && snippetMenuOpen}
+    {#if visible && !showSelectionLayer && snippetMenuOpen}
       <div
         class="snippet-popover"
         role="menu"
@@ -332,8 +508,30 @@
       </div>
     {/if}
 
-    {#if selectionVisible}
-      <div class="selection-strip" role="toolbar" data-testid="selection-strip">
+    <div class="accessory-row-stack">
+      <div
+        class="accessory-layer selection-layer"
+        class:is-layer-active={showSelectionLayer}
+        aria-hidden={!showSelectionLayer}
+        role="toolbar"
+        data-testid="selection-strip"
+      >
+        {#if visible}
+          <button
+            type="button"
+            class="sel-icon-btn"
+            tabindex={showSelectionLayer ? -1 : -1}
+            aria-label={$t('accessory.showSymbols')}
+            title={$t('accessory.showSymbols')}
+            data-testid="selection-show-symbols"
+            onmousedown={preventToolbarFocusLoss}
+            onclick={() => {
+              forceSymbolsOverSelection = true;
+            }}
+          >
+            <Icon name="code" size={16} />
+          </button>
+        {/if}
         <button
           type="button"
           class="sel-btn"
@@ -395,165 +593,224 @@
           {$t('editor.sel.moveDown')}
         </button>
       </div>
-    {/if}
 
-    {#if visible}
-      <div class="accessory-main-row">
+      {#if visible}
         <div
-          class="accessory-strip"
-          role="group"
-          aria-label={$t('settings.accessoryMode')}
-          data-testid="accessory-symbol-strip"
-          onpointerdown={handleStripPointerDown}
-          onscroll={handleStripScroll}
+          class="accessory-layer accessory-main-row"
+          class:is-layer-active={!showSelectionLayer}
+          aria-hidden={showSelectionLayer}
         >
-          <button
-            type="button"
-            class="key-btn icon-btn"
-            tabindex="-1"
-            aria-label={$t('accessory.undo')}
-            title={$t('accessory.undo')}
-            data-testid="accessory-undo"
-            onmousedown={preventToolbarFocusLoss}
-            onclick={() => onUndo?.()}
+          <div
+            bind:this={stripEl}
+            class="accessory-strip"
+            role="group"
+            aria-label={$t('settings.accessoryMode')}
+            data-testid="accessory-symbol-strip"
+            onpointerdown={handleStripPointerDown}
+            onscroll={handleStripScroll}
           >
-            <Icon name="undo" size={16} />
-          </button>
-
-          <button
-            type="button"
-            class="key-btn icon-btn"
-            tabindex="-1"
-            aria-label={$t('accessory.redo')}
-            title={$t('accessory.redo')}
-            data-testid="accessory-redo"
-            onmousedown={preventToolbarFocusLoss}
-            onclick={() => onRedo?.()}
-          >
-            <Icon name="redo" size={16} />
-          </button>
-
-          {#each symbols as btn (btn.label)}
             <button
               type="button"
-              class="key-btn symbol-btn mono"
-              class:has-variants={Boolean(btn.variants?.length)}
-              class:is-tab={btn.label === 'Tab'}
+              class="key-btn icon-btn"
               tabindex="-1"
-              aria-label={btn.label === 'Tab' ? $t('accessory.tab') : btn.label}
-              data-symbol={btn.label}
+              aria-label={$t('accessory.undo')}
+              title={$t('accessory.undo')}
+              data-testid="accessory-undo"
               onmousedown={preventToolbarFocusLoss}
-              onpointerdown={(e) => handleSymbolPointerDown(e, btn)}
+              onpointerdown={(e) => handleRepeatKeyPointerDown(e, () => onUndo?.())}
               onpointermove={handleSymbolPointerMove}
-              onpointerup={handleSymbolPointerUp}
-              onpointercancel={handleSymbolPointerCancel}
-              onclick={() => handleSymbolClick(btn)}
+              onpointerup={(e) => handleRepeatKeyPointerUp(e, () => onUndo?.())}
+              onpointercancel={handleRepeatKeyPointerCancel}
+              onclick={() => handleRepeatKeyClick(() => onUndo?.())}
             >
-              <span>{btn.label === 'Tab' ? $t('accessory.tab') : btn.label}</span>
-              {#if btn.variants?.length}
-                <span class="variant-dot" aria-hidden="true"></span>
-              {/if}
+              <Icon name="undo" size={16} />
             </button>
-          {/each}
 
-          <button
-            type="button"
-            class="key-btn icon-btn"
-            tabindex="-1"
-            aria-label={$t('accessory.arrowLeft')}
-            data-testid="accessory-left"
-            onmousedown={preventToolbarFocusLoss}
-            onclick={() => onMoveCursor?.('left')}
-          >
-            <Icon name="arrow-left" size={16} />
-          </button>
-
-          <button
-            type="button"
-            class="key-btn icon-btn"
-            tabindex="-1"
-            aria-label={$t('accessory.arrowUp')}
-            data-testid="accessory-up"
-            onmousedown={preventToolbarFocusLoss}
-            onclick={() => onMoveCursor?.('up')}
-          >
-            <Icon name="arrow-up" size={16} />
-          </button>
-
-          <button
-            type="button"
-            class="key-btn icon-btn"
-            tabindex="-1"
-            aria-label={$t('accessory.arrowDown')}
-            data-testid="accessory-down"
-            onmousedown={preventToolbarFocusLoss}
-            onclick={() => onMoveCursor?.('down')}
-          >
-            <Icon name="arrow-down" size={16} />
-          </button>
-
-          <button
-            type="button"
-            class="key-btn icon-btn"
-            tabindex="-1"
-            aria-label={$t('accessory.arrowRight')}
-            data-testid="accessory-right"
-            onmousedown={preventToolbarFocusLoss}
-            onclick={() => onMoveCursor?.('right')}
-          >
-            <Icon name="arrow-right" size={16} />
-          </button>
-
-          <button
-            type="button"
-            class="key-btn snippets-btn"
-            class:is-open={snippetMenuOpen}
-            tabindex="-1"
-            aria-label={$t('accessory.snippets')}
-            aria-expanded={snippetMenuOpen}
-            aria-haspopup="menu"
-            data-testid="accessory-snippets"
-            onmousedown={preventToolbarFocusLoss}
-            onclick={toggleSnippetMenu}
-          >
-            <Icon name="code" size={16} />
-            <span class="snippets-label">{$t('accessory.snippets')}</span>
-          </button>
-
-          {#if hasNextTabstop}
             <button
               type="button"
-              class="key-btn next-btn"
+              class="key-btn icon-btn"
               tabindex="-1"
-              aria-label={$t('accessory.next')}
-              data-testid="accessory-next"
+              aria-label={$t('accessory.redo')}
+              title={$t('accessory.redo')}
+              data-testid="accessory-redo"
               onmousedown={preventToolbarFocusLoss}
-              onclick={() => onNextTabstop?.()}
+              onclick={() => onRedo?.()}
             >
-              <span>{$t('accessory.next')}</span>
-              <Icon name="arrow-right" size={14} />
+              <Icon name="redo" size={16} />
             </button>
+
+            <button
+              type="button"
+              class="key-btn icon-btn"
+              tabindex="-1"
+              aria-label={$t('accessory.backspace')}
+              title={$t('accessory.backspace')}
+              data-testid="accessory-backspace"
+              onmousedown={preventToolbarFocusLoss}
+              onpointerdown={(e) => handleRepeatKeyPointerDown(e, () => onBackspace?.())}
+              onpointermove={handleSymbolPointerMove}
+              onpointerup={(e) => handleRepeatKeyPointerUp(e, () => onBackspace?.())}
+              onpointercancel={handleRepeatKeyPointerCancel}
+              onclick={() => handleRepeatKeyClick(() => onBackspace?.())}
+            >
+              <Icon name="backspace" size={16} />
+            </button>
+
+            <button
+              type="button"
+              class="key-btn icon-btn cursor-trackpad-btn"
+              class:is-trackpad-active={trackpadActive}
+              tabindex="-1"
+              aria-label={$t('accessory.trackpad')}
+              title={$t('accessory.trackpad')}
+              data-testid="accessory-cursor-trackpad"
+              onmousedown={preventToolbarFocusLoss}
+              onpointerdown={handleTrackpadPointerDown}
+              onpointermove={handleTrackpadPointerMove}
+              onpointerup={handleTrackpadPointerEnd}
+              onpointercancel={handleTrackpadPointerEnd}
+            >
+              <Icon name="cursor-trackpad" size={16} />
+            </button>
+
+            {#each symbols as btn (btn.label)}
+              <button
+                type="button"
+                class="key-btn symbol-btn mono"
+                class:has-variants={Boolean(btn.variants?.length)}
+                class:is-tab={btn.label === 'Tab'}
+                tabindex="-1"
+                aria-label={btn.label === 'Tab' ? $t('accessory.tab') : btn.label}
+                data-symbol={btn.label}
+                onmousedown={preventToolbarFocusLoss}
+                onpointerdown={(e) => handleSymbolPointerDown(e, btn)}
+                onpointermove={handleSymbolPointerMove}
+                onpointerup={(e) => handleSymbolPointerUp(e, btn)}
+                onpointercancel={handleSymbolPointerCancel}
+                onclick={() => handleSymbolClick(btn)}
+              >
+                <span>{btn.label === 'Tab' ? $t('accessory.tab') : btn.label}</span>
+                {#if btn.variants?.length}
+                  <span class="variant-dot" aria-hidden="true"></span>
+                {/if}
+              </button>
+            {/each}
+
+            <button
+              type="button"
+              class="key-btn icon-btn"
+              tabindex="-1"
+              aria-label={$t('accessory.arrowLeft')}
+              data-testid="accessory-left"
+              onmousedown={preventToolbarFocusLoss}
+              onpointerdown={(e) => handleRepeatKeyPointerDown(e, () => onMoveCursor?.('left'))}
+              onpointermove={handleSymbolPointerMove}
+              onpointerup={(e) => handleRepeatKeyPointerUp(e, () => onMoveCursor?.('left'))}
+              onpointercancel={handleRepeatKeyPointerCancel}
+              onclick={() => handleRepeatKeyClick(() => onMoveCursor?.('left'))}
+            >
+              <Icon name="arrow-left" size={16} />
+            </button>
+
+            <button
+              type="button"
+              class="key-btn icon-btn"
+              tabindex="-1"
+              aria-label={$t('accessory.arrowUp')}
+              data-testid="accessory-up"
+              onmousedown={preventToolbarFocusLoss}
+              onpointerdown={(e) => handleRepeatKeyPointerDown(e, () => onMoveCursor?.('up'))}
+              onpointermove={handleSymbolPointerMove}
+              onpointerup={(e) => handleRepeatKeyPointerUp(e, () => onMoveCursor?.('up'))}
+              onpointercancel={handleRepeatKeyPointerCancel}
+              onclick={() => handleRepeatKeyClick(() => onMoveCursor?.('up'))}
+            >
+              <Icon name="arrow-up" size={16} />
+            </button>
+
+            <button
+              type="button"
+              class="key-btn icon-btn"
+              tabindex="-1"
+              aria-label={$t('accessory.arrowDown')}
+              data-testid="accessory-down"
+              onmousedown={preventToolbarFocusLoss}
+              onpointerdown={(e) => handleRepeatKeyPointerDown(e, () => onMoveCursor?.('down'))}
+              onpointermove={handleSymbolPointerMove}
+              onpointerup={(e) => handleRepeatKeyPointerUp(e, () => onMoveCursor?.('down'))}
+              onpointercancel={handleRepeatKeyPointerCancel}
+              onclick={() => handleRepeatKeyClick(() => onMoveCursor?.('down'))}
+            >
+              <Icon name="arrow-down" size={16} />
+            </button>
+
+            <button
+              type="button"
+              class="key-btn icon-btn"
+              tabindex="-1"
+              aria-label={$t('accessory.arrowRight')}
+              data-testid="accessory-right"
+              onmousedown={preventToolbarFocusLoss}
+              onpointerdown={(e) => handleRepeatKeyPointerDown(e, () => onMoveCursor?.('right'))}
+              onpointermove={handleSymbolPointerMove}
+              onpointerup={(e) => handleRepeatKeyPointerUp(e, () => onMoveCursor?.('right'))}
+              onpointercancel={handleRepeatKeyPointerCancel}
+              onclick={() => handleRepeatKeyClick(() => onMoveCursor?.('right'))}
+            >
+              <Icon name="arrow-right" size={16} />
+            </button>
+
+            <button
+              type="button"
+              class="key-btn snippets-btn"
+              class:is-open={snippetMenuOpen}
+              tabindex="-1"
+              aria-label={$t('accessory.snippets')}
+              aria-expanded={snippetMenuOpen}
+              aria-haspopup="menu"
+              data-testid="accessory-snippets"
+              onmousedown={preventToolbarFocusLoss}
+              onclick={toggleSnippetMenu}
+            >
+              <Icon name="code" size={16} />
+              <span class="snippets-label">{$t('accessory.snippets')}</span>
+            </button>
+
+            {#if hasNextTabstop}
+              <button
+                type="button"
+                class="key-btn next-btn"
+                tabindex="-1"
+                aria-label={$t('accessory.next')}
+                data-testid="accessory-next"
+                onmousedown={preventToolbarFocusLoss}
+                onclick={() => onNextTabstop?.()}
+              >
+                <span>{$t('accessory.next')}</span>
+                <Icon name="arrow-right" size={14} />
+              </button>
+            {/if}
+          </div>
+
+          {#if keyboardOpen && onDismissKeyboard}
+            <div class="accessory-dismiss-pin">
+              <button
+                type="button"
+                class="key-btn icon-btn dismiss-btn"
+                tabindex="-1"
+                aria-label={$t('accessory.dismissKeyboard')}
+                title={$t('accessory.dismissKeyboard')}
+                data-testid="accessory-dismiss"
+                onmousedown={preventToolbarFocusLoss}
+                onclick={() => onDismissKeyboard()}
+              >
+                <Icon name="keyboard-hide" size={18} />
+              </button>
+            </div>
           {/if}
         </div>
-
-        {#if keyboardOpen && onDismissKeyboard}
-          <div class="accessory-dismiss-pin">
-            <button
-              type="button"
-              class="key-btn icon-btn dismiss-btn"
-              tabindex="-1"
-              aria-label={$t('accessory.dismissKeyboard')}
-              title={$t('accessory.dismissKeyboard')}
-              data-testid="accessory-dismiss"
-              onmousedown={preventToolbarFocusLoss}
-              onclick={() => onDismissKeyboard()}
-            >
-              <Icon name="keyboard-hide" size={18} />
-            </button>
-          </div>
-        {/if}
-      </div>
-    {/if}
+      {/if}
+    </div>
   </div>
 {/if}
 
@@ -564,13 +821,16 @@
     z-index: 25;
     width: 100%;
     max-width: 100vw;
+    height: calc(var(--touch-target) + var(--space-2));
     background-color: var(--bg-elevated);
     border-top: 1px solid var(--border-hairline);
     padding: var(--space-1) calc(var(--space-1) + env(safe-area-inset-right, 0px)) var(--space-1)
       calc(var(--space-1) + env(safe-area-inset-left, 0px));
+    box-sizing: border-box;
   }
 
-  .accessory-bar.is-docked-above-keyboard {
+  .accessory-bar.is-docked-above-keyboard,
+  .accessory-bar.is-overlay-above-bottom {
     position: fixed;
     left: 0;
     right: 0;
@@ -578,23 +838,57 @@
     padding-bottom: var(--space-1);
   }
 
-  .selection-strip {
+  .accessory-row-stack {
+    position: relative;
+    width: 100%;
+    height: var(--touch-target);
+    min-width: 0;
+  }
+
+  .accessory-layer {
+    position: absolute;
+    inset: 0;
     display: flex;
-    flex-wrap: nowrap;
     align-items: center;
     gap: var(--space-1);
-    min-width: 0;
     width: 100%;
+    min-width: 0;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--duration-fast) var(--ease-out);
+  }
+
+  .accessory-layer.is-layer-active {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .selection-layer {
+    flex-wrap: nowrap;
     overflow-x: auto;
     overflow-y: hidden;
     -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
     touch-action: pan-x;
-    padding: 0 0 var(--space-1);
   }
 
-  .selection-strip::-webkit-scrollbar {
+  .selection-layer::-webkit-scrollbar {
     display: none;
+  }
+
+  .sel-icon-btn {
+    flex: 0 0 auto;
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
+    height: var(--touch-target);
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background-color: var(--bg-control);
+    color: var(--text-primary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
   }
 
   .sel-btn {
@@ -619,11 +913,7 @@
   }
 
   .accessory-main-row {
-    display: flex;
-    align-items: center;
     gap: var(--space-1);
-    width: 100%;
-    min-width: 0;
   }
 
   .accessory-strip {
@@ -633,6 +923,7 @@
     align-items: center;
     gap: var(--space-1);
     min-width: 0;
+    height: var(--touch-target);
     overflow-x: auto;
     overflow-y: hidden;
     -webkit-overflow-scrolling: touch;
@@ -683,6 +974,16 @@
     background-color: var(--bg-control-hover);
     transform: scale(var(--press-scale));
     opacity: 0.88;
+  }
+
+  .cursor-trackpad-btn {
+    min-width: 48px;
+    touch-action: none;
+  }
+
+  .cursor-trackpad-btn.is-trackpad-active {
+    background-color: var(--accent-soft);
+    color: var(--accent);
   }
 
   .key-btn.is-tab {
@@ -837,6 +1138,12 @@
   @media (max-width: 640px) {
     .snippets-label {
       display: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .accessory-layer {
+      transition: none;
     }
   }
 </style>

@@ -606,4 +606,18 @@ export const en: TranslationDict = {
   'settings.themeToken.synFunction': 'Functions',
   'settings.themeToken.synRegexp': 'Regular expressions',
   'settings.themeToken.synInvalid': 'Invalid tokens',
+
+  'accessory.backspace': 'Backspace',
+  'accessory.trackpad': 'Drag to move cursor',
+  'accessory.showSymbols': 'Symbols',
+  'console.trimmedNotice': 'Older output trimmed ({count} lines)',
+  'ai.conflictTitle': 'Code changed',
+  'ai.conflictFileChanged': 'This file changed after the suggestion was created. Replace its current contents?',
+  'ai.conflictRangeChanged': 'The selected code changed after the suggestion was created. Replace that range anyway?',
+  'ai.conflictFileMissing': 'The target file no longer exists in this project.',
+  'ai.conflictReplaceBtn': 'Replace anyway',
+  'workspace.loadErrorTitle': 'Could not read project files',
+  'workspace.loadErrorSummary': 'Try loading again, or export the files that can still be read.',
+  'workspace.retry': 'Retry',
+  'workspace.exportRecovery': 'Export',
 };

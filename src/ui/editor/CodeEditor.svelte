@@ -4,19 +4,25 @@
     clearSnippet,
     closeBrackets,
     closeBracketsKeymap,
+    deleteBracketPair,
     hasNextSnippetField,
     nextSnippetField,
     prevSnippetField,
     snippetKeymap,
   } from '@codemirror/autocomplete';
   import {
+    copyLineDown,
+    cursorCharLeft,
+    cursorCharRight,
+    cursorLineDown,
+    cursorLineUp,
     defaultKeymap,
+    deleteCharBackward,
     history,
     historyKeymap,
     indentLess,
     indentMore,
     indentWithTab,
-    copyLineDown,
     moveLineDown,
     moveLineUp,
     redo,
@@ -53,23 +59,16 @@
     keymap,
     lineNumbers,
   } from '@codemirror/view';
-  import {
-    cursorCharLeft,
-    cursorCharRight,
-    cursorLineDown,
-    cursorLineUp,
-  } from '@codemirror/commands';
   import { onDestroy, onMount } from 'svelte';
   import { t } from '../../core/i18n';
   import { detectEditorLang, loadLanguageExtension } from './languages';
   import {
     applyAccessoryInsert,
     computeSmartEnterIndent,
-    findLineRangeAt,
-    findWordRangeAt,
     isTouchCoarsePointer,
     normalizeSmartPunctuation,
   } from './mobile-input';
+  import { createTouchSelectionGate } from './selection-settle';
   import { applySnippet, type SnippetKind } from './snippets';
   import { createQuietSearchPanel } from './search-panel';
   import {
@@ -89,6 +88,8 @@
     onChange?: (nextValue: string) => void;
     onDirty?: () => void;
     onHasSelectionChange?: (hasSelection: boolean) => void;
+    onSettledHasSelectionChange?: (hasSelection: boolean) => void;
+    onTouchInteractionChange?: (active: boolean) => void;
     onSave?: () => void;
     onRun?: () => void;
     onQuickOpen?: () => void;
@@ -109,6 +110,8 @@
     onChange,
     onDirty,
     onHasSelectionChange,
+    onSettledHasSelectionChange,
+    onTouchInteractionChange,
     onSave,
     onRun,
     onQuickOpen,
@@ -147,6 +150,13 @@
   const readOnlyCompartment = new Compartment();
   const historyCompartment = new Compartment();
   const phrasesCompartment = new Compartment();
+  const selectionDecorationsCompartment = new Compartment();
+  const activeSelectionDecorations = [
+    highlightActiveLineGutter(),
+    bracketMatching(),
+    highlightActiveLine(),
+    highlightSelectionMatches(),
+  ];
 
   const isBinaryContent = $derived(isBinary || value.includes('\0'));
 
@@ -330,12 +340,35 @@
       ]),
     );
 
+    const selectionGate = createTouchSelectionGate(
+      {
+        onPauseDecorations: () => {
+          if (!view) return;
+          view.dispatch({
+            effects: selectionDecorationsCompartment.reconfigure([]),
+          });
+        },
+        onResumeDecorations: () => {
+          if (!view) return;
+          view.dispatch({
+            effects: selectionDecorationsCompartment.reconfigure(activeSelectionDecorations),
+          });
+        },
+        onFingerDownChange: (down) => {
+          onTouchInteractionChange?.(down);
+        },
+        onSettledSelectionChange: (hasSel) => {
+          onSettledHasSelectionChange?.(hasSel);
+        },
+      },
+      { isTouchDevice: isTouchCoarsePointer() },
+    );
+
     const state = EditorState.create({
       doc: initialDoc,
       extensions: [
         EditorState.allowMultipleSelections.of(true),
         lineNumbers(),
-        highlightActiveLineGutter(),
         highlightSpecialChars(),
         historyCompartment.of([history()]),
         foldGutter(),
@@ -352,11 +385,9 @@
           return true;
         }),
         indentOnInput(),
-        bracketMatching(),
         closeBrackets(),
         autocompletion(),
-        highlightActiveLine(),
-        highlightSelectionMatches(),
+        selectionDecorationsCompartment.of(activeSelectionDecorations),
         search({ top: true, createPanel: createQuietSearchPanel }),
         themeCompartment.of(createEditorTheme(theme, activeFontSize)),
         languageCompartment.of([getIndentExtensionForPath(filePath)]),
@@ -438,6 +469,9 @@
                 : update.state.sliceDoc(range.from, range.to);
               onSelectionChange({ from: range.from, to: range.to, text });
             }
+            if (update.selectionSet) {
+              selectionGate.notifySelectionUpdate(hasSel);
+            }
           }
           reportSnippetActive(hasNextSnippetField(update.state));
         }),
@@ -454,6 +488,8 @@
           pointerdown(event) {
             if (event.pointerType !== 'mouse') {
               reportHardwareKeyboard(false);
+            } else {
+              selectionGate.notifyMouseDown(!view?.state.selection.main.empty);
             }
           },
           keydown(event) {
@@ -501,77 +537,42 @@
       containerEl.addEventListener('touchcancel', handleTouchEnd, { passive: true });
     }
 
+    const onWindowTouchStart = (event: TouchEvent) => {
+      if (!view) return;
+      const target = event.target as Node | null;
+      if (target && view.dom.contains(target)) {
+        selectionGate.notifyTouchStart(
+          event.touches.length,
+          !view.state.selection.main.empty,
+        );
+      }
+    };
+    const onWindowTouchEnd = (event: TouchEvent) => {
+      selectionGate.notifyTouchEnd(event.touches.length);
+    };
+    const onWindowMouseUp = () => {
+      selectionGate.notifyMouseUp();
+    };
+
+    window.addEventListener('touchstart', onWindowTouchStart, { passive: true });
+    window.addEventListener('touchend', onWindowTouchEnd, { passive: true });
+    window.addEventListener('touchcancel', onWindowTouchEnd, { passive: true });
+    window.addEventListener('pointerup', onWindowMouseUp, { passive: true });
+    window.addEventListener('pointercancel', onWindowMouseUp, { passive: true });
+
     if (typeof window !== 'undefined' && window.visualViewport) {
       window.visualViewport.addEventListener('resize', handleVisualViewportResize, {
         passive: true,
       });
     }
 
-    let multiTapCount = 0;
-    let lastMultiTapMs = 0;
-    let lastMultiTapX = 0;
-    let lastMultiTapY = 0;
-    let multiTapTimer: ReturnType<typeof setTimeout> | null = null;
-
-    const handleContentTouchEnd = (event: TouchEvent) => {
-      if (event.touches.length > 0 || event.changedTouches.length !== 1 || !view) {
-        multiTapCount = 0;
-        return;
-      }
-      const touch = event.changedTouches[0];
-      if (!touch) return;
-      const now = Date.now();
-      const nearPrev =
-        now - lastMultiTapMs <= 340 &&
-        Math.hypot(touch.clientX - lastMultiTapX, touch.clientY - lastMultiTapY) <= 28;
-      multiTapCount = nearPrev ? multiTapCount + 1 : 1;
-      lastMultiTapMs = now;
-      lastMultiTapX = touch.clientX;
-      lastMultiTapY = touch.clientY;
-
-      if (multiTapCount < 2 || multiTapCount > 3) return;
-      const targetTapCount = multiTapCount;
-      const coords = { x: touch.clientX, y: touch.clientY };
-      if (multiTapTimer !== null) {
-        clearTimeout(multiTapTimer);
-      }
-      multiTapTimer = setTimeout(() => {
-        multiTapTimer = null;
-        if (!view || !view.hasFocus) return;
-        const main = view.state.selection.main;
-        const pos = view.posAtCoords(coords) ?? main.head;
-        const docStr = view.state.doc.toString();
-        if (targetTapCount === 2 && main.empty) {
-          const wordRange = findWordRangeAt(docStr, pos);
-          if (wordRange.to > wordRange.from) {
-            view.dispatch({
-              selection: EditorSelection.range(wordRange.from, wordRange.to),
-            });
-          }
-        } else if (targetTapCount === 3) {
-          const lineRange = findLineRangeAt(docStr, pos);
-          if (
-            lineRange.to > lineRange.from &&
-            (main.empty ||
-              main.to - main.from < lineRange.to - lineRange.from)
-          ) {
-            view.dispatch({
-              selection: EditorSelection.range(lineRange.from, lineRange.to),
-            });
-          }
-        }
-      }, 45);
-    };
-
-    view.contentDOM.addEventListener('touchend', handleContentTouchEnd, {
-      passive: true,
-    });
-
     return () => {
-      if (multiTapTimer !== null) {
-        clearTimeout(multiTapTimer);
-      }
-      view?.contentDOM.removeEventListener('touchend', handleContentTouchEnd);
+      selectionGate.destroy();
+      window.removeEventListener('touchstart', onWindowTouchStart);
+      window.removeEventListener('touchend', onWindowTouchEnd);
+      window.removeEventListener('touchcancel', onWindowTouchEnd);
+      window.removeEventListener('pointerup', onWindowMouseUp);
+      window.removeEventListener('pointercancel', onWindowMouseUp);
       detachPinchMove();
       if (containerEl) {
         containerEl.removeEventListener('touchstart', handleTouchStart);
@@ -664,6 +665,7 @@
           lastHasSelection = false;
           onHasSelectionChange?.(false);
         }
+        onSettledHasSelectionChange?.(false);
       }
     }
 
@@ -739,9 +741,36 @@
         cursorLineDown(view);
         break;
     }
+    view.dispatch({
+      effects: EditorView.scrollIntoView(view.state.selection.main.head),
+    });
     if (!view.hasFocus) {
       view.focus();
     }
+  }
+
+  export function backspaceAction(): void {
+    if (!view || readOnly || isBinaryContent) return;
+    if (!deleteBracketPair(view)) {
+      deleteCharBackward(view);
+    }
+    if (!view.hasFocus) {
+      view.focus();
+    }
+  }
+
+  export function applyUndoableEdit(from: number, to: number, insert: string): boolean {
+    if (!view || readOnly || isBinaryContent) return false;
+    const len = view.state.doc.length;
+    const safeFrom = Math.max(0, Math.min(from, len));
+    const safeTo = Math.max(safeFrom, Math.min(to, len));
+    view.dispatch({
+      changes: { from: safeFrom, to: safeTo, insert },
+      selection: EditorSelection.cursor(safeFrom + insert.length),
+      scrollIntoView: true,
+      userEvent: 'input.ai',
+    });
+    return true;
   }
 
   export function undoAction(): void {

@@ -41,7 +41,9 @@
     | 'arrow-down'
     | 'step-call'
     | 'step-end'
-    | 'sliders';
+    | 'sliders'
+    | 'backspace'
+    | 'cursor-trackpad';
 
   interface Props {
     name: IconName;
@@ -159,5 +161,12 @@
     <path d="M5 5l10 7-10 7V5ZM19 5v14" />
   {:else if name === 'sliders'}
     <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" />
+  {:else if name === 'backspace'}
+    <path d="M21 5H9l-6 7 6 7h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2Z" />
+    <path d="M18 9l-6 6M12 9l6 6" />
+  {:else if name === 'cursor-trackpad'}
+    <path d="M12 3v18" />
+    <path d="M8 8l-4 4 4 4" />
+    <path d="M16 8l4 4-4 4" />
   {/if}
 </svg>

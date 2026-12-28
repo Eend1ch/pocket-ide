@@ -2,10 +2,10 @@
   import { onDestroy } from 'svelte';
   import { t } from '../../core/i18n';
   import {
-    applyProposedEdit,
     computeLineDiff,
     extractProposedCode,
     type DiffLine,
+    type ProposedEditConflictReason,
   } from '../../core/ai/diff';
   import {
     buildAiSystemPrompt,
@@ -30,6 +30,21 @@
   import type { AppSettings } from '../../core/meta/types';
   import Button from '../common/Button.svelte';
   import Checkbox from '../common/Checkbox.svelte';
+  import ConfirmDialog from '../common/ConfirmDialog.svelte';
+
+  export interface AiApplyRequest {
+    targetFilePath: string;
+    mode: 'file' | 'selection';
+    selectionRange?: { from: number; to: number };
+    expectedContent: string;
+    expectedFullContent: string;
+    proposedCode: string;
+    force?: boolean;
+  }
+
+  export type AiApplyResult =
+    | { status: 'applied' }
+    | { status: 'conflict'; reason: ProposedEditConflictReason | 'file_missing' };
 
   interface Props {
     settings: AppSettings;
@@ -38,7 +53,7 @@
     lang: string;
     fileContent: string;
     selection: { from: number; to: number; text: string } | null;
-    onApplyCode: (nextFileContent: string) => void | Promise<void>;
+    onApplyCode: (request: AiApplyRequest) => AiApplyResult | Promise<AiApplyResult>;
     onOpenSettings: () => void;
   }
 
@@ -53,6 +68,14 @@
     onOpenSettings,
   }: Props = $props();
 
+  interface CapturedEditTarget {
+    targetFilePath: string;
+    mode: 'file' | 'selection';
+    selectionRange?: { from: number; to: number };
+    expectedContent: string;
+    expectedFullContent: string;
+  }
+
   interface UiChatEntry {
     id: number;
     role: 'user' | 'assistant';
@@ -60,6 +83,7 @@
     proposedCode?: string | null;
     diffLines?: DiffLine[];
     applied?: boolean;
+    editTarget?: CapturedEditTarget;
   }
 
   const vault = getDefaultSecretVault();
@@ -77,6 +101,11 @@
   let lastUsage = $state<AiTokenUsage | null>(null);
   let errorMessage = $state<string | null>(null);
   let appliedNotice = $state(false);
+  let pendingConflict = $state<{
+    entryId: number;
+    request: AiApplyRequest;
+    reason: ProposedEditConflictReason | 'file_missing';
+  } | null>(null);
   let nextId = 1;
   let abortController: AbortController | null = null;
 
@@ -163,6 +192,24 @@
     const activeAttachment = includeContext ? attachment : null;
     const formattedPrompt = formatPromptWithAttachment(rawPrompt, activeAttachment);
 
+    const capturedTarget: CapturedEditTarget | undefined =
+      activeAttachment
+        ? {
+            targetFilePath: activeAttachment.path,
+            mode: activeAttachment.mode,
+            selectionRange: activeAttachment.selectionRange,
+            expectedContent: activeAttachment.content,
+            expectedFullContent: fileContent,
+          }
+        : filePath
+          ? {
+              targetFilePath: filePath,
+              mode: 'file',
+              expectedContent: fileContent,
+              expectedFullContent: fileContent,
+            }
+          : undefined;
+
     let apiKey = '';
     try {
       apiKey = await vault.getSecret(slot);
@@ -188,12 +235,11 @@
 
     const userEntryId = nextId++;
     const assistantEntryId = nextId++;
-    const capturedAttachment = activeAttachment;
 
     entries = [
       ...entries,
       { id: userEntryId, role: 'user', text: rawPrompt },
-      { id: assistantEntryId, role: 'assistant', text: '' },
+      { id: assistantEntryId, role: 'assistant', text: '', editTarget: capturedTarget },
     ];
 
     streaming = true;
@@ -221,7 +267,7 @@
 
       const proposedCode = extractProposedCode(accumulated);
       if (proposedCode !== null) {
-        const beforeText = capturedAttachment?.content ?? fileContent;
+        const beforeText = capturedTarget?.expectedContent ?? fileContent;
         const diffLines = computeLineDiff(beforeText, proposedCode);
         entries = entries.map((item) =>
           item.id === assistantEntryId
@@ -248,15 +294,49 @@
     abortController?.abort();
   }
 
+  async function runApply(entryId: number, request: AiApplyRequest): Promise<void> {
+    const result = await onApplyCode(request);
+    if (result.status === 'applied') {
+      entries = entries.map((item) =>
+        item.id === entryId ? { ...item, applied: true } : item,
+      );
+      appliedNotice = true;
+      pendingConflict = null;
+      return;
+    }
+
+    if (result.reason === 'file_missing') {
+      errorMessage = $t('ai.conflictFileMissing');
+      pendingConflict = null;
+      return;
+    }
+
+    pendingConflict = {
+      entryId,
+      request,
+      reason: result.reason,
+    };
+  }
+
   async function handleApplyDiff(entry: UiChatEntry): Promise<void> {
     if (!entry.proposedCode) return;
-    const range = attachment?.mode === 'selection' ? attachment.selectionRange : undefined;
-    const nextDoc = applyProposedEdit(fileContent, entry.proposedCode, range);
-    await onApplyCode(nextDoc);
-    entries = entries.map((item) =>
-      item.id === entry.id ? { ...item, applied: true } : item,
-    );
-    appliedNotice = true;
+    const target: CapturedEditTarget | undefined =
+      entry.editTarget ??
+      (filePath
+        ? {
+            targetFilePath: filePath,
+            mode: 'file',
+            expectedContent: fileContent,
+            expectedFullContent: fileContent,
+          }
+        : undefined);
+    if (!target) return;
+
+    await runApply(entry.id, {
+      ...target,
+      proposedCode: entry.proposedCode,
+      force: false,
+    });
   }
 
   function handleDiscardDiff(entryId: number): void {
@@ -465,6 +545,27 @@
     </div>
   {/if}
 </section>
+
+<ConfirmDialog
+  open={pendingConflict !== null}
+  title={$t('ai.conflictTitle')}
+  message={pendingConflict?.reason === 'range_changed'
+    ? $t('ai.conflictRangeChanged')
+    : $t('ai.conflictFileChanged')}
+  confirmLabel={$t('ai.conflictReplaceBtn')}
+  destructive={true}
+  testId="ai-conflict-dialog"
+  onConfirm={async () => {
+    if (!pendingConflict) return;
+    await runApply(pendingConflict.entryId, {
+      ...pendingConflict.request,
+      force: true,
+    });
+  }}
+  onClose={() => {
+    pendingConflict = null;
+  }}
+/>
 
 <style>
   .ai-panel {

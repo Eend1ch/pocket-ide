@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   KEYBOARD_HEIGHT_THRESHOLD_PX,
   computeKeyboardMetrics,
+  computeWorkspaceBottomPadding,
   shouldShowAccessoryBar,
 } from './viewport';
 
@@ -82,5 +83,34 @@ describe('editor viewport helpers', () => {
         keyboardOpen: true,
       }),
     ).toBe(false);
+  });
+
+  it('computes workspace bottom padding without changing when selection actions swap in', () => {
+    expect(
+      computeWorkspaceBottomPadding({
+        keyboardOpen: false,
+        keyboardInset: 300,
+        accessoryVisible: true,
+      }),
+    ).toBe(0);
+
+    expect(
+      computeWorkspaceBottomPadding({
+        keyboardOpen: true,
+        keyboardInset: 300,
+        accessoryVisible: true,
+        accessoryHeight: 52,
+        bottomBarHeight: 60,
+      }),
+    ).toBe(292);
+
+    expect(
+      computeWorkspaceBottomPadding({
+        keyboardOpen: true,
+        keyboardInset: 100,
+        accessoryVisible: false,
+        bottomBarHeight: 60,
+      }),
+    ).toBe(40);
   });
 });

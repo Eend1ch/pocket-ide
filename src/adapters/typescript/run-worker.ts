@@ -1,4 +1,5 @@
 import { StdinWorkerClient } from '../../core/runner/stdin-channel';
+import { createStreamCoalescer } from '../../core/runner/stream-coalescer';
 
 export interface TsRunExecuteRequest {
   type: 'execute';
@@ -93,11 +94,22 @@ if (workerScope) {
 
     let exitCode = 0;
 
-    const emitStdout = (chunk: string) => {
+    const stdoutCoalescer = createStreamCoalescer((chunk) => {
       workerScope.postMessage({ type: 'stdout', runId, chunk });
+    });
+    const stderrCoalescer = createStreamCoalescer((chunk) => {
+      workerScope.postMessage({ type: 'stderr', runId, chunk });
+    });
+    const flushStreams = () => {
+      stdoutCoalescer.flush();
+      stderrCoalescer.flush();
+    };
+
+    const emitStdout = (chunk: string) => {
+      stdoutCoalescer.push(chunk);
     };
     const emitStderr = (chunk: string) => {
-      workerScope.postMessage({ type: 'stderr', runId, chunk });
+      stderrCoalescer.push(chunk);
     };
 
     console.log = (...args: unknown[]) => {
@@ -129,18 +141,30 @@ if (workerScope) {
     if (stdinBuffer && typeof SharedArrayBuffer !== 'undefined') {
       const stdinClient = new StdinWorkerClient(stdinBuffer, {
         onWaitingChange: (waiting) => {
+          if (waiting) {
+            flushStreams();
+          }
           workerScope.postMessage({ type: 'stdin-waiting', runId, waiting });
         },
       });
-      readLineFn = () => stdinClient.readLineSync();
+      readLineFn = () => {
+        flushStreams();
+        return stdinClient.readLineSync();
+      };
     } else if (typeof initialStdin === 'string' && initialStdin.length > 0) {
       const normalized = initialStdin.replace(/\r\n/g, '\n');
       const rawLines = normalized.endsWith('\n')
         ? normalized.slice(0, -1).split('\n')
         : normalized.split('\n');
-      readLineFn = () => (rawLines.length > 0 ? (rawLines.shift() ?? null) : null);
+      readLineFn = () => {
+        flushStreams();
+        return rawLines.length > 0 ? (rawLines.shift() ?? null) : null;
+      };
     } else {
-      readLineFn = () => null;
+      readLineFn = () => {
+        flushStreams();
+        return null;
+      };
     }
 
     g.readLine = readLineFn;
@@ -176,6 +200,7 @@ if (workerScope) {
       exitCode = 1;
       emitStderr(formatThrownError(err));
     } finally {
+      flushStreams();
       workerScope.removeEventListener('error', onUnhandledError);
       workerScope.removeEventListener('unhandledrejection', onUnhandledRejection);
 

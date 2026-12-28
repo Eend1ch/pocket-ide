@@ -607,4 +607,18 @@ export const uk: TranslationDict = {
   'settings.themeToken.synFunction': 'Функції',
   'settings.themeToken.synRegexp': 'Регулярні вирази',
   'settings.themeToken.synInvalid': 'Помилки синтаксису',
+
+  'accessory.backspace': 'Видалити символ',
+  'accessory.trackpad': 'Потягніть, щоб рухати курсор',
+  'accessory.showSymbols': 'Символи',
+  'console.trimmedNotice': 'Раніший вивід приховано ({count} рядків)',
+  'ai.conflictTitle': 'Код змінився',
+  'ai.conflictFileChanged': 'Файл змінився після створення пропозиції. Замінити поточний вміст?',
+  'ai.conflictRangeChanged': 'Виділена ділянка змінилася після створення пропозиції. Усе одно замінити?',
+  'ai.conflictFileMissing': 'Цільовий файл більше не знайдено в проєкті.',
+  'ai.conflictReplaceBtn': 'Замінити',
+  'workspace.loadErrorTitle': 'Не вдалося прочитати файли проєкту',
+  'workspace.loadErrorSummary': 'Спробуйте ще раз або експортуйте файли, які ще читаються.',
+  'workspace.retry': 'Повторити',
+  'workspace.exportRecovery': 'Експорт',
 };

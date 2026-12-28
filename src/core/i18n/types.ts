@@ -562,6 +562,20 @@ export interface TranslationDict {
   'settings.themeToken.synFunction': string;
   'settings.themeToken.synRegexp': string;
   'settings.themeToken.synInvalid': string;
+
+  'accessory.backspace': string;
+  'accessory.trackpad': string;
+  'accessory.showSymbols': string;
+  'console.trimmedNotice': string;
+  'ai.conflictTitle': string;
+  'ai.conflictFileChanged': string;
+  'ai.conflictRangeChanged': string;
+  'ai.conflictFileMissing': string;
+  'ai.conflictReplaceBtn': string;
+  'workspace.loadErrorTitle': string;
+  'workspace.loadErrorSummary': string;
+  'workspace.retry': string;
+  'workspace.exportRecovery': string;
 }
 
 export type TranslationKey = keyof TranslationDict;

@@ -1,3 +1,4 @@
+import { createStreamCoalescer } from '../../core/runner/stream-coalescer';
 import { runWasiModule, type WasiFileChange } from './wasi-runner';
 
 export interface CppRunExecuteRequest {
@@ -47,6 +48,17 @@ export async function executeCppRun(
 ): Promise<void> {
   const { runId, wasmBytes, files, stdinBuffer, initialStdin } = req;
 
+  const stdoutCoalescer = createStreamCoalescer((chunk) => {
+    emit({ type: 'stdout', runId, chunk });
+  });
+  const stderrCoalescer = createStreamCoalescer((chunk) => {
+    emit({ type: 'stderr', runId, chunk });
+  });
+  const flushStreams = () => {
+    stdoutCoalescer.flush();
+    stderrCoalescer.flush();
+  };
+
   try {
     const outcome = await runWasiModule({
       wasmBytes,
@@ -54,16 +66,20 @@ export async function executeCppRun(
       stdinBuffer,
       initialStdin,
       onStdout: (chunk) => {
-        emit({ type: 'stdout', runId, chunk });
+        stdoutCoalescer.push(chunk);
       },
       onStderr: (chunk) => {
-        emit({ type: 'stderr', runId, chunk });
+        stderrCoalescer.push(chunk);
       },
       onWaitingForStdin: (waiting) => {
+        if (waiting) {
+          flushStreams();
+        }
         emit({ type: 'stdin-waiting', runId, waiting });
       },
     });
 
+    flushStreams();
     const transfers = collectTransferBuffers(outcome.modifiedFiles);
     emit(
       {
@@ -76,6 +92,7 @@ export async function executeCppRun(
       transfers,
     );
   } catch (err) {
+    flushStreams();
     const message = err instanceof Error ? err.message : String(err);
     emit({
       type: 'stderr',

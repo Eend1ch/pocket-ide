@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { applyProposedEdit, computeLineDiff, extractProposedCode } from './diff';
+import {
+  applyProposedEdit,
+  checkProposedEditConflict,
+  computeLineDiff,
+  extractProposedCode,
+} from './diff';
 import {
   buildAiSystemPrompt,
   formatPromptWithAttachment,
@@ -69,6 +74,43 @@ describe('AI prompt safety & diff helpers', () => {
       { type: 'add', text: 'x', newLine: 2 },
       { type: 'context', text: 'c', oldLine: 3, newLine: 3 },
     ]);
+  });
+
+  it('detects file and selection range conflicts before replacing code', () => {
+    expect(
+      checkProposedEditConflict({
+        currentContent: 'alpha\nbeta\n',
+        mode: 'file',
+        expectedContent: 'alpha\nbeta\n',
+        expectedFullContent: 'alpha\nbeta\n',
+      }),
+    ).toBe('none');
+    expect(
+      checkProposedEditConflict({
+        currentContent: 'alpha\ngamma\n',
+        mode: 'file',
+        expectedContent: 'alpha\nbeta\n',
+        expectedFullContent: 'alpha\nbeta\n',
+      }),
+    ).toBe('file_changed');
+    expect(
+      checkProposedEditConflict({
+        currentContent: 'alpha\nbeta\nchanged',
+        mode: 'selection',
+        selectionRange: { from: 0, to: 5 },
+        expectedContent: 'alpha',
+        expectedFullContent: 'alpha\nbeta\n',
+      }),
+    ).toBe('none');
+    expect(
+      checkProposedEditConflict({
+        currentContent: 'ALPHA\nbeta\n',
+        mode: 'selection',
+        selectionRange: { from: 0, to: 5 },
+        expectedContent: 'alpha',
+        expectedFullContent: 'alpha\nbeta\n',
+      }),
+    ).toBe('range_changed');
   });
 });
 

@@ -193,6 +193,36 @@ describe('project archive import/export', () => {
     expect(unzippedAll[`${p2.id}/include/utils.hpp`]).toBeDefined();
   });
 
+  it('produces a recovery report zip in bestEffort mode when a file read fails', async () => {
+    const ws = new MemoryWorkspace();
+    await ws.init();
+    const metaStore = new MetaStore({ forceMemory: true });
+    await metaStore.open();
+
+    const p = await createProjectFromTemplate(ws, metaStore, {
+      name: 'DamagedPy',
+      templateId: 'python',
+    });
+    await ws.write(`projects/${p.id}/broken.py`, 'print("bad")');
+
+    const origRead = ws.read.bind(ws);
+    ws.read = async (path: string) => {
+      if (path.endsWith('/broken.py')) {
+        throw new Error('Disk read error');
+      }
+      return origRead(path);
+    };
+
+    const zipBytes = await buildProjectZipBytes(ws, p.id, {
+      bestEffort: true,
+      projectName: p.name,
+    });
+    const unzipped = unzipSync(zipBytes);
+    expect(unzipped['main.py']).toBeDefined();
+    expect(unzipped['broken.py']).toBeUndefined();
+    expect(strFromU8(unzipped['recovery-report.txt']!)).toContain('broken.py: Disk read error');
+  });
+
   it('uses navigator.share when file sharing is supported', async () => {
     const shareMock = vi.fn(
       async (_data: { files?: File[]; title?: string }) => undefined,

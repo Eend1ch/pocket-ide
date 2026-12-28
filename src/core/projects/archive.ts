@@ -349,21 +349,64 @@ export async function importZipAsNewProject(
   return meta;
 }
 
+export interface ExportZipOptions {
+  bestEffort?: boolean;
+  projectName?: string;
+}
+
 export async function buildProjectZipBytes(
   ws: Workspace,
   projectId: string,
+  options: ExportZipOptions = {},
 ): Promise<Uint8Array> {
-  const entries = await listProjectFilesRecursive(ws, projectId, {
-    includeConfig: true,
-  });
-
   const fileMap: Record<string, Uint8Array> = {};
+  const errors: string[] = [];
+
+  let entries: Awaited<ReturnType<typeof listProjectFilesRecursive>> = [];
+  try {
+    entries = await listProjectFilesRecursive(ws, projectId, {
+      includeConfig: true,
+    });
+  } catch (err) {
+    if (!options.bestEffort) {
+      throw err;
+    }
+    errors.push(
+      `[directory listing] ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+
   for (const entry of entries) {
     if (entry.kind !== 'file') {
       continue;
     }
     const workspacePath = resolveProjectPath(projectId, entry.path);
-    fileMap[entry.path] = await ws.read(workspacePath);
+    try {
+      fileMap[entry.path] = await ws.read(workspacePath);
+    } catch (err) {
+      if (!options.bestEffort) {
+        throw err;
+      }
+      errors.push(
+        `${entry.path}: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }
+
+  if (options.bestEffort && errors.length > 0) {
+    const reportLines = [
+      'PocketIDE Recovery Export Report',
+      `Project ID: ${projectId}`,
+      ...(options.projectName ? [`Project Name: ${options.projectName}`] : []),
+      `Timestamp: ${new Date().toISOString()}`,
+      `Recovered files: ${Object.keys(fileMap).length}`,
+      `Unreadable entries: ${errors.length}`,
+      '',
+      'Errors:',
+      ...errors.map((line) => `- ${line}`),
+      '',
+    ];
+    fileMap['recovery-report.txt'] = strToU8(reportLines.join('\n'));
   }
 
   return zipSync(fileMap);
@@ -507,8 +550,12 @@ export async function exportProjectZip(
   ws: Workspace,
   projectId: string,
   projectName?: string,
+  options?: { bestEffort?: boolean },
 ): Promise<void> {
-  const bytes = await buildProjectZipBytes(ws, projectId);
+  const bytes = await buildProjectZipBytes(ws, projectId, {
+    bestEffort: options?.bestEffort,
+    projectName,
+  });
   const safeBase = sanitizeDownloadFilename(
     projectName ?? projectId,
     projectId,

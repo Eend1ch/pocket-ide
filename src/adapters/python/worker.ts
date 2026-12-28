@@ -1,4 +1,5 @@
 import { StdinWorkerClient } from '../../core/runner/stdin-channel';
+import { createStreamCoalescer } from '../../core/runner/stream-coalescer';
 import { normalizePythonPath } from './diagnostics';
 import { buildPythonTraceRunnerScript } from './tracer';
 
@@ -437,14 +438,21 @@ function createStdinLineReader(
     initialStdin?: string;
   },
   emit: (msg: PyWorkerMessage, transfer?: Transferable[]) => void,
+  flushBeforeRead?: () => void,
 ): () => string | null {
   if (req.stdinBuffer && typeof SharedArrayBuffer !== 'undefined') {
     const stdinClient = new StdinWorkerClient(req.stdinBuffer, {
       onWaitingChange: (waiting) => {
+        if (waiting) {
+          flushBeforeRead?.();
+        }
         emit({ type: 'stdin-waiting', runId: req.runId, waiting });
       },
     });
-    return () => stdinClient.readLineSync();
+    return () => {
+      flushBeforeRead?.();
+      return stdinClient.readLineSync();
+    };
   }
 
   if (typeof req.initialStdin === 'string' && req.initialStdin.length > 0) {
@@ -452,10 +460,16 @@ function createStdinLineReader(
     const rawLines = normalized.endsWith('\n')
       ? normalized.slice(0, -1).split('\n')
       : normalized.split('\n');
-    return () => (rawLines.length > 0 ? (rawLines.shift() ?? null) : null);
+    return () => {
+      flushBeforeRead?.();
+      return rawLines.length > 0 ? (rawLines.shift() ?? null) : null;
+    };
   }
 
-  return () => null;
+  return () => {
+    flushBeforeRead?.();
+    return null;
+  };
 }
 
 function toDecodableUint8Array(buf: Uint8Array): Uint8Array {
@@ -492,8 +506,19 @@ function configurePyodideIo(
   emit: (msg: PyWorkerMessage, transfer?: Transferable[]) => void,
   stdoutDecoder: TextDecoder,
   stderrDecoder: TextDecoder,
-): void {
+): () => void {
   const { runId } = req;
+
+  const stdoutCoalescer = createStreamCoalescer((chunk) => {
+    emit({ type: 'stdout', runId, chunk });
+  });
+  const stderrCoalescer = createStreamCoalescer((chunk) => {
+    emit({ type: 'stderr', runId, chunk });
+  });
+  const flushCoalesced = () => {
+    stdoutCoalescer.flush();
+    stderrCoalescer.flush();
+  };
 
   pyodide.setStdout({
     write: (buf: Uint8Array): number => {
@@ -501,7 +526,7 @@ function configurePyodideIo(
         stream: true,
       });
       if (chunk.length > 0) {
-        emit({ type: 'stdout', runId, chunk });
+        stdoutCoalescer.push(chunk);
       }
       return buf.byteLength;
     },
@@ -513,19 +538,21 @@ function configurePyodideIo(
         stream: true,
       });
       if (chunk.length > 0) {
-        emit({ type: 'stderr', runId, chunk });
+        stderrCoalescer.push(chunk);
       }
       return buf.byteLength;
     },
   });
 
-  const readLine = createStdinLineReader(req, emit);
+  const readLine = createStdinLineReader(req, emit, flushCoalesced);
   pyodide.setStdin({
     stdin: () => {
       const line = readLine();
       return line === null ? null : `${line}\n`;
     },
   });
+
+  return flushCoalesced;
 }
 
 function flushTrailingStreams(
@@ -533,7 +560,10 @@ function flushTrailingStreams(
   emit: (msg: PyWorkerMessage, transfer?: Transferable[]) => void,
   stdoutDecoder: TextDecoder,
   stderrDecoder: TextDecoder,
+  flushCoalesced?: () => void,
 ): void {
+  flushCoalesced?.();
+
   const trailingStdout = stdoutDecoder.decode(new Uint8Array(0), {
     stream: false,
   });
@@ -566,13 +596,14 @@ export async function executePythonRun(
   const stdoutDecoder = new TextDecoder('utf-8', { fatal: false });
   const stderrDecoder = new TextDecoder('utf-8', { fatal: false });
   const utf8Decoder = new TextDecoder('utf-8', { fatal: false });
+  let flushCoalesced: (() => void) | undefined;
 
   try {
     pyodide = await ensurePyodideLoaded(engineBaseUrl, deps);
     initialFiles = syncProjectFiles(pyodide.FS, files);
     synced = true;
 
-    configurePyodideIo(pyodide, req, emit, stdoutDecoder, stderrDecoder);
+    flushCoalesced = configurePyodideIo(pyodide, req, emit, stdoutDecoder, stderrDecoder);
 
     const relEntry = sanitizeRelativeProjectPath(entry);
     const fullEntryPath = relEntry ? `${PROJECT_MOUNT_ROOT}/${relEntry}` : '';
@@ -608,7 +639,7 @@ export async function executePythonRun(
       chunk: message.endsWith('\n') ? message : `${message}\n`,
     });
   } finally {
-    flushTrailingStreams(runId, emit, stdoutDecoder, stderrDecoder);
+    flushTrailingStreams(runId, emit, stdoutDecoder, stderrDecoder, flushCoalesced);
 
     if (pyodide && synced) {
       try {
@@ -677,13 +708,14 @@ export async function executePythonTrace(
 
   const stdoutDecoder = new TextDecoder('utf-8', { fatal: false });
   const stderrDecoder = new TextDecoder('utf-8', { fatal: false });
+  let flushCoalesced: (() => void) | undefined;
 
   try {
     pyodide = await ensurePyodideLoaded(engineBaseUrl, deps);
     initialFiles = syncProjectFiles(pyodide.FS, files);
     synced = true;
 
-    configurePyodideIo(pyodide, req, emit, stdoutDecoder, stderrDecoder);
+    flushCoalesced = configurePyodideIo(pyodide, req, emit, stdoutDecoder, stderrDecoder);
 
     const relEntry = sanitizeRelativeProjectPath(entry);
     const fullEntryPath = relEntry ? `${PROJECT_MOUNT_ROOT}/${relEntry}` : '';
@@ -729,7 +761,7 @@ export async function executePythonTrace(
       });
     }
   } finally {
-    flushTrailingStreams(runId, emit, stdoutDecoder, stderrDecoder);
+    flushTrailingStreams(runId, emit, stdoutDecoder, stderrDecoder, flushCoalesced);
 
     if (pyodide && synced) {
       try {

@@ -54,3 +54,32 @@ export function shouldShowAccessoryBar(input: AccessoryVisibilityInput): boolean
   }
   return input.editorFocused && input.keyboardOpen && !input.hardwareKeyboardDetected;
 }
+
+export const KEYBOARD_SETTLE_MS = 120;
+export const ACCESSORY_ROW_HEIGHT_PX = 52;
+export const DEFAULT_BOTTOM_BAR_HEIGHT_PX = 60;
+
+export interface WorkspaceBottomPaddingInput {
+  keyboardOpen: boolean;
+  keyboardInset: number;
+  accessoryVisible: boolean;
+  accessoryHeight?: number;
+  bottomBarHeight?: number;
+}
+
+/**
+ * Computes bottom padding for the code stage without depending on selection-strip
+ * visibility, because selection actions share the exact same single 52px row.
+ */
+export function computeWorkspaceBottomPadding(
+  input: WorkspaceBottomPaddingInput,
+): number {
+  if (!input.keyboardOpen || input.keyboardInset <= 0) {
+    return 0;
+  }
+  const bottomBar = input.bottomBarHeight ?? DEFAULT_BOTTOM_BAR_HEIGHT_PX;
+  const accessory = input.accessoryVisible
+    ? (input.accessoryHeight ?? ACCESSORY_ROW_HEIGHT_PX)
+    : 0;
+  return Math.max(0, Math.round(input.keyboardInset - bottomBar) + accessory);
+}

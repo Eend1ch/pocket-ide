@@ -20,6 +20,37 @@ export function extractProposedCode(responseText: string): string | null {
   return null;
 }
 
+export type ProposedEditConflictReason = 'none' | 'file_changed' | 'range_changed';
+
+export interface CheckProposedEditConflictInput {
+  currentContent: string;
+  mode: 'file' | 'selection';
+  selectionRange?: { from: number; to: number };
+  expectedContent: string;
+  expectedFullContent: string;
+}
+
+export function checkProposedEditConflict(
+  input: CheckProposedEditConflictInput,
+): ProposedEditConflictReason {
+  if (input.mode === 'selection') {
+    const range = input.selectionRange;
+    if (!range || range.from < 0 || range.to < range.from) {
+      return 'range_changed';
+    }
+    if (range.to > input.currentContent.length) {
+      return 'range_changed';
+    }
+    const slice = input.currentContent.slice(range.from, range.to);
+    if (slice !== input.expectedContent) {
+      return 'range_changed';
+    }
+    return 'none';
+  }
+
+  return input.currentContent === input.expectedFullContent ? 'none' : 'file_changed';
+}
+
 export function applyProposedEdit(
   originalFileContent: string,
   proposedCode: string,

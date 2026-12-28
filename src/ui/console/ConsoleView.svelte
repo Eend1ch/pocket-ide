@@ -26,6 +26,8 @@
 
   interface Props {
     lines: ConsoleLine[];
+    outputVersion?: number;
+    droppedCount?: number;
     diagnostics?: Diagnostic[];
     running?: boolean;
     failed?: boolean;
@@ -49,6 +51,8 @@
 
   let {
     lines,
+    outputVersion = 0,
+    droppedCount = 0,
     diagnostics = [],
     running = false,
     failed = false,
@@ -70,13 +74,49 @@
     onSendEof,
   }: Props = $props();
 
+  const VIRTUALIZE_THRESHOLD = 120;
+  const ESTIMATED_ROW_HEIGHT_PX = 24;
+  const OVERSCAN_ROWS = 25;
+
   const hasError = $derived(!running && (failed || diagnostics.length > 0));
+  const totalLines = $derived.by(() => {
+    void outputVersion;
+    return lines.length;
+  });
+  const virtualized = $derived(totalLines > VIRTUALIZE_THRESHOLD);
 
   let localStdinPanelOpen = $state(false);
   const stdinPanelOpen = $derived(controlledStdinOpen ?? localStdinPanelOpen);
   let outputEl = $state<HTMLDivElement | null>(null);
   let stickToBottom = $state(true);
   let restoredScroll = false;
+  let scrollTop = $state(0);
+  let viewportHeight = $state(480);
+  let scrollRaf = 0;
+
+  const visibleRange = $derived.by(() => {
+    void outputVersion;
+    const count = lines.length;
+    if (count <= VIRTUALIZE_THRESHOLD) {
+      return { start: 0, end: count, topPx: 0, bottomPx: 0 };
+    }
+    const start = Math.max(0, Math.floor(scrollTop / ESTIMATED_ROW_HEIGHT_PX) - OVERSCAN_ROWS);
+    const end = Math.min(
+      count,
+      Math.ceil((scrollTop + viewportHeight) / ESTIMATED_ROW_HEIGHT_PX) + OVERSCAN_ROWS,
+    );
+    return {
+      start,
+      end,
+      topPx: start * ESTIMATED_ROW_HEIGHT_PX,
+      bottomPx: Math.max(0, (count - end) * ESTIMATED_ROW_HEIGHT_PX),
+    };
+  });
+
+  const visibleLines = $derived.by(() => {
+    void outputVersion;
+    return lines.slice(visibleRange.start, visibleRange.end);
+  });
 
   function toggleStdinPanel(): void {
     const next = !stdinPanelOpen;
@@ -104,18 +144,44 @@
   }
 
   function handleOutputScroll(): void {
-    if (!outputEl) return;
-    onScrollTopChange?.(outputEl.scrollTop);
-    const distanceFromBottom =
-      outputEl.scrollHeight - outputEl.scrollTop - outputEl.clientHeight;
-    stickToBottom = distanceFromBottom <= 32;
+    if (!outputEl || scrollRaf) return;
+    scrollRaf = window.requestAnimationFrame(() => {
+      scrollRaf = 0;
+      if (!outputEl) return;
+      scrollTop = outputEl.scrollTop;
+      viewportHeight = outputEl.clientHeight || viewportHeight;
+      onScrollTopChange?.(scrollTop);
+      const distanceFromBottom =
+        outputEl.scrollHeight - outputEl.scrollTop - outputEl.clientHeight;
+      stickToBottom = distanceFromBottom <= 32;
+    });
   }
+
+  $effect(() => {
+    if (!outputEl) return;
+    viewportHeight = outputEl.clientHeight || viewportHeight;
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => {
+      if (outputEl) {
+        viewportHeight = outputEl.clientHeight || viewportHeight;
+      }
+    });
+    ro.observe(outputEl);
+    return () => {
+      ro.disconnect();
+      if (scrollRaf) {
+        window.cancelAnimationFrame(scrollRaf);
+        scrollRaf = 0;
+      }
+    };
+  });
 
   $effect(() => {
     if (outputEl && !restoredScroll) {
       restoredScroll = true;
       if (initialScrollTop > 0) {
         outputEl.scrollTop = initialScrollTop;
+        scrollTop = initialScrollTop;
         const dist = outputEl.scrollHeight - outputEl.scrollTop - outputEl.clientHeight;
         stickToBottom = dist <= 32;
       }
@@ -123,11 +189,13 @@
   });
 
   $effect(() => {
+    void outputVersion;
     const _count = lines.length;
     if (_count >= 0 && stickToBottom && outputEl && restoredScroll) {
       void tick().then(() => {
         if (outputEl && stickToBottom) {
           outputEl.scrollTop = outputEl.scrollHeight;
+          scrollTop = outputEl.scrollTop;
         }
       });
     }
@@ -270,12 +338,22 @@
     data-testid="console-output"
     onscroll={handleOutputScroll}
   >
-    {#if lines.length === 0 && diagnostics.length === 0}
+    {#if totalLines === 0 && diagnostics.length === 0}
       <div class="console-empty" data-testid="console-empty">
         <p>{running ? $t('console.running') : $t('console.empty')}</p>
       </div>
     {:else}
-      {#each lines as line (line.id)}
+      {#if droppedCount > 0}
+        <div class="trimmed-notice" data-testid="console-trimmed-notice">
+          {$t('console.trimmedNotice', { count: droppedCount })}
+        </div>
+      {/if}
+
+      {#if virtualized && visibleRange.topPx > 0}
+        <div class="virtual-spacer" aria-hidden="true" style:height="{visibleRange.topPx}px"></div>
+      {/if}
+
+      {#each visibleLines as line (line.id)}
         {@const diag = resolveLineDiagnostic(line)}
         {#if diag}
           <button
@@ -294,7 +372,11 @@
         {/if}
       {/each}
 
-      {#if lines.length === 0 && diagnostics.length > 0}
+      {#if virtualized && visibleRange.bottomPx > 0}
+        <div class="virtual-spacer" aria-hidden="true" style:height="{visibleRange.bottomPx}px"></div>
+      {/if}
+
+      {#if totalLines === 0 && diagnostics.length > 0}
         {#each diagnostics as diag, idx (idx)}
           <button
             type="button"
@@ -524,6 +606,22 @@
     color: var(--text-muted);
     font-family: var(--font-sans);
     font-size: var(--text-sm);
+  }
+
+  .trimmed-notice {
+    flex-shrink: 0;
+    padding: var(--space-1) var(--space-2);
+    border-radius: var(--radius-xs);
+    background-color: var(--bg-elevated);
+    color: var(--text-muted);
+    font-family: var(--font-sans);
+    font-size: var(--text-xs);
+  }
+
+  .virtual-spacer {
+    flex: 0 0 auto;
+    width: 100%;
+    pointer-events: none;
   }
 
   .console-line {

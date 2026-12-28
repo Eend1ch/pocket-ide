@@ -607,4 +607,18 @@ export const ru: TranslationDict = {
   'settings.themeToken.synFunction': 'Функции',
   'settings.themeToken.synRegexp': 'Регулярные выражения',
   'settings.themeToken.synInvalid': 'Ошибки синтаксиса',
+
+  'accessory.backspace': 'Удалить символ',
+  'accessory.trackpad': 'Потяните, чтобы двигать курсор',
+  'accessory.showSymbols': 'Символы',
+  'console.trimmedNotice': 'Ранний вывод скрыт ({count} строк)',
+  'ai.conflictTitle': 'Код изменился',
+  'ai.conflictFileChanged': 'Файл изменился после создания предложения. Заменить текущее содержимое?',
+  'ai.conflictRangeChanged': 'Выделенный участок изменился после создания предложения. Всё равно заменить?',
+  'ai.conflictFileMissing': 'Целевой файл больше не найден в проекте.',
+  'ai.conflictReplaceBtn': 'Заменить',
+  'workspace.loadErrorTitle': 'Не удалось прочитать файлы проекта',
+  'workspace.loadErrorSummary': 'Повторите попытку или экспортируйте файлы, которые ещё читаются.',
+  'workspace.retry': 'Повторить',
+  'workspace.exportRecovery': 'Экспорт',
 };

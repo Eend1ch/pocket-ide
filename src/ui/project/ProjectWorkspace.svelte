@@ -27,12 +27,13 @@
     updateProjectFileCount,
   } from '../../core/projects/manager';
   import type { ProjectConfig, ProjectLang } from '../../core/projects/types';
-  import { parseDiagnosticsFromText } from '../../core/runner/diagnostics';
+  import { checkProposedEditConflict } from '../../core/ai/diff';
   import { StdinHost } from '../../core/runner/stdin-channel';
   import { hasUnrecoverableRunOutput } from '../../core/navigation/history';
   import { normalizeWorkspacePath, resolveProjectPath } from '../../core/workspace/path';
   import type { Workspace } from '../../core/workspace/types';
   import type { Trace } from '../../core/trace/types';
+  import type { AiApplyRequest, AiApplyResult } from '../ai/AiPanel.svelte';
   import AccessoryBar from '../accessory-bar/AccessoryBar.svelte';
   import Button from '../common/Button.svelte';
   import ConfirmDialog from '../common/ConfirmDialog.svelte';
@@ -42,9 +43,17 @@
     type ConsoleLine,
     type NeedsEngineInfo,
   } from '../console/ConsoleView.svelte';
+  import { ConsoleOutputBuffer } from '../console/output-buffer';
   import CodeEditor from '../editor/CodeEditor.svelte';
   import type { SnippetKind } from '../editor/snippets';
-  import { computeKeyboardMetrics, shouldShowAccessoryBar } from '../editor/viewport';
+  import {
+    ACCESSORY_ROW_HEIGHT_PX,
+    DEFAULT_BOTTOM_BAR_HEIGHT_PX,
+    KEYBOARD_SETTLE_MS,
+    computeKeyboardMetrics,
+    computeWorkspaceBottomPadding,
+    shouldShowAccessoryBar,
+  } from '../editor/viewport';
   import FileTreeDrawer from '../files/FileTreeDrawer.svelte';
   import QuickOpenModal from '../files/QuickOpenModal.svelte';
   import type { FileTreeEntry } from '../files/tree';
@@ -122,9 +131,16 @@
   let fileContent = $state('');
   let editorSelection = $state<{ from: number; to: number; text: string } | null>(null);
   let hasEditorSelection = $state(false);
+  let settledHasEditorSelection = $state(false);
+  let editorTouchActive = $state(false);
   let isBinaryFile = $state(false);
   let binaryByteLength = $state(0);
-  let saveState = $state<'saved' | 'saving' | 'dirty' | 'error'>('saved');
+  let saveState = $state<'idle' | 'saved' | 'saving' | 'dirty' | 'error'>('idle');
+  let loadError = $state<{
+    kind: 'project' | 'file';
+    targetFile?: string;
+    detail: string;
+  } | null>(null);
   let errorBanner = $state<string | null>(null);
   let busy = $state(false);
   let hasNextTabstop = $state(false);
@@ -132,10 +148,16 @@
   let editorFocused = $state(false);
   let keyboardOpen = $state(false);
   let keyboardInset = $state(0);
+  let bottomBarEl = $state<HTMLElement | null>(null);
+  let bottomBarHeight = $state(DEFAULT_BOTTOM_BAR_HEIGHT_PX);
   let loadedProjectId = $state<string | null>(null);
 
   // Phase 2 runner, console, and preview state
-  let consoleLines = $state<ConsoleLine[]>([]);
+  const consoleBuffer = new ConsoleOutputBuffer();
+  let consoleLinesRef = $state.raw<ConsoleLine[]>([]);
+  let consoleVersion = $state(0);
+  let consoleDroppedCount = $state(0);
+  let consoleFlushRaf: number | null = null;
   let consoleDiagnostics = $state<Diagnostic[]>([]);
   let consoleStdinPanelOpen = $state(false);
   let consoleScrollTop = $state(0);
@@ -167,20 +189,18 @@
   let dirtyFilePath: string | null = null;
   let dirtyText: string | null = null;
 
-  let nextConsoleLineId = 1;
-  let partialLineIds: { stdout: number | null; stderr: number | null } = {
-    stdout: null,
-    stderr: null,
-  };
   let activeRunHandle: RunHandle | null = null;
   let activeStdinHost: StdinHost | null = null;
   let runSeq = 0;
+
+  let pendingKeyboardMetrics: { keyboardOpen: boolean; keyboardInset: number } | null = null;
+  let keyboardSettleTimer: ReturnType<typeof setTimeout> | null = null;
 
   const accessoryVisible = $derived(
     shouldShowAccessoryBar({
       mode: settings.accessoryBarMode,
       activeTab,
-      hasTextFile: activeFile !== null && !isBinaryFile,
+      hasTextFile: activeFile !== null && !isBinaryFile && loadError === null,
       overlayOpen: drawerOpen || quickOpen || consentOpen,
       editorFocused,
       keyboardOpen,
@@ -188,18 +208,27 @@
     }),
   );
 
-  const headerCollapsed = $derived(
-    activeTab === 'code' && editorFocused && keyboardOpen,
-  );
-
   const selectionStripVisible = $derived(
     activeTab === 'code' &&
       activeFile !== null &&
       !isBinaryFile &&
+      loadError === null &&
       !drawerOpen &&
       !quickOpen &&
       !consentOpen &&
-      hasEditorSelection,
+      settledHasEditorSelection,
+  );
+
+  const stageBottomPadding = $derived(
+    activeTab === 'code'
+      ? computeWorkspaceBottomPadding({
+          keyboardOpen,
+          keyboardInset,
+          accessoryVisible,
+          accessoryHeight: ACCESSORY_ROW_HEIGHT_PX,
+          bottomBarHeight,
+        })
+      : 0,
   );
 
   let wasKeyboardOpen = false;
@@ -240,82 +269,56 @@
     }
   }
 
+  function cancelConsoleFlush(): void {
+    if (consoleFlushRaf !== null && typeof window !== 'undefined') {
+      window.cancelAnimationFrame(consoleFlushRaf);
+      consoleFlushRaf = null;
+    }
+  }
+
+  function flushConsoleNow(): void {
+    cancelConsoleFlush();
+    const snap = consoleBuffer.flush();
+    if (!snap) return;
+    consoleLinesRef = snap.lines;
+    consoleDroppedCount = snap.droppedCount;
+    consoleVersion = snap.version;
+  }
+
+  function scheduleConsoleFlush(): void {
+    if (consoleFlushRaf !== null) return;
+    if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {
+      flushConsoleNow();
+      return;
+    }
+    consoleFlushRaf = window.requestAnimationFrame(() => {
+      consoleFlushRaf = null;
+      flushConsoleNow();
+    });
+  }
+
   function appendConsoleLine(
     stream: 'stdout' | 'stderr' | 'info',
     text: string,
     diagnostic?: Diagnostic,
   ): void {
-    const parsedDiag =
-      diagnostic ??
-      (stream === 'stderr' ? parseDiagnosticsFromText(text)[0] : undefined);
-    consoleLines = [
-      ...consoleLines,
-      {
-        id: nextConsoleLineId++,
-        stream,
-        text,
-        ...(parsedDiag ? { diagnostic: parsedDiag } : {}),
-      },
-    ];
+    consoleBuffer.pushLine(stream, text, diagnostic);
+    flushConsoleNow();
   }
 
   function appendStreamChunk(stream: 'stdout' | 'stderr', rawChunk: string): void {
     if (!rawChunk) return;
-    const normalized = rawChunk.replace(/\r\n/g, '\n');
-    const parts = normalized.split('\n');
-
-    for (let i = 0; i < parts.length; i++) {
-      const part = parts[i] ?? '';
-      const isLast = i === parts.length - 1;
-      const openId = partialLineIds[stream];
-
-      if (openId !== null) {
-        const nextLines = [...consoleLines];
-        const idx = nextLines.findIndex((item) => item.id === openId);
-        if (idx !== -1) {
-          const prev = nextLines[idx]!;
-          const mergedText = prev.text + part;
-          const diag =
-            stream === 'stderr'
-              ? parseDiagnosticsFromText(mergedText)[0]
-              : undefined;
-          nextLines[idx] = {
-            ...prev,
-            text: mergedText,
-            ...(diag ? { diagnostic: diag } : {}),
-          };
-          consoleLines = nextLines;
-        }
-        if (!isLast) {
-          partialLineIds[stream] = null;
-        }
-      } else {
-        if (isLast && part.length === 0) {
-          continue;
-        }
-        const diag =
-          stream === 'stderr' ? parseDiagnosticsFromText(part)[0] : undefined;
-        const id = nextConsoleLineId++;
-        consoleLines = [
-          ...consoleLines,
-          {
-            id,
-            stream,
-            text: part,
-            ...(diag ? { diagnostic: diag } : {}),
-          },
-        ];
-        if (isLast) {
-          partialLineIds[stream] = id;
-        }
-      }
-    }
+    consoleBuffer.pushChunk(stream, rawChunk);
+    scheduleConsoleFlush();
   }
 
   function resetConsoleOutput(): void {
-    consoleLines = [];
+    cancelConsoleFlush();
+    const snap = consoleBuffer.clear();
+    consoleLinesRef = snap.lines;
+    consoleDroppedCount = snap.droppedCount;
+    consoleVersion = snap.version;
     consoleDiagnostics = [];
-    partialLineIds = { stdout: null, stderr: null };
     lastRunFailed = false;
   }
 
@@ -404,7 +407,7 @@
   }
 
   async function openFile(relPath: string): Promise<void> {
-    if (activeFile === relPath && dirtyFilePath !== relPath) {
+    if (activeFile === relPath && dirtyFilePath !== relPath && loadError === null) {
       drawerOpen = false;
       activeTab = 'code';
       return;
@@ -412,6 +415,8 @@
 
     await flushPendingSave();
     errorBanner = null;
+    loadError = null;
+    saveState = 'idle';
 
     try {
       const bytes = await workspace.read(resolveProjectPath(project.id, relPath));
@@ -427,7 +432,14 @@
       activeTab = 'code';
       await persistOpenFile(relPath);
     } catch (err) {
-      errorBanner = err instanceof Error ? err.message : String(err);
+      saveState = 'error';
+      drawerOpen = false;
+      activeTab = 'code';
+      loadError = {
+        kind: 'file',
+        targetFile: relPath,
+        detail: err instanceof Error ? err.message : String(err),
+      };
     }
   }
 
@@ -522,6 +534,7 @@
       activeRunHandle.stop();
       activeRunHandle = null;
     }
+    flushConsoleNow();
     installProgress = null;
     waitingForStdin = false;
     lastRunFailed = false;
@@ -543,6 +556,8 @@
     needsEngineState = null;
     tracing = false;
     errorBanner = null;
+    loadError = null;
+    saveState = 'idle';
     resetConsoleOutput();
     previewMounted = false;
     busy = true;
@@ -585,7 +600,11 @@
       }
       saveState = 'saved';
     } catch (err) {
-      errorBanner = err instanceof Error ? err.message : String(err);
+      saveState = 'error';
+      loadError = {
+        kind: 'project',
+        detail: err instanceof Error ? err.message : String(err),
+      };
     } finally {
       busy = false;
     }
@@ -632,13 +651,74 @@
     }, AUTOSAVE_DELAY_MS);
   }
 
-  function handleApplyAiCode(nextValue: string): void {
-    if (!activeFile || isBinaryFile) return;
+  async function handleApplyAiCode(req: AiApplyRequest): Promise<AiApplyResult> {
+    const targetPath = req.targetFilePath;
+    if (!targetPath) {
+      return { status: 'conflict', reason: 'file_missing' };
+    }
+
+    const exists = entries.some((entry) => entry.kind === 'file' && entry.path === targetPath);
+    const fullPath = resolveProjectPath(project.id, targetPath);
+    if (!exists && !(await workspace.exists(fullPath))) {
+      return { status: 'conflict', reason: 'file_missing' };
+    }
+
+    let currentContent = '';
+    if (activeFile === targetPath && !isBinaryFile && editorRef) {
+      currentContent = editorRef.getValue();
+    } else {
+      try {
+        const bytes = await workspace.read(fullPath);
+        currentContent = textDecoder.decode(bytes);
+      } catch {
+        return { status: 'conflict', reason: 'file_missing' };
+      }
+    }
+
+    if (!req.force) {
+      const conflict = checkProposedEditConflict({
+        currentContent,
+        mode: req.mode,
+        selectionRange: req.selectionRange,
+        expectedContent: req.expectedContent,
+        expectedFullContent: req.expectedFullContent,
+      });
+      if (conflict !== 'none') {
+        return { status: 'conflict', reason: conflict };
+      }
+    }
+
+    if (activeFile !== targetPath) {
+      await openFile(targetPath);
+      await tick();
+    }
+
+    if (activeFile !== targetPath || isBinaryFile || !editorRef) {
+      return { status: 'conflict', reason: 'file_missing' };
+    }
+
+    const liveDoc = editorRef.getValue();
+    const from =
+      req.mode === 'selection' && req.selectionRange
+        ? Math.max(0, Math.min(req.selectionRange.from, liveDoc.length))
+        : 0;
+    const to =
+      req.mode === 'selection' && req.selectionRange
+        ? Math.max(from, Math.min(req.selectionRange.to, liveDoc.length))
+        : liveDoc.length;
+
+    const applied = editorRef.applyUndoableEdit(from, to, req.proposedCode);
+    if (!applied) {
+      return { status: 'conflict', reason: 'file_missing' };
+    }
+
+    const nextValue = editorRef.getValue();
     fileContent = nextValue;
-    dirtyFilePath = activeFile;
+    dirtyFilePath = targetPath;
     dirtyText = nextValue;
     saveState = 'saving';
-    void flushPendingSave();
+    await flushPendingSave();
+    return { status: 'applied' };
   }
 
   async function handleSaveNow(): Promise<void> {
@@ -665,7 +745,8 @@
   }
 
   export function needsLeaveConfirmation(): boolean {
-    return hasUnrecoverableRunOutput(running, consoleLines);
+    flushConsoleNow();
+    return hasUnrecoverableRunOutput(running, consoleLinesRef);
   }
 
   function finishLeaveConfirm(confirmed: boolean): void {
@@ -832,7 +913,7 @@
       activeStdinHost = null;
       waitingForStdin = false;
       flashFinishedRunState(resolveFinishedRunState(outcome));
-      partialLineIds = { stdout: null, stderr: null };
+      flushConsoleNow();
 
       if (project.lang !== 'web' || outcome.exitCode !== 0 || outcome.stopped) {
         appendConsoleLine(
@@ -853,6 +934,7 @@
       activeStdinHost = null;
       waitingForStdin = false;
       flashFinishedRunState(resolveFinishedRunState({ error: true }));
+      flushConsoleNow();
       const msg = err instanceof Error ? err.message : String(err);
       appendConsoleLine('stderr', msg);
     }
@@ -1161,33 +1243,84 @@
     }
   }
 
+  function commitPendingKeyboardMetrics(): void {
+    if (keyboardSettleTimer !== null) {
+      clearTimeout(keyboardSettleTimer);
+      keyboardSettleTimer = null;
+    }
+    if (!pendingKeyboardMetrics) return;
+    const next = pendingKeyboardMetrics;
+    pendingKeyboardMetrics = null;
+    keyboardOpen = next.keyboardOpen;
+    keyboardInset = next.keyboardInset;
+  }
+
+  $effect(() => {
+    if (!editorTouchActive && pendingKeyboardMetrics) {
+      if (keyboardSettleTimer !== null) {
+        clearTimeout(keyboardSettleTimer);
+      }
+      keyboardSettleTimer = setTimeout(() => {
+        commitPendingKeyboardMetrics();
+      }, KEYBOARD_SETTLE_MS);
+    }
+  });
+
   onMount(() => {
     let vvRaf = 0;
-    const syncViewportMetrics = () => {
+
+    const measureBottomBar = () => {
+      if (bottomBarEl) {
+        const h = Math.round(bottomBarEl.getBoundingClientRect().height);
+        if (h > 0) {
+          bottomBarHeight = h;
+        }
+      }
+    };
+
+    const syncViewportMetrics = (immediate = false) => {
       vvRaf = 0;
       if (typeof window === 'undefined' || !window.visualViewport) {
         keyboardOpen = false;
         keyboardInset = 0;
+        pendingKeyboardMetrics = null;
         return;
       }
       const vv = window.visualViewport;
       const next = computeKeyboardMetrics(window.innerHeight, vv.height, vv.offsetTop);
-      keyboardOpen = next.keyboardOpen;
-      keyboardInset = next.keyboardInset;
+
+      if (immediate || (!next.keyboardOpen && next.keyboardInset === 0 && !editorTouchActive)) {
+        pendingKeyboardMetrics = next;
+        commitPendingKeyboardMetrics();
+        return;
+      }
+
+      pendingKeyboardMetrics = next;
+      if (editorTouchActive) {
+        return;
+      }
+      if (keyboardSettleTimer !== null) {
+        clearTimeout(keyboardSettleTimer);
+      }
+      keyboardSettleTimer = setTimeout(() => {
+        commitPendingKeyboardMetrics();
+      }, KEYBOARD_SETTLE_MS);
     };
     const scheduleViewportSync = () => {
       if (vvRaf) return;
-      vvRaf = window.requestAnimationFrame(syncViewportMetrics);
+      vvRaf = window.requestAnimationFrame(() => syncViewportMetrics(false));
     };
     const onVvScroll = () => {
       if (!keyboardOpen) return;
       scheduleViewportSync();
     };
 
-    syncViewportMetrics();
+    measureBottomBar();
+    syncViewportMetrics(true);
     const vv = typeof window !== 'undefined' ? window.visualViewport : null;
     vv?.addEventListener('resize', scheduleViewportSync, { passive: true });
     vv?.addEventListener('scroll', onVvScroll, { passive: true });
+    window.addEventListener('resize', measureBottomBar, { passive: true });
 
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') {
@@ -1203,14 +1336,24 @@
       if (vvRaf) {
         window.cancelAnimationFrame(vvRaf);
       }
+      if (keyboardSettleTimer !== null) {
+        clearTimeout(keyboardSettleTimer);
+        keyboardSettleTimer = null;
+      }
       vv?.removeEventListener('resize', scheduleViewportSync);
       vv?.removeEventListener('scroll', onVvScroll);
+      window.removeEventListener('resize', measureBottomBar);
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', onPageHide);
     };
   });
 
   onDestroy(() => {
+    cancelConsoleFlush();
+    if (keyboardSettleTimer !== null) {
+      clearTimeout(keyboardSettleTimer);
+      keyboardSettleTimer = null;
+    }
     finishLeaveConfirm(false);
     stopActiveRun();
     void flushPendingSave();
@@ -1228,7 +1371,7 @@
   data-testid="project-workspace"
   data-keyboard-open={String(keyboardOpen)}
 >
-  <header class="ws-topbar safe-top safe-x" class:is-collapsed={headerCollapsed}>
+  <header class="ws-topbar safe-top safe-x">
     <div class="ws-topbar-left">
       <Button
         variant="quiet"
@@ -1270,31 +1413,33 @@
         {:else}
           <span class="file-pill-name">{project.name}</span>
         {/if}
-        <span
-          class="save-indicator"
-          class:is-saving={saveState === 'saving' || saveState === 'dirty'}
-          class:is-error={saveState === 'error'}
-          data-testid="save-status"
-          title={saveState === 'saved'
-            ? $t('workspace.saved')
-            : saveState === 'error'
-              ? $t('common.error')
-              : $t('workspace.saving')}
-        >
-          <span class="save-dot" aria-hidden="true"></span>
-          {#if saveState === 'error'}
-            <span class="save-error-text">{$t('common.error')}</span>
-          {:else}
-            <span class="sr-only">
-              {saveState === 'saved' ? $t('workspace.saved') : $t('workspace.saving')}
-            </span>
-          {/if}
-        </span>
+        {#if saveState !== 'idle' && loadError === null}
+          <span
+            class="save-indicator"
+            class:is-saving={saveState === 'saving' || saveState === 'dirty'}
+            class:is-error={saveState === 'error'}
+            data-testid="save-status"
+            title={saveState === 'saved'
+              ? $t('workspace.saved')
+              : saveState === 'error'
+                ? $t('common.error')
+                : $t('workspace.saving')}
+          >
+            <span class="save-dot" aria-hidden="true"></span>
+            {#if saveState === 'error'}
+              <span class="save-error-text">{$t('common.error')}</span>
+            {:else}
+              <span class="sr-only">
+                {saveState === 'saved' ? $t('workspace.saved') : $t('workspace.saving')}
+              </span>
+            {/if}
+          </span>
+        {/if}
       </button>
     </div>
 
     <div class="ws-topbar-right">
-      {#if activeTab === 'code' && activeFile && !isBinaryFile}
+      {#if activeTab === 'code' && activeFile && !isBinaryFile && loadError === null}
         <Button
           variant="quiet"
           iconOnly
@@ -1338,12 +1483,50 @@
 
   <main
     class="ws-stage"
-    style:padding-bottom={keyboardOpen && activeTab === 'code'
-      ? `${keyboardInset + (accessoryVisible ? 54 : 0) + (selectionStripVisible ? 50 : 0)}px`
-      : undefined}
+    style:padding-bottom={stageBottomPadding > 0 ? `${stageBottomPadding}px` : undefined}
   >
     <div class="stage-pane" class:is-hidden={activeTab !== 'code'}>
-      {#if activeFile}
+      {#if loadError}
+        <div class="stage-empty" role="alert" data-testid="workspace-load-error">
+          <div class="load-error-card">
+            <h2 class="load-error-title">{$t('workspace.loadErrorTitle')}</h2>
+            <p class="load-error-desc">{$t('workspace.loadErrorSummary')}</p>
+            <div class="load-error-actions">
+              <Button
+                variant="primary"
+                testId="load-error-retry-btn"
+                onclick={() => {
+                  const err = loadError;
+                  if (err?.kind === 'file' && err.targetFile) {
+                    void openFile(err.targetFile);
+                  } else {
+                    void loadProjectState();
+                  }
+                }}
+              >
+                {$t('workspace.retry')}
+              </Button>
+              <Button
+                variant="secondary"
+                testId="load-error-export-btn"
+                onclick={() =>
+                  void exportProjectZip(workspace, project.id, project.name, {
+                    bestEffort: true,
+                  }).catch((exportErr) => {
+                    errorBanner =
+                      exportErr instanceof Error ? exportErr.message : String(exportErr);
+                  })}
+              >
+                {$t('workspace.exportRecovery')}
+              </Button>
+            </div>
+            <details class="load-error-details">
+              <summary>{$t('common.details')}</summary>
+              <pre class="load-error-raw mono">{loadError.detail}</pre>
+            </details>
+          </div>
+        </div>
+      {:else if activeFile}
         {#if isBinaryFile}
           <div class="stage-empty" data-testid="binary-file-notice">
             <p>{formatBinaryNotice(binaryByteLength)}</p>
@@ -1381,6 +1564,15 @@
             onHasSelectionChange={(hasSel) => {
               hasEditorSelection = hasSel;
             }}
+            onSettledHasSelectionChange={(hasSel) => {
+              settledHasEditorSelection = hasSel;
+            }}
+            onTouchInteractionChange={(active) => {
+              editorTouchActive = active;
+            }}
+            onSelectionChange={(sel) => {
+              editorSelection = sel;
+            }}
             onFocusChange={(focused) => {
               editorFocused = focused;
             }}
@@ -1405,7 +1597,9 @@
     {#if activeTab === 'output'}
       <div class="stage-pane" data-testid="tab-panel-output">
         <ConsoleView
-          lines={consoleLines}
+          lines={consoleLinesRef}
+          outputVersion={consoleVersion}
+          droppedCount={consoleDroppedCount}
           diagnostics={consoleDiagnostics}
           {running}
           failed={runState === 'failed' || lastRunFailed}
@@ -1493,9 +1687,7 @@
             lang={project.lang}
             {fileContent}
             selection={editorSelection}
-            onApplyCode={(nextDoc) => {
-              handleApplyAiCode(nextDoc);
-            }}
+            onApplyCode={(req) => handleApplyAiCode(req)}
             onOpenSettings={() => onOpenSettings('ai')}
           />
         {/await}
@@ -1510,7 +1702,9 @@
     {hasNextTabstop}
     {keyboardOpen}
     {keyboardInset}
+    overlayBottomPx={bottomBarHeight}
     onInsertSymbol={(text) => editorRef?.insertText(text)}
+    onBackspace={() => editorRef?.backspaceAction()}
     onMoveCursor={(dir) => editorRef?.moveCursor(dir)}
     onUndo={() => editorRef?.undoAction()}
     onRedo={() => editorRef?.redoAction()}
@@ -1526,8 +1720,8 @@
   />
 
   <nav
+    bind:this={bottomBarEl}
     class="ws-bottom-bar safe-bottom safe-x"
-    class:is-keyboard-hidden={headerCollapsed}
     aria-label={project.name}
   >
     <div class="bottom-tabs" role="tablist">
@@ -1705,10 +1899,6 @@
     z-index: 15;
   }
 
-  .ws-topbar.is-collapsed {
-    display: none;
-  }
-
   .ws-topbar-left {
     display: flex;
     align-items: center;
@@ -1862,6 +2052,66 @@
     font-weight: var(--weight-medium);
   }
 
+  .load-error-card {
+    width: 100%;
+    max-width: 380px;
+    padding: var(--space-5);
+    border-radius: var(--radius-md);
+    background-color: var(--bg-elevated);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-3);
+    text-align: center;
+  }
+
+  .load-error-title {
+    margin: 0;
+    font-size: var(--text-lg);
+    font-weight: var(--weight-semibold);
+    color: var(--text-primary);
+  }
+
+  .load-error-desc {
+    margin: 0;
+    font-size: var(--text-sm);
+    line-height: 1.5;
+    color: var(--text-secondary);
+  }
+
+  .load-error-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-2);
+    width: 100%;
+  }
+
+  .load-error-details {
+    width: 100%;
+    text-align: left;
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+  }
+
+  .load-error-details summary {
+    cursor: pointer;
+    min-height: var(--touch-target);
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .load-error-raw {
+    margin: var(--space-1) 0 0;
+    padding: var(--space-2);
+    border-radius: var(--radius-sm);
+    background-color: var(--bg-primary);
+    color: var(--text-secondary);
+    white-space: pre-wrap;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+  }
+
   .ws-bottom-bar {
     flex: 0 0 auto;
     display: flex;
@@ -1873,10 +2123,6 @@
       calc(var(--space-2) + env(safe-area-inset-left, 0px));
     background-color: var(--bg-header);
     border-top: 1px solid var(--border-hairline);
-  }
-
-  .ws-bottom-bar.is-keyboard-hidden {
-    display: none;
   }
 
   .bottom-tabs {
