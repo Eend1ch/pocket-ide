@@ -178,5 +178,23 @@ describe('MetaStore', () => {
 
     const cleared = await store.saveSettings({ syncConfig: undefined });
     expect(cleared.syncConfig).toBeUndefined();
+
+    const withCustom = await store.saveSettings({
+      aiProvider: 'custom',
+      aiCustomConfig: {
+        name: 'Local vLLM',
+        baseUrl: 'https://llm.example.org/v1',
+        model: 'qwen-coder',
+      },
+    });
+    expect(withCustom.aiCustomConfig).toEqual({
+      name: 'Local vLLM',
+      baseUrl: 'https://llm.example.org/v1',
+      model: 'qwen-coder',
+    });
+    expect((await store.getSettings()).aiCustomConfig).toEqual(withCustom.aiCustomConfig);
+
+    const clearedCustom = await store.saveSettings({ aiCustomConfig: undefined });
+    expect(clearedCustom.aiCustomConfig).toBeUndefined();
   });
 });

@@ -59,6 +59,7 @@ export function isWorkerAssetUrl(requestUrl: string): boolean {
 export function withIsolationHeaders(
   response: Response,
   requestUrl?: string,
+  options?: { corp?: 'same-origin' | 'cross-origin' },
 ): Response {
   if (
     response.status === 0 ||
@@ -71,7 +72,7 @@ export function withIsolationHeaders(
   const headers = new Headers(response.headers);
   headers.set('Cross-Origin-Opener-Policy', 'same-origin');
   headers.set('Cross-Origin-Embedder-Policy', 'require-corp');
-  headers.set('Cross-Origin-Resource-Policy', 'same-origin');
+  headers.set('Cross-Origin-Resource-Policy', options?.corp ?? 'same-origin');
   if (requestUrl && isWorkerAssetUrl(requestUrl)) {
     headers.set('Content-Security-Policy', WORKER_CSP_POLICY);
   }
@@ -325,5 +326,128 @@ export function injectPreviewConsoleBridge(html: string): string {
   }
 
   return `${PREVIEW_CONSOLE_BRIDGE_SCRIPT}${html}`;
+}
+
+const EXTERNAL_ASSET_RE = /^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i;
+
+function resolveRelativeAssetPath(baseRelPath: string, rawRef: string): string | null {
+  const cleaned = rawRef.trim().split('#')[0]?.split('?')[0] ?? '';
+  if (!cleaned || EXTERNAL_ASSET_RE.test(cleaned) || cleaned.startsWith('/')) {
+    return null;
+  }
+
+  const baseDirParts = baseRelPath.split('/').slice(0, -1).filter(Boolean);
+  const stack = [...baseDirParts];
+  for (const part of cleaned.split('/')) {
+    if (!part || part === '.') continue;
+    if (part === '..') {
+      if (stack.length === 0) return null;
+      stack.pop();
+      continue;
+    }
+    const decoded = decodeAndValidateSegment(part);
+    if (!decoded) return null;
+    stack.push(decoded);
+  }
+  return stack.length > 0 ? stack.join('/') : null;
+}
+
+function encodeBytesToBase64(bytes: Uint8Array): string {
+  const chunkSize = 0x8000;
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const slice = bytes.subarray(i, i + chunkSize);
+    binary += String.fromCharCode(...slice);
+  }
+  return btoa(binary);
+}
+
+function getAttrValue(tag: string, name: string): string | null {
+  const re = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'=<>` + '`]+))', 'i');
+  const m = re.exec(tag);
+  return m ? (m[1] ?? m[2] ?? m[3] ?? null) : null;
+}
+
+async function replaceAsync(
+  input: string,
+  regex: RegExp,
+  replacer: (...args: string[]) => Promise<string>,
+): Promise<string> {
+  const matches: Array<{ start: number; end: number; promise: Promise<string> }> = [];
+  for (const match of input.matchAll(regex)) {
+    const start = match.index ?? 0;
+    const end = start + match[0].length;
+    matches.push({ start, end, promise: replacer(...match) });
+  }
+  if (matches.length === 0) return input;
+  const resolved = await Promise.all(matches.map((m) => m.promise));
+  let out = '';
+  let cursor = 0;
+  for (let i = 0; i < matches.length; i += 1) {
+    const m = matches[i]!;
+    out += input.slice(cursor, m.start) + resolved[i]!;
+    cursor = m.end;
+  }
+  return out + input.slice(cursor);
+}
+
+/**
+ * Inlines project-local stylesheets, scripts, and images into preview HTML so
+ * sandboxed opaque-origin iframes (without allow-same-origin) work completely.
+ */
+export async function inlinePreviewLocalAssets(
+  html: string,
+  baseRelPath: string,
+  readAsset: (relPath: string) => Promise<Uint8Array | null>,
+): Promise<string> {
+  const decoder = new TextDecoder();
+
+  let out = await replaceAsync(html, /<link\b[^>]*>/gi, async (tag) => {
+    const rel = getAttrValue(tag, 'rel');
+    if (!rel || !rel.toLowerCase().split(/\s+/).includes('stylesheet')) return tag;
+    const href = getAttrValue(tag, 'href');
+    if (!href) return tag;
+    const assetPath = resolveRelativeAssetPath(baseRelPath, href);
+    if (!assetPath) return tag;
+    const bytes = await readAsset(assetPath);
+    if (!bytes) return tag;
+    const css = decoder.decode(bytes).replace(/<\/style/gi, '<\\/style');
+    return `<style>${css}</style>`;
+  });
+
+  out = await replaceAsync(
+    out,
+    /<script\b([^>]*)>\s*<\/script\s*>/gi,
+    async (full, attrs = '') => {
+      const src = getAttrValue(attrs, 'src');
+      if (!src) return full;
+      const assetPath = resolveRelativeAssetPath(baseRelPath, src);
+      if (!assetPath) return full;
+      const bytes = await readAsset(assetPath);
+      if (!bytes) return full;
+      const code = decoder.decode(bytes).replace(/<\/script/gi, '<\\/script');
+      const keptAttrs = attrs
+        .replace(/\s+\b(?:src|integrity)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+)/gi, '')
+        .trim();
+      return `<script${keptAttrs ? ` ${keptAttrs}` : ''}>${code}</script>`;
+    },
+  );
+
+  out = await replaceAsync(out, /<img\b[^>]*>/gi, async (tag) => {
+    const src = getAttrValue(tag, 'src');
+    if (!src) return tag;
+    const assetPath = resolveRelativeAssetPath(baseRelPath, src);
+    if (!assetPath) return tag;
+    const bytes = await readAsset(assetPath);
+    if (!bytes) return tag;
+    const mime = getMimeTypeForPath(assetPath);
+    const dataUri = `data:${mime};base64,${encodeBytesToBase64(bytes)}`;
+    return tag.replace(
+      /\bsrc\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+)/i,
+      () => `src="${dataUri}"`,
+    );
+  });
+
+  return out;
 }
 

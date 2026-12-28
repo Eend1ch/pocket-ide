@@ -27,10 +27,15 @@
     SecretVaultError,
     type SecretStatus,
   } from '../../core/security/key-vault';
+  import {
+    startVoiceDictation,
+    type VoiceDictationHandle,
+  } from '../../core/voice/speech';
   import type { AppSettings } from '../../core/meta/types';
   import Button from '../common/Button.svelte';
   import Checkbox from '../common/Checkbox.svelte';
   import ConfirmDialog from '../common/ConfirmDialog.svelte';
+  import Icon from '../common/Icon.svelte';
 
   export interface AiApplyRequest {
     targetFilePath: string;
@@ -108,6 +113,10 @@
   } | null>(null);
   let nextId = 1;
   let abortController: AbortController | null = null;
+  let promptEl = $state<HTMLTextAreaElement | null>(null);
+  let voiceListening = $state(false);
+  let voiceHint = $state<string | null>(null);
+  let voiceHandle: VoiceDictationHandle | null = null;
 
   const attachment = $derived<AiContextAttachment | null>(
     active && filePath
@@ -120,6 +129,40 @@
       : null,
   );
 
+  function stopVoice(): void {
+    if (voiceHandle) {
+      const h = voiceHandle;
+      voiceHandle = null;
+      h.stop();
+    }
+    voiceListening = false;
+  }
+
+  function handleMicClick(): void {
+    voiceHint = null;
+    if (voiceListening) {
+      stopVoice();
+      return;
+    }
+    voiceHandle = startVoiceDictation({
+      lang: settings.locale ?? 'en',
+      silenceTimeoutMs: 3000,
+      onText(text) {
+        promptInput = promptInput.trim() ? `${promptInput.trim()} ${text}` : text;
+      },
+      onListeningChange(listening) {
+        voiceListening = listening;
+        if (!listening) voiceHandle = null;
+      },
+      onFallback() {
+        voiceHandle = null;
+        voiceListening = false;
+        voiceHint = $t('voice.fallbackHint');
+        promptEl?.focus();
+      },
+    });
+  }
+
   async function refreshKeyStatus(): Promise<void> {
     keyStatus = await vault.getStatus(slot);
   }
@@ -129,6 +172,8 @@
     const isActive = active;
     if (isActive) {
       void refreshKeyStatus();
+    } else {
+      stopVoice();
     }
     return vault.onChange((changedSlot) => {
       if (isActive && (changedSlot === activeSlot || changedSlot === '*')) {
@@ -139,6 +184,7 @@
 
   onDestroy(() => {
     abortController?.abort();
+    stopVoice();
   });
 
   async function handleUnlock(): Promise<void> {
@@ -161,6 +207,8 @@
     if (err instanceof AiProviderError) {
       if (err.code === 'invalid_key') return $t('ai.errorInvalidKey');
       if (err.code === 'rate_limit') return $t('ai.errorRateLimit');
+      if (err.code === 'quota_exceeded') return $t('ai.errorQuotaExceeded');
+      if (err.code === 'cors_blocked') return $t('ai.errorCorsBlocked');
       if (err.code === 'offline') return $t('ai.errorOffline');
       return $t('ai.errorGeneric', { message: err.message });
     }
@@ -188,7 +236,12 @@
     }
 
     const activeProviderId: AiProviderId = settings.aiProvider ?? 'anthropic';
-    const model = settings.aiModel || getDefaultAiModel(activeProviderId);
+    const customBaseUrl =
+      activeProviderId === 'custom' ? settings.aiCustomConfig?.baseUrl : undefined;
+    const model =
+      (activeProviderId === 'custom'
+        ? settings.aiCustomConfig?.model || settings.aiModel
+        : settings.aiModel) || getDefaultAiModel(activeProviderId);
     const activeAttachment = includeContext ? attachment : null;
     const formattedPrompt = formatPromptWithAttachment(rawPrompt, activeAttachment);
 
@@ -224,6 +277,7 @@
 
     errorMessage = null;
     appliedNotice = false;
+    voiceHint = null;
     if (!overridePrompt) {
       promptInput = '';
     }
@@ -251,6 +305,7 @@
       for await (const ev of provider.streamChat({
         apiKey,
         model,
+        ...(customBaseUrl ? { baseUrl: customBaseUrl } : {}),
         systemPrompt: buildAiSystemPrompt(),
         messages: [...priorHistory, { role: 'user', content: formattedPrompt }],
         signal: abortController.signal,
@@ -507,6 +562,10 @@
         </Button>
       </div>
 
+      {#if voiceHint}
+        <div class="voice-hint" role="status" data-testid="ai-voice-hint">{voiceHint}</div>
+      {/if}
+
       <form
         class="composer"
         onsubmit={(e) => {
@@ -515,6 +574,7 @@
         }}
       >
         <textarea
+          bind:this={promptEl}
           class="prompt-input"
           rows="2"
           bind:value={promptInput}
@@ -523,6 +583,18 @@
           disabled={streaming}
           data-testid="ai-prompt-input"
         ></textarea>
+        <button
+          type="button"
+          class="mic-btn"
+          class:is-active={voiceListening}
+          aria-label={voiceListening ? $t('voice.listening') : $t('voice.micAriaLabel')}
+          aria-pressed={voiceListening}
+          disabled={streaming}
+          data-testid="ai-mic-btn"
+          onclick={handleMicClick}
+        >
+          <Icon name="mic" size={18} />
+        </button>
         {#if streaming}
           <Button
             variant="destructive"
@@ -786,5 +858,43 @@
     color: var(--color-emerald);
     font-size: var(--text-sm);
     flex-shrink: 0;
+  }
+
+  .voice-hint {
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-sm);
+    background-color: var(--bg-elevated);
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    line-height: 1.4;
+  }
+
+  .mic-btn {
+    flex: 0 0 auto;
+    width: var(--touch-target);
+    height: var(--touch-target);
+    padding: 0;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    background-color: var(--bg-control);
+    color: var(--text-primary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .mic-btn:active {
+    background-color: var(--bg-control-hover);
+    transform: scale(0.97);
+  }
+
+  .mic-btn.is-active {
+    border-color: var(--accent);
+    background-color: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  .mic-btn:disabled {
+    opacity: 0.48;
   }
 </style>

@@ -153,6 +153,8 @@
     detail: string;
   } | null>(null);
   let errorBanner = $state<string | null>(null);
+  let voiceFallbackHint = $state<string | null>(null);
+  let voiceHintTimer: ReturnType<typeof setTimeout> | null = null;
   let busy = $state(false);
   let hasNextTabstop = $state(false);
   let hardwareKeyboardDetected = $state(false);
@@ -1452,11 +1454,30 @@
     };
   });
 
+  function handleVoiceFallbackToSystem(): void {
+    pocketKeyboardOpen = false;
+    pocketKeyboardHeight = 0;
+    voiceFallbackHint = $t('voice.fallbackHint');
+    if (voiceHintTimer !== null) clearTimeout(voiceHintTimer);
+    voiceHintTimer = setTimeout(() => {
+      voiceFallbackHint = null;
+      voiceHintTimer = null;
+    }, 5000);
+    void onUpdateSettings({ ...settings, keyboardMode: 'system' });
+    window.requestAnimationFrame(() => {
+      editorRef?.focus();
+    });
+  }
+
   onDestroy(() => {
     cancelConsoleFlush();
     if (keyboardSettleTimer !== null) {
       clearTimeout(keyboardSettleTimer);
       keyboardSettleTimer = null;
+    }
+    if (voiceHintTimer !== null) {
+      clearTimeout(voiceHintTimer);
+      voiceHintTimer = null;
     }
     finishLeaveConfirm(false);
     stopActiveRun();
@@ -1578,6 +1599,22 @@
         aria-label={$t('common.close')}
         onclick={() => {
           errorBanner = null;
+        }}
+      >
+        ×
+      </button>
+    </div>
+  {/if}
+
+  {#if voiceFallbackHint}
+    <div class="ws-voice-hint safe-x" role="status" data-testid="voice-fallback-hint">
+      <span>{voiceFallbackHint}</span>
+      <button
+        type="button"
+        class="banner-close"
+        aria-label={$t('common.close')}
+        onclick={() => {
+          voiceFallbackHint = null;
         }}
       >
         ×
@@ -1912,6 +1949,7 @@
             editorRef?.focus();
           });
         }}
+        onVoiceFallbackToSystem={handleVoiceFallbackToSystem}
         onDismiss={() => {
           pocketKeyboardOpen = false;
           pocketKeyboardHeight = 0;
@@ -2218,6 +2256,18 @@
     padding: var(--space-2) var(--space-3);
     background-color: var(--color-crimson-soft);
     color: var(--color-crimson);
+    font-size: var(--text-sm);
+    border-bottom: 1px solid var(--border-hairline);
+  }
+
+  .ws-voice-hint {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    background-color: var(--bg-elevated);
+    color: var(--text-secondary);
     font-size: var(--text-sm);
     border-bottom: 1px solid var(--border-hairline);
   }

@@ -447,7 +447,7 @@ export const uk: TranslationDict = {
   'ai.wrongPassphrase': 'Неправильна парольна фраза.',
   'ai.emptyNeedKeyTitle': 'Підключіть свій ключ ШІ',
   'ai.emptyNeedKeyDesc':
-    'Вкажіть ключ Anthropic або Google Gemini у розділі «ШІ» налаштувань. Він зберігається зашифрованим на пристрої.',
+    'Вкажіть API-ключ у розділі «ШІ» налаштувань (Claude, Gemini, DeepSeek, OpenRouter або власний сервер). Він зберігається зашифрованим на пристрої.',
   'ai.openSettingsBtn': 'Відкрити налаштування ШІ',
   'ai.quickExplain': 'Пояснити',
   'ai.quickFix': 'Виправити',
@@ -644,4 +644,28 @@ export const uk: TranslationDict = {
   'settings.keyboardTextLang': 'Мова коментарів',
   'editor.fixLayoutAction': 'Замінити на {word}',
   'editor.fixHomoglyphAction': 'Виправити латиницю: {word}',
+
+  'ai.corsBlockedWarning':
+    'OpenAI блокує прямі запити чату з браузера (CORS). Щоб користуватися моделями GPT без проксі, перейдіть на OpenRouter.',
+  'ai.useOpenRouterBtn': 'Перейти на OpenRouter для GPT',
+  'ai.customNameLabel': 'Назва',
+  'ai.customNamePlaceholder': 'Мій сервер',
+  'ai.customUrlLabel': 'Адреса API (HTTPS)',
+  'ai.customUrlPlaceholder': 'https://api.example.com/openai',
+  'ai.customUrlInvalid': 'Вкажіть коректну адресу з https://.',
+  'ai.refreshModelsBtn': 'Оновити список',
+  'ai.modelsLoaded': 'Завантажено моделей: {count}.',
+  'ai.modelsFallback': 'Показано вбудований список моделей.',
+  'ai.modelManualLabel': 'Або введіть ID моделі',
+  'ai.modelManualPlaceholder': 'model-id',
+  'ai.testConnectionBtn': 'Перевірити зв’язок',
+  'ai.testingConnection': 'Перевірка...',
+  'ai.testOk': 'Підключення працює.',
+  'ai.testOkModels': 'Підключення працює (моделей: {count}).',
+  'ai.errorQuotaExceeded': 'Закінчився баланс або досягнуто ліміт витрат.',
+  'ai.errorCorsBlocked':
+    'Провайдер блокує прямі запити з браузера (CORS). Спробуйте OpenRouter.',
+  'voice.micAriaLabel': 'Голосове введення',
+  'voice.listening': 'Слухаю...',
+  'voice.fallbackHint': 'Голосове введення браузера недоступне. Увімкнено системну клавіатуру: натисніть її мікрофон.',
 };

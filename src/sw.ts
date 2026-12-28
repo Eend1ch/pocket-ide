@@ -1,6 +1,7 @@
 import {
   getMimeTypeForPath,
   injectPreviewConsoleBridge,
+  inlinePreviewLocalAssets,
   parseEngineCacheName,
   parsePreviewPath,
   shouldSkipFetch,
@@ -353,6 +354,21 @@ async function readPreviewViaClient(
   return null;
 }
 
+async function readPreviewAsset(
+  projectId: string,
+  relPath: string,
+  previewUrlPrefix: string,
+): Promise<Uint8Array | null> {
+  const opfsResult = await readPreviewFromOpfs(projectId, relPath);
+  if (opfsResult.kind === 'ok') {
+    return opfsResult.bytes;
+  }
+  if (opfsResult.kind === 'fallback') {
+    return readPreviewViaClient(projectId, relPath, previewUrlPrefix);
+  }
+  return null;
+}
+
 async function handlePreviewRequest(
   request: Request,
   pathname: string,
@@ -363,39 +379,43 @@ async function handlePreviewRequest(
   if (parsed === null) {
     return withIsolationHeaders(
       new Response('Invalid preview path', { status: 400 }),
+      undefined,
+      { corp: 'cross-origin' },
     );
   }
 
-  let bytes: Uint8Array | null = null;
-  const opfsResult = await readPreviewFromOpfs(parsed.projectId, parsed.relPath);
-  if (opfsResult.kind === 'ok') {
-    bytes = opfsResult.bytes;
-  } else if (opfsResult.kind === 'fallback') {
-    const previewUrlPrefix = `${scopeUrl.origin}${scopePathname}preview/`;
-    bytes = await readPreviewViaClient(
-      parsed.projectId,
-      parsed.relPath,
-      previewUrlPrefix,
-    );
-  }
+  const previewUrlPrefix = `${scopeUrl.origin}${scopePathname}preview/`;
+  const bytes = await readPreviewAsset(parsed.projectId, parsed.relPath, previewUrlPrefix);
 
   if (bytes === null) {
-    return withIsolationHeaders(new Response('Not Found', { status: 404 }));
+    return withIsolationHeaders(
+      new Response('Not Found', { status: 404 }),
+      undefined,
+      { corp: 'cross-origin' },
+    );
   }
 
   const isHead = request.method.toUpperCase() === 'HEAD';
   const lowerPath = parsed.relPath.toLowerCase();
   if (lowerPath.endsWith('.html') || lowerPath.endsWith('.htm')) {
-    const html = previewTextDecoder.decode(bytes);
-    const injected = injectPreviewConsoleBridge(html);
+    const rawHtml = previewTextDecoder.decode(bytes);
+    const inlined = isHead
+      ? rawHtml
+      : await inlinePreviewLocalAssets(rawHtml, parsed.relPath, (assetPath) =>
+          readPreviewAsset(parsed.projectId, assetPath, previewUrlPrefix),
+        );
+    const injected = injectPreviewConsoleBridge(inlined);
     return withIsolationHeaders(
       new Response(isHead ? null : injected, {
         status: 200,
         headers: {
           'Content-Type': 'text/html; charset=utf-8',
           'Cache-Control': 'no-store',
+          'Content-Security-Policy': 'sandbox allow-scripts allow-forms allow-modals;',
         },
       }),
+      undefined,
+      { corp: 'cross-origin' },
     );
   }
 
@@ -406,8 +426,11 @@ async function handlePreviewRequest(
       headers: {
         'Content-Type': mimeType,
         'Cache-Control': 'no-store',
+        'Content-Security-Policy': 'sandbox;',
       },
     }),
+    undefined,
+    { corp: 'cross-origin' },
   );
 }
 

@@ -48,7 +48,8 @@
     | 'shift'
     | 'shift-caps'
     | 'enter'
-    | 'tab';
+    | 'tab'
+    | 'mic';
 
   interface Props {
     name: IconName;
@@ -186,5 +187,8 @@
     <path d="M9 11l-4 4 4 4" />
   {:else if name === 'tab'}
     <path d="M4 12h13M13 7l5 5-5 5M20 6v12" />
+  {:else if name === 'mic'}
+    <rect x="9" y="3" width="6" height="11" rx="3" />
+    <path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6" />
   {/if}
 </svg>

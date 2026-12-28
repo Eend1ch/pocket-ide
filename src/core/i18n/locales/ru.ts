@@ -447,7 +447,7 @@ export const ru: TranslationDict = {
   'ai.wrongPassphrase': 'Неверная кодовая фраза.',
   'ai.emptyNeedKeyTitle': 'Подключите свой ключ ИИ',
   'ai.emptyNeedKeyDesc':
-    'Укажите ключ Anthropic или Google Gemini в разделе «ИИ» настроек. Он хранится зашифрованным на устройстве.',
+    'Укажите API-ключ в разделе «ИИ» настроек (Claude, Gemini, DeepSeek, OpenRouter или свой сервер). Он хранится зашифрованным на устройстве.',
   'ai.openSettingsBtn': 'Открыть настройки ИИ',
   'ai.quickExplain': 'Объяснить',
   'ai.quickFix': 'Исправить',
@@ -644,4 +644,28 @@ export const ru: TranslationDict = {
   'settings.keyboardTextLang': 'Язык комментариев',
   'editor.fixLayoutAction': 'Заменить на {word}',
   'editor.fixHomoglyphAction': 'Исправить латиницу: {word}',
+
+  'ai.corsBlockedWarning':
+    'OpenAI блокирует прямые запросы чата из браузера (CORS). Чтобы использовать модели GPT без прокси, переключитесь на OpenRouter.',
+  'ai.useOpenRouterBtn': 'Открыть OpenRouter для GPT',
+  'ai.customNameLabel': 'Название',
+  'ai.customNamePlaceholder': 'Мой сервер',
+  'ai.customUrlLabel': 'Адрес API (HTTPS)',
+  'ai.customUrlPlaceholder': 'https://api.example.com/openai',
+  'ai.customUrlInvalid': 'Укажите корректный адрес с https://.',
+  'ai.refreshModelsBtn': 'Обновить список',
+  'ai.modelsLoaded': 'Загружено моделей: {count}.',
+  'ai.modelsFallback': 'Показан встроенный список моделей.',
+  'ai.modelManualLabel': 'Или введите ID модели',
+  'ai.modelManualPlaceholder': 'model-id',
+  'ai.testConnectionBtn': 'Проверить связь',
+  'ai.testingConnection': 'Проверка...',
+  'ai.testOk': 'Подключение работает.',
+  'ai.testOkModels': 'Подключение работает (моделей: {count}).',
+  'ai.errorQuotaExceeded': 'Закончился баланс или достигнут лимит расходов.',
+  'ai.errorCorsBlocked':
+    'Провайдер блокирует прямые запросы из браузера (CORS). Попробуйте OpenRouter.',
+  'voice.micAriaLabel': 'Голосовой ввод',
+  'voice.listening': 'Слушаю...',
+  'voice.fallbackHint': 'Голосовой ввод браузера недоступен. Включена системная клавиатура: нажмите её микрофон.',
 };

@@ -1,6 +1,10 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
   import { t } from '../../core/i18n';
+  import {
+    startVoiceDictation,
+    type VoiceDictationHandle,
+  } from '../../core/voice/speech';
   import Icon from '../common/Icon.svelte';
   import { createHoldRepeater, type HoldRepeater } from '../common/hold-repeat';
   import { TrackpadDragTracker } from '../accessory-bar/gestures';
@@ -33,6 +37,7 @@
     onApplyCompletion: (chip: CompletionChip) => void;
     onCycleLayout?: () => void;
     onSwitchToSystem: () => void;
+    onVoiceFallbackToSystem?: () => void;
     onDismiss: () => void;
     onHeightChange?: (height: number) => void;
   }
@@ -52,6 +57,7 @@
     onApplyCompletion,
     onCycleLayout,
     onSwitchToSystem,
+    onVoiceFallbackToSystem,
     onDismiss,
     onHeightChange,
   }: Props = $props();
@@ -95,12 +101,49 @@
   let repeatTimer: HoldRepeater | null = null;
   let repeatPointerId: number | null = null;
   let repeatKind = $state<'backspace' | 'left' | 'right' | 'up' | 'down' | null>(null);
+  let voiceListening = $state(false);
+  let voiceHandle: VoiceDictationHandle | null = null;
 
   const langSymbols = $derived(getKeyboardSymbolsForLang(lang));
   const mainRows = $derived(
     page === 'letters' ? getLetterRowsForLayout(layout) : SYMBOLS_PAGE_ROWS,
   );
   const layoutLabel = $derived(getLayoutShortLabel(layout));
+
+  function stopVoice(): void {
+    if (voiceHandle) {
+      const h = voiceHandle;
+      voiceHandle = null;
+      h.stop();
+    }
+    voiceListening = false;
+  }
+
+  function handleMicPointerDown(event: PointerEvent): void {
+    event.preventDefault();
+    variantPopup = null;
+    if (voiceListening) {
+      stopVoice();
+      return;
+    }
+    voiceHandle = startVoiceDictation({
+      lang: layout,
+      silenceTimeoutMs: 3000,
+      onText(text) {
+        onInsertText(text);
+        typeSeq += 1;
+      },
+      onListeningChange(listening) {
+        voiceListening = listening;
+        if (!listening) voiceHandle = null;
+      },
+      onFallback() {
+        voiceHandle = null;
+        voiceListening = false;
+        onVoiceFallbackToSystem?.();
+      },
+    });
+  }
 
   function stopRepeat(): void {
     if (repeatTimer) {
@@ -376,6 +419,7 @@
     if (!open) {
       variantPopup = null;
       stopRepeat();
+      stopVoice();
       for (const id of [...activePointers.keys()]) {
         clearPointerRecord(id);
       }
@@ -399,6 +443,7 @@
 
   onDestroy(() => {
     stopRepeat();
+    stopVoice();
     for (const id of [...activePointers.keys()]) {
       clearPointerRecord(id);
     }
@@ -693,6 +738,21 @@
 
     <button
       type="button"
+      class="kb-hit kb-hit-icon"
+      tabindex="-1"
+      aria-label={voiceListening ? $t('voice.listening') : $t('voice.micAriaLabel')}
+      aria-pressed={voiceListening}
+      data-testid="kb-mic"
+      onmousedown={preventFocusLoss}
+      onpointerdown={handleMicPointerDown}
+    >
+      <span class="kb-cap kb-cap-mod" class:is-active={voiceListening}>
+        <Icon name="mic" size={17} />
+      </span>
+    </button>
+
+    <button
+      type="button"
       class="kb-hit kb-hit-space"
       tabindex="-1"
       aria-label={$t('keyboard.space')}
@@ -972,7 +1032,7 @@
   }
 
   .kb-hit-space {
-    flex: 3.6 1 0;
+    flex: 2.9 1 0;
   }
 
   .kb-hit-enter {

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   getMimeTypeForPath,
   injectPreviewConsoleBridge,
+  inlinePreviewLocalAssets,
   parseEngineCacheName,
   parsePreviewPath,
   shouldSkipFetch,
@@ -476,6 +477,43 @@ describe('injectPreviewConsoleBridge', () => {
     expect(posted[6]?.payload.line).toBe(4);
 
     dom.window.close();
+  });
+});
+
+describe('inlinePreviewLocalAssets', () => {
+  it('inlines local stylesheets, scripts, and images while ignoring external or escaping paths', async () => {
+    const enc = new TextEncoder();
+    const files: Record<string, Uint8Array> = {
+      'styles.css': enc.encode('.card { border-radius: 18px; }'),
+      'app.js': enc.encode('console.log("ok</script>");'),
+      'img/logo.svg': enc.encode('<svg xmlns="http://www.w3.org/2000/svg"></svg>'),
+    };
+    const readAsset = async (relPath: string): Promise<Uint8Array | null> =>
+      files[relPath] ?? null;
+
+    const html = [
+      '<!doctype html><html><head>',
+      '<link rel="stylesheet" href="./styles.css?v=1" />',
+      '<link rel="stylesheet" href="https://cdn.example.com/a.css" />',
+      '<link rel="stylesheet" href="../outside.css" />',
+      '</head><body>',
+      '<img class="logo" src="img/logo.svg" alt="logo">',
+      '<img src="data:image/png;base64,AA==">',
+      '<img src="https://example.com/pic.png">',
+      '<script type="module" src="./app.js"></script>',
+      '<script src="//cdn.example.com/lib.js"></script>',
+      '</body></html>',
+    ].join('\n');
+
+    const result = await inlinePreviewLocalAssets(html, 'index.html', readAsset);
+    expect(result).toContain('<style>.card { border-radius: 18px; }</style>');
+    expect(result).toContain('href="https://cdn.example.com/a.css"');
+    expect(result).toContain('href="../outside.css"');
+    expect(result).toContain('src="data:image/svg+xml;base64,');
+    expect(result).toContain('src="data:image/png;base64,AA=="');
+    expect(result).toContain('src="https://example.com/pic.png"');
+    expect(result).toContain('<script type="module">console.log("ok<\\/script>");</script>');
+    expect(result).toContain('src="//cdn.example.com/lib.js"');
   });
 });
 

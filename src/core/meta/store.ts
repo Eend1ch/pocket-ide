@@ -178,6 +178,9 @@ export class MetaStore {
         ...DEFAULT_APP_SETTINGS.engineConsentSkip,
         ...(stored?.engineConsentSkip ? cloneValue(stored.engineConsentSkip) : {}),
       },
+      ...(stored?.aiCustomConfig
+        ? { aiCustomConfig: cloneValue(stored.aiCustomConfig) }
+        : {}),
       ...(stored?.syncConfig ? { syncConfig: cloneValue(stored.syncConfig) } : {}),
     };
   }
@@ -185,6 +188,8 @@ export class MetaStore {
   async saveSettings(partial: Partial<AppSettings>): Promise<AppSettings> {
     await this.open();
     const current = await this.getSettings();
+    const resolvedAiCustomConfig =
+      'aiCustomConfig' in partial ? partial.aiCustomConfig : current.aiCustomConfig;
     const resolvedSyncConfig =
       'syncConfig' in partial ? partial.syncConfig : current.syncConfig;
     const next: AppSettings = {
@@ -205,6 +210,9 @@ export class MetaStore {
       welcomeDismissed: partial.welcomeDismissed ?? current.welcomeDismissed,
       aiProvider: partial.aiProvider ?? current.aiProvider,
       aiModel: partial.aiModel ?? current.aiModel,
+      ...(resolvedAiCustomConfig
+        ? { aiCustomConfig: cloneValue(resolvedAiCustomConfig) }
+        : {}),
       ...(resolvedSyncConfig ? { syncConfig: cloneValue(resolvedSyncConfig) } : {}),
     };
 

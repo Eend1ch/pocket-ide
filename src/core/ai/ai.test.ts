@@ -10,7 +10,7 @@ import {
   formatPromptWithAttachment,
   prepareSafeAttachment,
 } from './prompt-safety';
-import { createAiProvider } from './providers';
+import { createAiProvider, normalizeHttpsBaseUrl } from './providers';
 import { AiProviderError } from './types';
 
 function makeSseStream(chunks: string[]): ReadableStream<Uint8Array> {
@@ -214,6 +214,174 @@ describe('AI streaming providers', () => {
       }
       expect(output).toBe('Fix: done');
       expect(usage).toEqual({ inputTokens: 12, outputTokens: 6, totalTokens: 18 });
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it('normalizes HTTPS base URLs and rejects HTTP or invalid URLs', () => {
+    expect(normalizeHttpsBaseUrl('https://api.example.com/v1/')).toBe('https://api.example.com/v1');
+    expect(normalizeHttpsBaseUrl('https://api.example.com/v1/chat/completions')).toBe(
+      'https://api.example.com/v1',
+    );
+    expect(normalizeHttpsBaseUrl('https://api.example.com/v1/models')).toBe(
+      'https://api.example.com/v1',
+    );
+    expect(() => normalizeHttpsBaseUrl('')).toThrow(AiProviderError);
+    expect(() => normalizeHttpsBaseUrl('http://api.example.com/v1')).toThrow(AiProviderError);
+    expect(() => normalizeHttpsBaseUrl('not-a-url')).toThrow(AiProviderError);
+  });
+
+  it('streams OpenAI-compatible SSE deltas & usage for DeepSeek, OpenRouter, and Custom', async () => {
+    const origFetch = globalThis.fetch;
+    try {
+      const seen: Array<{ url: string; auth?: string; title?: string; body: Record<string, unknown> }> = [];
+      globalThis.fetch = vi.fn(async (url, init) => {
+        const headers = (init?.headers ?? {}) as Record<string, string>;
+        const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+        seen.push({
+          url: String(url),
+          auth: headers.authorization,
+          title: headers['x-title'],
+          body,
+        });
+        return new Response(
+          makeSseStream([
+            'data: {"choices":[{"delta":{"content":"Hi "}}]}\n\n',
+            'data: {"choices":[{"delta":{"content":"there"}}]}\n\n',
+            'data: {"choices":[],"usage":{"prompt_tokens":10,"completion_tokens":4,"total_tokens":14}}\n\n',
+            'data: [DONE]\n\n',
+          ]),
+          { status: 200, headers: { 'content-type': 'text/event-stream' } },
+        );
+      }) as typeof fetch;
+
+      for (const cfg of [
+        { id: 'deepseek' as const, model: 'deepseek-v4-flash', expectedUrl: 'https://api.deepseek.com/v1/chat/completions' },
+        { id: 'openrouter' as const, model: 'openai/gpt-6.2-sol', expectedUrl: 'https://openrouter.ai/api/v1/chat/completions' },
+        { id: 'custom' as const, model: 'local-model', baseUrl: 'https://llm.example.org/v1/', expectedUrl: 'https://llm.example.org/v1/chat/completions' },
+      ]) {
+        const provider = createAiProvider(cfg.id);
+        let text = '';
+        let total = 0;
+        for await (const ev of provider.streamChat({
+          apiKey: 'sk-test-1234',
+          model: cfg.model,
+          baseUrl: cfg.baseUrl,
+          systemPrompt: 'sys',
+          messages: [{ role: 'user', content: 'yo' }],
+        })) {
+          if (ev.type === 'delta') text += ev.text;
+          if (ev.type === 'usage') total = ev.usage.totalTokens;
+        }
+        expect(text).toBe('Hi there');
+        expect(total).toBe(14);
+        const last = seen[seen.length - 1]!;
+        expect(last.url).toBe(cfg.expectedUrl);
+        expect(last.auth).toBe('Bearer sk-test-1234');
+        if (cfg.id === 'openrouter') expect(last.title).toBe('PocketIDE');
+        if (cfg.id === 'custom') expect(last.body.stream_options).toBeUndefined();
+      }
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it('lists models with OpenRouter priority sorting and maps provider error states in testConnection', async () => {
+    const origFetch = globalThis.fetch;
+    try {
+      // OpenRouter model priority sorting
+      globalThis.fetch = vi.fn(async (url) => {
+        expect(String(url)).toBe('https://openrouter.ai/api/v1/models');
+        return new Response(
+          JSON.stringify({
+            data: [
+              { id: 'zebra/model', name: 'Zebra' },
+              { id: 'openai/gpt-6.2-sol', name: 'GPT-6.2 Sol' },
+              { id: 'anthropic/claude-sonnet-5.6', name: 'Claude Sonnet 5.6' },
+            ],
+          }),
+          { status: 200 },
+        );
+      }) as typeof fetch;
+      const orProvider = createAiProvider('openrouter');
+      const orModels = await orProvider.listModels!({});
+      expect(orModels.map((m) => m.id)).toEqual([
+        'anthropic/claude-sonnet-5.6',
+        'openai/gpt-6.2-sol',
+        'zebra/model',
+      ]);
+
+      // OpenRouter testConnection uses /api/v1/key
+      globalThis.fetch = vi.fn(async (url) => {
+        expect(String(url)).toBe('https://openrouter.ai/api/v1/key');
+        return new Response('{}', { status: 200 });
+      }) as typeof fetch;
+      expect(await orProvider.testConnection({ apiKey: 'sk-or-ok' })).toEqual({ ok: true });
+
+      // OpenAI GET /models succeeds, POST /chat/completions throws TypeError -> cors_blocked
+      const openAi = createAiProvider('openai');
+      globalThis.fetch = vi.fn(async (url, init) => {
+        if (init?.method === 'GET' && String(url).endsWith('/models')) {
+          return new Response(JSON.stringify({ data: [{ id: 'gpt-6.2-sol' }] }), { status: 200 });
+        }
+        throw new TypeError('Load failed');
+      }) as typeof fetch;
+      expect(await openAi.testConnection({ apiKey: 'sk-oa' })).toMatchObject({
+        ok: false,
+        code: 'cors_blocked',
+      });
+
+      // Gemini 400 API_KEY_INVALID -> invalid_key
+      const gemini = createAiProvider('gemini');
+      globalThis.fetch = vi.fn(async () =>
+        new Response(JSON.stringify({ error: { status: 'INVALID_ARGUMENT', message: 'API key not valid' } }), { status: 400 }),
+      ) as typeof fetch;
+      expect(await gemini.testConnection({ apiKey: 'bad' })).toMatchObject({
+        ok: false,
+        code: 'invalid_key',
+      });
+
+      // 402 -> quota_exceeded, 429 billing -> quota_exceeded
+      const deepseek = createAiProvider('deepseek');
+      globalThis.fetch = vi.fn(async () => new Response('Payment required', { status: 402 })) as typeof fetch;
+      expect(await deepseek.testConnection({ apiKey: 'ds' })).toMatchObject({
+        ok: false,
+        code: 'quota_exceeded',
+      });
+      globalThis.fetch = vi.fn(async () => new Response('insufficient_quota', { status: 429 })) as typeof fetch;
+      expect(await deepseek.testConnection({ apiKey: 'ds' })).toMatchObject({
+        ok: false,
+        code: 'quota_exceeded',
+      });
+      globalThis.fetch = vi.fn(async () => new Response('slow down', { status: 429 })) as typeof fetch;
+      expect(await deepseek.testConnection({ apiKey: 'ds' })).toMatchObject({
+        ok: false,
+        code: 'rate_limit',
+      });
+
+      // Custom falls back from 404 /models to /chat/completions
+      const custom = createAiProvider('custom');
+      const calls: string[] = [];
+      globalThis.fetch = vi.fn(async (url, init) => {
+        calls.push(`${init?.method} ${url}`);
+        if (String(url).endsWith('/models')) return new Response('Not found', { status: 404 });
+        return new Response('{}', { status: 200 });
+      }) as typeof fetch;
+      expect(await custom.testConnection({ apiKey: 'ck', baseUrl: 'https://my-llm.example/v1', model: 'm1' })).toEqual({ ok: true });
+      expect(calls).toEqual([
+        'GET https://my-llm.example/v1/models',
+        'POST https://my-llm.example/v1/chat/completions',
+      ]);
+
+      // Offline -> offline
+      const origOnLine = Object.getOwnPropertyDescriptor(navigator, 'onLine');
+      Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+      try {
+        expect(await deepseek.testConnection({ apiKey: 'ds' })).toEqual({ ok: false, code: 'offline' });
+      } finally {
+        if (origOnLine) Object.defineProperty(navigator, 'onLine', origOnLine);
+      }
     } finally {
       globalThis.fetch = origFetch;
     }

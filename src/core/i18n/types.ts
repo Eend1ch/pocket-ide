@@ -599,6 +599,28 @@ export interface TranslationDict {
   'settings.keyboardTextLang': string;
   'editor.fixLayoutAction': string;
   'editor.fixHomoglyphAction': string;
+
+  'ai.corsBlockedWarning': string;
+  'ai.useOpenRouterBtn': string;
+  'ai.customNameLabel': string;
+  'ai.customNamePlaceholder': string;
+  'ai.customUrlLabel': string;
+  'ai.customUrlPlaceholder': string;
+  'ai.customUrlInvalid': string;
+  'ai.refreshModelsBtn': string;
+  'ai.modelsLoaded': string;
+  'ai.modelsFallback': string;
+  'ai.modelManualLabel': string;
+  'ai.modelManualPlaceholder': string;
+  'ai.testConnectionBtn': string;
+  'ai.testingConnection': string;
+  'ai.testOk': string;
+  'ai.testOkModels': string;
+  'ai.errorQuotaExceeded': string;
+  'ai.errorCorsBlocked': string;
+  'voice.micAriaLabel': string;
+  'voice.listening': string;
+  'voice.fallbackHint': string;
 }
 
 export type TranslationKey = keyof TranslationDict;

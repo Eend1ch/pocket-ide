@@ -40,6 +40,7 @@
   let isFullscreen = $state(false);
   let isLoading = $state(true);
   let entryExists = $state(true);
+  let iframeEl = $state<HTMLIFrameElement | null>(null);
 
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
   let lastProjectKey: string | undefined;
@@ -204,7 +205,8 @@
 
   function handleWindowMessage(event: MessageEvent<unknown>): void {
     if (typeof window === 'undefined') return;
-    if (event.origin !== window.location.origin) return;
+    if (!iframeEl || event.source !== iframeEl.contentWindow) return;
+    if (event.origin !== 'null' && event.origin !== window.location.origin) return;
 
     const payload = event.data as Record<string, unknown> | null | undefined;
     if (
@@ -320,6 +322,7 @@
     {#if entryExists && iframeSrc}
       {#key revision}
         <iframe
+          bind:this={iframeEl}
           class="preview-iframe"
           data-testid="preview-iframe"
           src={iframeSrc}

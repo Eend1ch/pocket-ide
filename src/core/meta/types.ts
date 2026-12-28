@@ -1,3 +1,4 @@
+import type { AiCustomProviderConfig, AiProviderId } from '../ai/types';
 import { DEFAULT_THEME_ID } from '../themes/builtins';
 import type { ThemeDefinition } from '../themes/types';
 
@@ -28,8 +29,9 @@ export interface AppSettings {
   traceMaxSteps: number;
   engineConsentSkip: Record<string, boolean>;
   welcomeDismissed: boolean;
-  aiProvider: 'anthropic' | 'gemini';
+  aiProvider: AiProviderId;
   aiModel: string;
+  aiCustomConfig?: AiCustomProviderConfig;
   syncConfig?: SyncConfig;
 }
 
@@ -67,5 +69,5 @@ export const DEFAULT_APP_SETTINGS: Readonly<AppSettings> = {
   engineConsentSkip: {},
   welcomeDismissed: false,
   aiProvider: 'anthropic',
-  aiModel: 'claude-sonnet-4-20250514',
+  aiModel: 'claude-sonnet-5-6',
 };

@@ -446,7 +446,7 @@ export const en: TranslationDict = {
   'ai.wrongPassphrase': 'Incorrect passphrase.',
   'ai.emptyNeedKeyTitle': 'Connect your AI key',
   'ai.emptyNeedKeyDesc':
-    'Add an Anthropic or Google Gemini key in Settings, AI. It stays encrypted on this device.',
+    'Add an API key in Settings, AI (Claude, Gemini, DeepSeek, OpenRouter, or custom). It stays encrypted on this device.',
   'ai.openSettingsBtn': 'Open AI settings',
   'ai.quickExplain': 'Explain',
   'ai.quickFix': 'Fix',
@@ -643,4 +643,28 @@ export const en: TranslationDict = {
   'settings.keyboardTextLang': 'Comment text language',
   'editor.fixLayoutAction': 'Replace with {word}',
   'editor.fixHomoglyphAction': 'Fix Latin letters: {word}',
+
+  'ai.corsBlockedWarning':
+    'OpenAI blocks direct chat requests from browsers (CORS). To use GPT models here without a proxy, switch to OpenRouter.',
+  'ai.useOpenRouterBtn': 'Use OpenRouter for GPT',
+  'ai.customNameLabel': 'Provider name',
+  'ai.customNamePlaceholder': 'My server',
+  'ai.customUrlLabel': 'HTTPS base URL',
+  'ai.customUrlPlaceholder': 'https://api.example.com/openai',
+  'ai.customUrlInvalid': 'Enter a valid https:// base URL.',
+  'ai.refreshModelsBtn': 'Refresh models',
+  'ai.modelsLoaded': 'Loaded {count} models.',
+  'ai.modelsFallback': 'Using built-in model list.',
+  'ai.modelManualLabel': 'Or enter model ID',
+  'ai.modelManualPlaceholder': 'model-id',
+  'ai.testConnectionBtn': 'Test connection',
+  'ai.testingConnection': 'Testing...',
+  'ai.testOk': 'Connection works.',
+  'ai.testOkModels': 'Connection works ({count} models).',
+  'ai.errorQuotaExceeded': 'No credit left or spending limit reached on this account.',
+  'ai.errorCorsBlocked':
+    'Blocked by the provider in browsers (CORS). Try OpenRouter for these models.',
+  'voice.micAriaLabel': 'Voice input',
+  'voice.listening': 'Listening...',
+  'voice.fallbackHint': 'Browser voice input is unavailable. Switched to system keyboard: tap its mic.',
 };
