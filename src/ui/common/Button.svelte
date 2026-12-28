@@ -90,8 +90,8 @@
   }
 
   .ui-btn.variant-primary {
-    background-color: var(--accent);
-    color: var(--accent-fg);
+    background-color: var(--primary-btn-bg);
+    color: var(--primary-btn-fg);
   }
 
   .ui-btn.variant-secondary {

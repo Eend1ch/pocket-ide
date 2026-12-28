@@ -784,6 +784,7 @@
       calc(2px + env(safe-area-inset-left, 0px));
     background-color: var(--bg-elevated);
     border-top: 1px solid var(--border-hairline);
+    box-shadow: var(--surface-edge), var(--shadow-card);
     box-sizing: border-box;
     transform: translate3d(0, 100%, 0);
     opacity: 0;
@@ -1026,8 +1027,8 @@
   }
 
   .kb-cap-enter {
-    background-color: var(--accent);
-    color: var(--accent-fg);
+    background-color: var(--primary-btn-bg);
+    color: var(--primary-btn-fg);
   }
 
   .kb-hit:global(.is-kb-pressed) .kb-cap {
@@ -1036,7 +1037,7 @@
   }
 
   .kb-hit:global(.is-kb-pressed) .kb-cap-enter {
-    background-color: var(--accent);
+    background-color: var(--primary-btn-bg);
     opacity: 0.88;
   }
 

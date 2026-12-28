@@ -13,6 +13,7 @@
     id: string;
     d: string;
     changed: boolean;
+    isNew: boolean;
   }
 
   let { step, prevStep }: Props = $props();
@@ -23,13 +24,25 @@
   let svgHeight = $state(0);
 
   let rafId: number | null = null;
+  let settleTimerId: ReturnType<typeof setTimeout> | null = null;
   let resizeObserver: ResizeObserver | null = null;
+  let prevArrowSignatures = new Set<string>();
+  let flipBeforeRects = new Map<string, DOMRect>();
+  let lastFlipStepIndex: number | null = null;
 
   const diff = $derived(computeStepDiff(prevStep, step));
   const frames = $derived(step?.frames ?? []);
   const heapObjects = $derived<HeapObject[]>(
     step ? Object.values(step.heap) : [],
   );
+
+  function prefersReducedMotion(): boolean {
+    return (
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    );
+  }
 
   function escapeAttrValue(value: string): string {
     if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
@@ -57,11 +70,12 @@
     return diff.changedHeapFields.has(`${objId}:item:${idx}`);
   }
 
-  function computeArrows(): void {
+  function computeArrows(markNew = false): void {
     if (!canvasEl || !step) {
       arrows = [];
       svgWidth = 0;
       svgHeight = 0;
+      prevArrowSignatures = new Set();
       return;
     }
 
@@ -92,6 +106,7 @@
       '[data-ref-source][data-ref-target]',
     );
     const nextArrows: ArrowPath[] = [];
+    const nextSignatures = new Set<string>();
 
     refSources.forEach((srcEl, idx) => {
       const sourceKey = srcEl.getAttribute('data-ref-source') ?? String(idx);
@@ -116,7 +131,6 @@
       const srcLeft = srcRect.left - canvasRect.left + scrollLeft;
       const srcRight = srcLeft + srcRect.width;
       const srcBottom = srcTop + srcRect.height;
-      const srcCenterX = srcLeft + srcRect.width / 2;
       const srcCenterY = srcTop + srcRect.height / 2;
 
       const tgtLeft = targetRect.left - canvasRect.left + scrollLeft;
@@ -180,13 +194,21 @@
         srcEl.getAttribute('data-changed') === 'true' ||
         srcEl.closest('[data-changed="true"]') !== null;
 
+      const sig = `${sourceKey}->${targetId}`;
+      nextSignatures.add(sig);
+      const isNew = markNew && (!prevArrowSignatures.has(sig) || changed);
+
       nextArrows.push({
-        id: `${sourceKey}->${targetId}:${idx}`,
+        id: `${sig}:${idx}`,
         d,
         changed,
+        isNew,
       });
     });
 
+    if (markNew) {
+      prevArrowSignatures = nextSignatures;
+    }
     arrows = nextArrows;
   }
 
@@ -198,22 +220,69 @@
     if (typeof requestAnimationFrame === 'function') {
       rafId = requestAnimationFrame(() => {
         rafId = null;
-        computeArrows();
+        computeArrows(false);
       });
     } else {
-      computeArrows();
+      computeArrows(false);
     }
   }
 
+  $effect.pre(() => {
+    const stepIndex = step?.index ?? null;
+    const el = canvasEl;
+    if (!el || stepIndex === lastFlipStepIndex) return;
+    const nextMap = new Map<string, DOMRect>();
+    el.querySelectorAll<HTMLElement>('[data-flip-id]').forEach((node) => {
+      const id = node.getAttribute('data-flip-id');
+      if (id) nextMap.set(id, node.getBoundingClientRect());
+    });
+    flipBeforeRects = nextMap;
+  });
+
   $effect(() => {
-    const _step = step;
+    const curStep = step;
     const _prev = prevStep;
-    const _el = canvasEl;
-    if (!_el) return;
+    const el = canvasEl;
+    if (!el) return;
+
+    const stepIndex = curStep?.index ?? null;
+    const shouldAnimateStep = stepIndex !== lastFlipStepIndex;
+    lastFlipStepIndex = stepIndex;
 
     void tick().then(() => {
-      computeArrows();
+      let movedAny = false;
+      if (shouldAnimateStep && flipBeforeRects.size > 0 && !prefersReducedMotion()) {
+        el.querySelectorAll<HTMLElement>('[data-flip-id]').forEach((node) => {
+          const id = node.getAttribute('data-flip-id');
+          if (!id || typeof node.animate !== 'function') return;
+          const before = flipBeforeRects.get(id);
+          if (!before) return;
+          const after = node.getBoundingClientRect();
+          const dx = before.left - after.left;
+          const dy = before.top - after.top;
+          if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+          movedAny = true;
+          node.animate(
+            [
+              { transform: `translate3d(${dx}px, ${dy}px, 0)` },
+              { transform: 'translate3d(0, 0, 0)' },
+            ],
+            {
+              duration: 280,
+              easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+            },
+          );
+        });
+      }
+      computeArrows(shouldAnimateStep);
       scheduleArrowUpdate();
+      if (movedAny) {
+        if (settleTimerId !== null) clearTimeout(settleTimerId);
+        settleTimerId = setTimeout(() => {
+          settleTimerId = null;
+          computeArrows(false);
+        }, 290);
+      }
     });
   });
 
@@ -243,6 +312,10 @@
     if (rafId !== null && typeof cancelAnimationFrame === 'function') {
       cancelAnimationFrame(rafId);
       rafId = null;
+    }
+    if (settleTimerId !== null) {
+      clearTimeout(settleTimerId);
+      settleTimerId = null;
     }
     if (resizeObserver) {
       resizeObserver.disconnect();
@@ -316,8 +389,10 @@
       {#each arrows as arrow (arrow.id)}
         <path
           d={arrow.d}
+          pathLength="1"
           class="arrow-path"
           class:is-changed={arrow.changed}
+          class:is-drawing={arrow.isNew}
           marker-end={arrow.changed
             ? 'url(#mem-arrow-head-changed)'
             : 'url(#mem-arrow-head)'}
@@ -339,6 +414,7 @@
                 class="mem-card frame-card"
                 data-testid="memory-stack-frame"
                 data-frame-name={frame.name}
+                data-flip-id={`frame:${frame.id}`}
                 data-changed={frameChanged ? 'true' : undefined}
               >
                 <header class="card-header">
@@ -357,10 +433,21 @@
                     >
                       <span class="local-name mono">{local.name}</span>
                       <span class="local-val">
-                        {@render valueBadge(
-                          local.value,
-                          `local:${frame.id}:${local.name}`,
-                        )}
+                        {#if localChanged}
+                          {#key step?.index}
+                            <span class="val-flip-wrap">
+                              {@render valueBadge(
+                                local.value,
+                                `local:${frame.id}:${local.name}`,
+                              )}
+                            </span>
+                          {/key}
+                        {:else}
+                          {@render valueBadge(
+                            local.value,
+                            `local:${frame.id}:${local.name}`,
+                          )}
+                        {/if}
                       </span>
                     </div>
                   {/each}
@@ -375,10 +462,21 @@
                     >
                       <span class="return-label">{$t('visualizer.returnLabel')}</span>
                       <span class="local-val">
-                        {@render valueBadge(
-                          frame.returnValue,
-                          `return:${frame.id}`,
-                        )}
+                        {#if returnChanged}
+                          {#key step?.index}
+                            <span class="val-flip-wrap">
+                              {@render valueBadge(
+                                frame.returnValue,
+                                `return:${frame.id}`,
+                              )}
+                            </span>
+                          {/key}
+                        {:else}
+                          {@render valueBadge(
+                            frame.returnValue,
+                            `return:${frame.id}`,
+                          )}
+                        {/if}
                       </span>
                     </div>
                   {/if}
@@ -403,6 +501,7 @@
                 data-testid="memory-heap-object"
                 data-heap-id={obj.id}
                 data-heap-type={obj.kind}
+                data-flip-id={`heap:${obj.id}`}
                 data-changed={heapChanged ? 'true' : undefined}
               >
                 {#if obj.kind === 'list' || obj.kind === 'tuple' || obj.kind === 'set'}
@@ -428,10 +527,21 @@
                         >
                           <span class="seq-index mono">{idx}</span>
                           <div class="seq-val">
-                            {@render valueBadge(
-                              item,
-                              `heap:${obj.id}:item:${idx}`,
-                            )}
+                            {#if itemChanged}
+                              {#key step?.index}
+                                <span class="val-flip-wrap">
+                                  {@render valueBadge(
+                                    item,
+                                    `heap:${obj.id}:item:${idx}`,
+                                  )}
+                                </span>
+                              {/key}
+                            {:else}
+                              {@render valueBadge(
+                                item,
+                                `heap:${obj.id}:item:${idx}`,
+                              )}
+                            {/if}
                           </div>
                         </div>
                       {/each}
@@ -470,10 +580,21 @@
                             </td>
                             <td class="dict-sep" aria-hidden="true">→</td>
                             <td class="dict-val">
-                              {@render valueBadge(
-                                entry.value,
-                                `heap:${obj.id}:entry:${idx}:value`,
-                              )}
+                              {#if entryChanged}
+                                {#key step?.index}
+                                  <span class="val-flip-wrap">
+                                    {@render valueBadge(
+                                      entry.value,
+                                      `heap:${obj.id}:entry:${idx}:value`,
+                                    )}
+                                  </span>
+                                {/key}
+                              {:else}
+                                {@render valueBadge(
+                                  entry.value,
+                                  `heap:${obj.id}:entry:${idx}:value`,
+                                )}
+                              {/if}
                             </td>
                           </tr>
                         {/each}
@@ -505,10 +626,21 @@
                         >
                           <span class="field-name mono">{field.name}</span>
                           <span class="field-val">
-                            {@render valueBadge(
-                              field.value,
-                              `heap:${obj.id}:field:${field.name}`,
-                            )}
+                            {#if fieldChanged}
+                              {#key step?.index}
+                                <span class="val-flip-wrap">
+                                  {@render valueBadge(
+                                    field.value,
+                                    `heap:${obj.id}:field:${field.name}`,
+                                  )}
+                                </span>
+                              {/key}
+                            {:else}
+                              {@render valueBadge(
+                                field.value,
+                                `heap:${obj.id}:field:${field.name}`,
+                              )}
+                            {/if}
                           </span>
                         </div>
                       {/each}
@@ -596,6 +728,50 @@
     stroke-opacity: 0.95;
   }
 
+  .arrow-path.is-drawing {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: mem-arrow-draw 300ms var(--ease-ios) forwards;
+  }
+
+  .val-flip-wrap {
+    display: inline-flex;
+    align-items: center;
+    transform-origin: center center;
+    animation: mem-val-flip 260ms var(--ease-ios);
+  }
+
+  @keyframes mem-arrow-draw {
+    from {
+      stroke-dashoffset: 1;
+      opacity: 0.35;
+    }
+    to {
+      stroke-dashoffset: 0;
+      opacity: 0.95;
+    }
+  }
+
+  @keyframes mem-val-flip {
+    from {
+      opacity: 0.35;
+      transform: perspective(360px) rotateX(-68deg);
+    }
+    to {
+      opacity: 1;
+      transform: perspective(360px) rotateX(0deg);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .arrow-path.is-drawing,
+    .val-flip-wrap {
+      animation: none;
+      stroke-dasharray: none;
+      stroke-dashoffset: 0;
+    }
+  }
+
   .diagram-columns {
     position: relative;
     z-index: 1;
@@ -654,10 +830,11 @@
     background-color: var(--bg-elevated);
     border: 1px solid var(--border-hairline);
     border-radius: var(--radius-md);
-    box-shadow: var(--shadow-card);
+    box-shadow: var(--surface-edge), var(--shadow-card);
     overflow: hidden;
     min-width: 0;
     max-width: 100%;
+    will-change: transform;
   }
 
   .mem-card[data-changed='true'] {

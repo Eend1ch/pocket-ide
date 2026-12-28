@@ -43,6 +43,7 @@
     type ConsoleLine,
     type NeedsEngineInfo,
   } from '../console/ConsoleView.svelte';
+  import OutputSheet from '../console/OutputSheet.svelte';
   import { ConsoleOutputBuffer } from '../console/output-buffer';
   import CodeEditor from '../editor/CodeEditor.svelte';
   import type { CompletionChip } from '../editor/completions';
@@ -120,6 +121,13 @@
   const textDecoder = new TextDecoder();
 
   let activeTab = $state<WorkspaceTab>('code');
+  let outputSheetOpen = $state(false);
+  let tabEnterDir = $state<-1 | 0 | 1>(0);
+  let tabEnterSeq = $state(0);
+  let tabListEl = $state<HTMLDivElement | null>(null);
+  let tabIndicatorX = $state(0);
+  let tabIndicatorW = $state(0);
+  let tabIndicatorVisible = $state(false);
   let aiVisited = $state(false);
   $effect(() => {
     if (activeTab === 'ai') {
@@ -442,6 +450,7 @@
   async function openFile(relPath: string): Promise<void> {
     if (activeFile === relPath && dirtyFilePath !== relPath && loadError === null) {
       drawerOpen = false;
+      outputSheetOpen = false;
       activeTab = 'code';
       return;
     }
@@ -462,11 +471,13 @@
         : textDecoder.decode(bytes);
       saveState = 'saved';
       drawerOpen = false;
+      outputSheetOpen = false;
       activeTab = 'code';
       await persistOpenFile(relPath);
     } catch (err) {
       saveState = 'error';
       drawerOpen = false;
+      outputSheetOpen = false;
       activeTab = 'code';
       loadError = {
         kind: 'file',
@@ -758,8 +769,51 @@
     await flushPendingSave();
   }
 
+  const TAB_ORDER: readonly WorkspaceTab[] = ['code', 'output', 'preview', 'memory', 'ai'];
+
+  function measureTabIndicator(): void {
+    if (!tabListEl) return;
+    const activeBtn = tabListEl.querySelector<HTMLElement>('.bottom-tab.is-active');
+    if (!activeBtn) {
+      tabIndicatorVisible = false;
+      return;
+    }
+    const listRect = tabListEl.getBoundingClientRect();
+    const btnRect = activeBtn.getBoundingClientRect();
+    if (btnRect.width <= 0) {
+      tabIndicatorVisible = false;
+      return;
+    }
+    const pad = 8;
+    tabIndicatorX = Math.round(btnRect.left - listRect.left + pad);
+    tabIndicatorW = Math.max(12, Math.round(btnRect.width - pad * 2));
+    tabIndicatorVisible = true;
+  }
+
+  $effect(() => {
+    void activeTab;
+    void project.lang;
+    const el = tabListEl;
+    if (!el) return;
+    void tick().then(measureTabIndicator);
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measureTabIndicator);
+    ro.observe(el);
+    return () => ro.disconnect();
+  });
+
   async function switchTab(next: WorkspaceTab): Promise<void> {
-    if (activeTab === next) return;
+    if (activeTab === next) {
+      if (next === 'code' && outputSheetOpen) {
+        outputSheetOpen = false;
+      }
+      return;
+    }
+    const prevIdx = TAB_ORDER.indexOf(activeTab);
+    const nextIdx = TAB_ORDER.indexOf(next);
+    tabEnterDir = nextIdx >= prevIdx ? 1 : -1;
+    tabEnterSeq += 1;
+    outputSheetOpen = false;
     if (activeTab === 'code') {
       await flushPendingSave();
     }
@@ -833,10 +887,14 @@
     };
 
     if (project.lang === 'web') {
+      outputSheetOpen = false;
       previewMounted = true;
       activeTab = 'preview';
       previewReloadSignal += 1;
+    } else if (activeTab === 'code') {
+      outputSheetOpen = true;
     } else {
+      outputSheetOpen = false;
       activeTab = 'output';
     }
 
@@ -1101,6 +1159,8 @@
         (entry) => entry.kind === 'file' && entry.path === normalized,
       );
       if (exists) {
+        outputSheetOpen = false;
+        activeTab = 'code';
         await openFile(normalized);
         await tick();
         editorRef?.jumpToLine(diag.line, diag.column);
@@ -1660,45 +1720,66 @@
       {/if}
     </div>
 
+    {#snippet consolePane()}
+      <ConsoleView
+        lines={consoleLinesRef}
+        outputVersion={consoleVersion}
+        droppedCount={consoleDroppedCount}
+        diagnostics={consoleDiagnostics}
+        {running}
+        failed={runState === 'failed' || lastRunFailed}
+        {waitingForStdin}
+        {stdinBuffer}
+        stdinPresets={projectConfig?.stdinPresets ?? []}
+        {installProgress}
+        needsEngine={needsEngineState}
+        stdinPanelOpen={consoleStdinPanelOpen}
+        initialScrollTop={consoleScrollTop}
+        onChangeStdinPanelOpen={(open) => {
+          consoleStdinPanelOpen = open;
+        }}
+        onScrollTopChange={(top) => {
+          consoleScrollTop = top;
+        }}
+        onRetryEngineDownload={handleRun}
+        onClear={resetConsoleOutput}
+        onStop={handleStop}
+        onSelectDiagnostic={handleSelectDiagnostic}
+        onChangeStdinBuffer={(next) => {
+          stdinBuffer = next;
+        }}
+        onSubmitStdinLine={handleSubmitStdinLine}
+        onSendEof={handleSendEof}
+      />
+    {/snippet}
+
     {#if activeTab === 'output'}
-      <div class="stage-pane" data-testid="tab-panel-output">
-        <ConsoleView
-          lines={consoleLinesRef}
-          outputVersion={consoleVersion}
-          droppedCount={consoleDroppedCount}
-          diagnostics={consoleDiagnostics}
-          {running}
-          failed={runState === 'failed' || lastRunFailed}
-          {waitingForStdin}
-          {stdinBuffer}
-          stdinPresets={projectConfig?.stdinPresets ?? []}
-          {installProgress}
-          needsEngine={needsEngineState}
-          stdinPanelOpen={consoleStdinPanelOpen}
-          initialScrollTop={consoleScrollTop}
-          onChangeStdinPanelOpen={(open) => {
-            consoleStdinPanelOpen = open;
-          }}
-          onScrollTopChange={(top) => {
-            consoleScrollTop = top;
-          }}
-          onRetryEngineDownload={handleRun}
-          onClear={resetConsoleOutput}
-          onStop={handleStop}
-          onSelectDiagnostic={handleSelectDiagnostic}
-          onChangeStdinBuffer={(next) => {
-            stdinBuffer = next;
-          }}
-          onSubmitStdinLine={handleSubmitStdinLine}
-          onSendEof={handleSendEof}
-        />
-      </div>
+      {#key tabEnterSeq}
+        <div
+          class="stage-pane"
+          class:is-enter-right={tabEnterDir > 0}
+          class:is-enter-left={tabEnterDir < 0}
+          data-testid="tab-panel-output"
+        >
+          {@render consolePane()}
+        </div>
+      {/key}
+    {:else if outputSheetOpen && activeTab === 'code'}
+      <OutputSheet
+        onClose={() => {
+          outputSheetOpen = false;
+        }}
+      >
+        {@render consolePane()}
+      </OutputSheet>
     {/if}
 
     {#if previewMounted}
       <div
         class="stage-pane"
         class:is-hidden={activeTab !== 'preview'}
+        class:is-enter-right={activeTab === 'preview' && tabEnterDir > 0}
+        class:is-enter-left={activeTab === 'preview' && tabEnterDir < 0}
         data-testid="tab-panel-preview"
       >
         <PreviewPane
@@ -1713,33 +1794,42 @@
     {/if}
 
     {#if activeTab === 'memory'}
-      <div class="stage-pane" data-testid="tab-panel-memory">
-        <VisualizerView
-          lang={project.lang}
-          trace={activeTrace}
-          {tracing}
-          installProgress={traceInstallProgress}
-          needsEngine={needsEngineState}
-          engineName={$t(adapters[project.lang]?.displayNameKey ?? 'engine.python.name')}
-          error={traceError}
-          activePane={visualizerActivePane}
-          currentIndex={visualizerStepIndex}
-          onChangePane={(pane) => {
-            visualizerActivePane = pane;
-          }}
-          onChangeIndex={(idx) => {
-            visualizerStepIndex = idx;
-          }}
-          onStartTrace={handleStartTrace}
-          onRetryEngineDownload={handleStartTrace}
-        />
-      </div>
+      {#key tabEnterSeq}
+        <div
+          class="stage-pane"
+          class:is-enter-right={tabEnterDir > 0}
+          class:is-enter-left={tabEnterDir < 0}
+          data-testid="tab-panel-memory"
+        >
+          <VisualizerView
+            lang={project.lang}
+            trace={activeTrace}
+            {tracing}
+            installProgress={traceInstallProgress}
+            needsEngine={needsEngineState}
+            engineName={$t(adapters[project.lang]?.displayNameKey ?? 'engine.python.name')}
+            error={traceError}
+            activePane={visualizerActivePane}
+            currentIndex={visualizerStepIndex}
+            onChangePane={(pane) => {
+              visualizerActivePane = pane;
+            }}
+            onChangeIndex={(idx) => {
+              visualizerStepIndex = idx;
+            }}
+            onStartTrace={handleStartTrace}
+            onRetryEngineDownload={handleStartTrace}
+          />
+        </div>
+      {/key}
     {/if}
 
     {#if aiVisited}
       <div
         class="stage-pane"
         class:is-hidden={activeTab !== 'ai'}
+        class:is-enter-right={activeTab === 'ai' && tabEnterDir > 0}
+        class:is-enter-left={activeTab === 'ai' && tabEnterDir < 0}
         data-testid="tab-panel-ai"
       >
         {#await import('../ai/AiPanel.svelte')}
@@ -1839,7 +1929,13 @@
     class="ws-bottom-bar safe-bottom safe-x"
     aria-label={project.name}
   >
-    <div class="bottom-tabs" role="tablist">
+    <div bind:this={tabListEl} class="bottom-tabs" role="tablist">
+      <span
+        class="tab-active-indicator"
+        class:is-visible={tabIndicatorVisible}
+        style:transform={`translate3d(${tabIndicatorX}px, 0, 0) scaleX(${tabIndicatorW})`}
+        aria-hidden="true"
+      ></span>
       <button
         type="button"
         role="tab"
@@ -1909,7 +2005,13 @@
         data-run-state={runState}
         onclick={handleStop}
       >
-        <Icon name="stop" size={16} />
+        <span class="run-glyph is-stop-wrap" aria-hidden="true">
+          <svg class="run-progress-ring" width="18" height="18" viewBox="0 0 18 18">
+            <circle cx="9" cy="9" r="7.5" fill="none" stroke="currentColor" stroke-opacity="0.28" stroke-width="1.5" />
+            <circle cx="9" cy="9" r="7.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="16 32" stroke-linecap="round" />
+          </svg>
+          <span class="run-stop-core"></span>
+        </span>
         <span>{$t('workspace.stop')}</span>
       </button>
     {:else}
@@ -1924,11 +2026,20 @@
         onclick={handleRun}
       >
         {#if runState === 'loading'}
-          <span class="run-spinner" aria-hidden="true"></span>
+          <span class="run-glyph" aria-hidden="true">
+            <svg class="run-progress-ring" width="18" height="18" viewBox="0 0 18 18">
+              <circle cx="9" cy="9" r="7.5" fill="none" stroke="currentColor" stroke-opacity="0.28" stroke-width="1.5" />
+              <circle cx="9" cy="9" r="7.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="16 32" stroke-linecap="round" />
+            </svg>
+          </span>
         {:else if runState === 'done'}
-          <Icon name="check" size={16} />
+          <span class="run-glyph is-check-pop" aria-hidden="true">
+            <Icon name="check" size={16} />
+          </span>
         {:else if runState === 'failed'}
-          <Icon name="alert" size={16} />
+          <span class="run-glyph" aria-hidden="true">
+            <Icon name="alert" size={16} />
+          </span>
         {:else}
           <Icon name="play" size={16} />
         {/if}
@@ -2139,8 +2250,38 @@
     overflow: hidden;
   }
 
+  .stage-pane.is-enter-right {
+    animation: pane-enter-right 200ms var(--ease-ios);
+  }
+
+  .stage-pane.is-enter-left {
+    animation: pane-enter-left 200ms var(--ease-ios);
+  }
+
   .stage-pane.is-hidden {
     display: none;
+  }
+
+  @keyframes pane-enter-right {
+    from {
+      opacity: 0.9;
+      transform: translate3d(16px, 0, 0);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+  }
+
+  @keyframes pane-enter-left {
+    from {
+      opacity: 0.9;
+      transform: translate3d(-16px, 0, 0);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
   }
 
   .stage-empty {
@@ -2241,11 +2382,32 @@
   }
 
   .bottom-tabs {
+    position: relative;
     display: flex;
     align-items: center;
     gap: var(--space-1);
     min-width: 0;
     flex: 1 1 auto;
+  }
+
+  .tab-active-indicator {
+    position: absolute;
+    left: 0;
+    bottom: var(--space-1);
+    width: 1px;
+    height: 2px;
+    border-radius: var(--radius-pill);
+    background-color: var(--accent);
+    transform-origin: left center;
+    opacity: 0;
+    pointer-events: none;
+    transition:
+      transform 220ms var(--ease-ios),
+      opacity var(--duration-fast) var(--ease-out);
+  }
+
+  .tab-active-indicator.is-visible {
+    opacity: 1;
   }
 
   .bottom-tab {
@@ -2265,30 +2427,9 @@
     text-overflow: ellipsis;
   }
 
-  .bottom-tab::after {
-    content: '';
-    position: absolute;
-    left: var(--space-2);
-    right: var(--space-2);
-    bottom: var(--space-1);
-    height: 2px;
-    border-radius: var(--radius-pill);
-    background-color: var(--accent);
-    transform: scaleX(0);
-    opacity: 0;
-    transition:
-      transform var(--duration-fast) var(--ease-out),
-      opacity var(--duration-fast) var(--ease-out);
-  }
-
   .bottom-tab.is-active {
     color: var(--text-primary);
     font-weight: var(--weight-semibold);
-  }
-
-  .bottom-tab.is-active::after {
-    transform: scaleX(1);
-    opacity: 1;
   }
 
   .run-fab {
@@ -2297,8 +2438,8 @@
     padding: 0 var(--space-3);
     border: 0;
     border-radius: var(--radius-md);
-    background-color: var(--accent);
-    color: var(--accent-fg);
+    background-color: var(--primary-btn-bg);
+    color: var(--primary-btn-fg);
     font-size: var(--text-sm);
     font-weight: var(--weight-semibold);
     display: inline-flex;
@@ -2306,6 +2447,7 @@
     justify-content: center;
     gap: var(--space-1);
     white-space: nowrap;
+    transition: transform 180ms var(--ease-ios), opacity 180ms var(--ease-ios);
   }
 
   .run-fab.is-stop {
@@ -2321,15 +2463,33 @@
   .run-fab.is-failed {
     background-color: var(--color-crimson);
     color: var(--danger-fg);
+    animation: run-error-shake 280ms var(--ease-ios);
   }
 
-  .run-spinner {
-    width: 14px;
-    height: 14px;
-    border-radius: var(--radius-pill);
-    border: 2px solid currentColor;
-    border-top-color: transparent;
-    animation: ws-run-spin 0.8s linear infinite;
+  .run-glyph {
+    position: relative;
+    width: 18px;
+    height: 18px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .run-progress-ring {
+    animation: ws-run-spin 0.9s linear infinite;
+  }
+
+  .run-stop-core {
+    position: absolute;
+    width: 6px;
+    height: 6px;
+    border-radius: var(--radius-xs);
+    background-color: currentColor;
+  }
+
+  .is-check-pop {
+    animation: run-check-pop 240ms var(--ease-ios);
   }
 
   @keyframes ws-run-spin {
@@ -2338,13 +2498,49 @@
     }
   }
 
+  @keyframes run-check-pop {
+    0% {
+      opacity: 0;
+      transform: scale(0.6);
+    }
+    65% {
+      opacity: 1;
+      transform: scale(1.12);
+    }
+    100% {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+
+  @keyframes run-error-shake {
+    0%,
+    100% {
+      transform: translate3d(0, 0, 0);
+    }
+    25% {
+      transform: translate3d(-3px, 0, 0);
+    }
+    50% {
+      transform: translate3d(3px, 0, 0);
+    }
+    75% {
+      transform: translate3d(-2px, 0, 0);
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
-    .bottom-tab::after {
-      transition: none;
+    .stage-pane.is-enter-right,
+    .stage-pane.is-enter-left,
+    .run-progress-ring,
+    .is-check-pop,
+    .run-fab.is-failed {
+      animation: none;
     }
 
-    .run-spinner {
-      animation: none;
+    .tab-active-indicator,
+    .run-fab {
+      transition: none;
     }
   }
 </style>

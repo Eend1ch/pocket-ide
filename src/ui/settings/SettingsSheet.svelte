@@ -651,6 +651,7 @@
     flex-direction: column;
     border-radius: var(--radius-md);
     background-color: var(--bg-elevated);
+    box-shadow: var(--surface-edge), var(--shadow-card);
     overflow: hidden;
   }
 

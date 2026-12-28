@@ -18,10 +18,19 @@
 
   interface Props {
     busy?: boolean;
+    limit?: number;
+    excludeLang?: ProjectLang;
+    quiet?: boolean;
     onSelectStarter: (starterId: StarterTemplateId) => void | Promise<void>;
   }
 
-  let { busy = false, onSelectStarter }: Props = $props();
+  let {
+    busy = false,
+    limit,
+    excludeLang,
+    quiet = false,
+    onSelectStarter,
+  }: Props = $props();
 
   const STARTERS: readonly StarterCardDef[] = [
     {
@@ -57,14 +66,26 @@
       testId: 'starter-card-web',
     },
   ];
+
+  const visibleStarters = $derived.by(() => {
+    const filtered = excludeLang
+      ? STARTERS.filter((card) => card.lang !== excludeLang)
+      : STARTERS;
+    const pool = filtered.length > 0 ? filtered : STARTERS;
+    return limit !== undefined ? pool.slice(0, limit) : pool;
+  });
 </script>
 
-<div class="starter-list" data-testid="starter-cards-grid">
-  {#each STARTERS as card (card.id)}
+<div
+  class="starter-list"
+  class:is-quiet={quiet}
+  data-testid={quiet ? 'home-quiet-starters' : 'starter-cards-grid'}
+>
+  {#each visibleStarters as card (card.id)}
     <button
       type="button"
       class="starter-row"
-      data-testid={card.testId}
+      data-testid={quiet ? `home-quiet-starter-${card.id}` : card.testId}
       disabled={busy}
       use:pressable={{ mode: 'row' }}
       onclick={() => onSelectStarter(card.id)}
@@ -90,7 +111,13 @@
     width: 100%;
     border-radius: var(--radius-md);
     background-color: var(--bg-elevated);
+    box-shadow: var(--surface-edge), var(--shadow-card);
     overflow: hidden;
+  }
+
+  .starter-list.is-quiet {
+    background-color: var(--bg-elevated);
+    opacity: 0.92;
   }
 
   .starter-row {
@@ -105,6 +132,11 @@
     justify-content: space-between;
     gap: var(--space-3);
     text-align: left;
+  }
+
+  .starter-list.is-quiet .starter-row {
+    min-height: 48px;
+    padding: var(--space-2) var(--space-4);
   }
 
   .starter-row + .starter-row {
@@ -143,6 +175,11 @@
     min-width: 0;
   }
 
+  .starter-list.is-quiet .starter-title {
+    font-size: var(--text-sm);
+    color: var(--text-secondary);
+  }
+
   .starter-lang {
     font-size: var(--text-xs);
     font-weight: var(--weight-regular);
@@ -155,6 +192,11 @@
     line-height: 1.4;
     color: var(--text-secondary);
     white-space: normal;
+  }
+
+  .starter-list.is-quiet .starter-desc {
+    font-size: var(--text-xs);
+    color: var(--text-muted);
   }
 
   .starter-chevron {

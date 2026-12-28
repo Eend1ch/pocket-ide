@@ -209,6 +209,11 @@ export function tokensToCssVars(
   vars['--editor-tooltip-shadow'] = vars['--shadow-elevated'];
 
   vars['--border-subtle'] = tokens.borderHairline;
+  vars['--primary-btn-bg'] = isDark ? '#EAE6DC' : '#1B1C1F';
+  vars['--primary-btn-fg'] = isDark ? '#141517' : '#FAF8F4';
+  vars['--surface-edge'] = isDark
+    ? 'inset 0 1px 0 rgba(255, 255, 255, 0.055)'
+    : 'inset 0 1px 0 rgba(255, 255, 255, 0.85)';
   vars['--danger'] = tokens.colorCrimson;
   vars['--danger-subtle'] = vars['--color-crimson-soft'];
   vars['--warning-accent'] = tokens.colorAmber;

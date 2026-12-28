@@ -916,7 +916,7 @@
     height: var(--touch-target);
     padding: 0 var(--space-3);
     border: 0;
-    border-radius: var(--radius-pill);
+    border-radius: var(--radius-sm);
     background-color: var(--accent-soft);
     color: var(--accent);
     font-size: var(--text-xs);

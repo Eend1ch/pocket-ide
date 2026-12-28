@@ -57,6 +57,9 @@
   let projects = $state<ProjectMeta[]>([]);
   let activeProject = $state<ProjectMeta | null>(null);
   let workspaceRef = $state<ProjectWorkspace | null>(null);
+  let wsShellEl = $state<HTMLDivElement | null>(null);
+  let lastCardRect: DOMRect | null = null;
+  let pendingExpandFromCard = false;
   let pendingInitialAction = $state<'trace' | 'run' | null>(null);
   let settings = $state<AppSettings>({ ...DEFAULT_APP_SETTINGS });
   let coiStatus = $state<CoiStatus>(getCoiStatus());
@@ -89,6 +92,46 @@
         : 'dark'
       : settings.theme,
   );
+
+  function prefersReducedMotion(): boolean {
+    return (
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    );
+  }
+
+  $effect(() => {
+    const el = wsShellEl;
+    if (!el || !pendingExpandFromCard) return;
+    pendingExpandFromCard = false;
+    const rect = lastCardRect;
+    if (!rect || prefersReducedMotion() || typeof el.animate !== 'function') return;
+    const target = el.getBoundingClientRect();
+    if (target.width <= 0 || target.height <= 0 || rect.width <= 0 || rect.height <= 0) return;
+    const dx = rect.left - target.left;
+    const dy = rect.top - target.top;
+    const sx = Math.max(0.25, rect.width / target.width);
+    const sy = Math.max(0.12, rect.height / target.height);
+    el.animate(
+      [
+        {
+          transformOrigin: 'top left',
+          transform: `translate3d(${dx}px, ${dy}px, 0) scale(${sx}, ${sy})`,
+          opacity: 0.85,
+        },
+        {
+          transformOrigin: 'top left',
+          transform: 'translate3d(0, 0, 0) scale(1, 1)',
+          opacity: 1,
+        },
+      ],
+      {
+        duration: 260,
+        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+      },
+    );
+  });
 
   $effect(() => {
     void systemLight;
@@ -218,13 +261,20 @@
 
   async function handleOpenProject(
     project: ProjectMeta,
-    options?: { skipHistory?: boolean },
+    options?: { skipHistory?: boolean; cardRect?: DOMRect },
   ): Promise<void> {
     if (!metaStore) return;
     busy = true;
     errorMessage = null;
     try {
       const updated = await openProject(metaStore, project.id);
+      if (options?.cardRect) {
+        lastCardRect = options.cardRect;
+        pendingExpandFromCard = true;
+      } else {
+        lastCardRect = null;
+        pendingExpandFromCard = false;
+      }
       activeProject = updated;
       persistLastProjectId(updated.id);
       if (!options?.skipHistory) {
@@ -440,6 +490,56 @@
   }
 
   async function handleBackHome(fromPopstate = false): Promise<void> {
+    if (
+      wsShellEl &&
+      lastCardRect &&
+      !prefersReducedMotion() &&
+      typeof wsShellEl.animate === 'function' &&
+      typeof document !== 'undefined'
+    ) {
+      const target = wsShellEl.getBoundingClientRect();
+      const rect = lastCardRect;
+      if (target.width > 0 && target.height > 0 && rect.width > 0 && rect.height > 0) {
+        const ghost = wsShellEl.cloneNode(true) as HTMLElement;
+        ghost.style.position = 'fixed';
+        ghost.style.left = `${target.left}px`;
+        ghost.style.top = `${target.top}px`;
+        ghost.style.width = `${target.width}px`;
+        ghost.style.height = `${target.height}px`;
+        ghost.style.zIndex = '50';
+        ghost.style.pointerEvents = 'none';
+        ghost.setAttribute('aria-hidden', 'true');
+        ghost.querySelectorAll('[data-testid]').forEach((n) => n.removeAttribute('data-testid'));
+        document.body.appendChild(ghost);
+        const dx = rect.left - target.left;
+        const dy = rect.top - target.top;
+        const sx = Math.max(0.25, rect.width / target.width);
+        const sy = Math.max(0.12, rect.height / target.height);
+        const anim = ghost.animate(
+          [
+            {
+              transformOrigin: 'top left',
+              transform: 'translate3d(0, 0, 0) scale(1, 1)',
+              opacity: 1,
+            },
+            {
+              transformOrigin: 'top left',
+              transform: `translate3d(${dx}px, ${dy}px, 0) scale(${sx}, ${sy})`,
+              opacity: 0,
+            },
+          ],
+          {
+            duration: 180,
+            easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+            fill: 'forwards',
+          },
+        );
+        anim.onfinish = () => ghost.remove();
+        anim.oncancel = () => ghost.remove();
+      }
+    }
+    lastCardRect = null;
+    pendingExpandFromCard = false;
     activeProject = null;
     persistLastProjectId(null);
     if (!fromPopstate) {
@@ -732,35 +832,38 @@
   {/if}
 
   {#if activeProject && workspace && metaStore}
-    <ProjectWorkspace
-      bind:this={workspaceRef}
-      {workspace}
-      {metaStore}
-      {adapters}
-      {engineManager}
-      project={activeProject}
-      {settings}
-      {resolvedTheme}
-      initialAction={pendingInitialAction}
-      onInitialActionHandled={() => {
-        pendingInitialAction = null;
-      }}
-      onBackHome={() => handleBackHome(false)}
-      onOpenSettings={openSettingsModal}
-      onUpdateSettings={handleUpdateSettings}
-      onProjectMetaChange={(next) => {
-        activeProject = next;
-      }}
-    />
+    <div bind:this={wsShellEl} class="ws-stage-shell">
+      <ProjectWorkspace
+        bind:this={workspaceRef}
+        {workspace}
+        {metaStore}
+        {adapters}
+        {engineManager}
+        project={activeProject}
+        {settings}
+        {resolvedTheme}
+        initialAction={pendingInitialAction}
+        onInitialActionHandled={() => {
+          pendingInitialAction = null;
+        }}
+        onBackHome={() => handleBackHome(false)}
+        onOpenSettings={openSettingsModal}
+        onUpdateSettings={handleUpdateSettings}
+        onProjectMetaChange={(next) => {
+          activeProject = next;
+        }}
+      />
+    </div>
   {:else}
     <HomeView
       {projects}
+      {workspace}
       {loading}
       {busy}
       welcomeDismissed={settings.welcomeDismissed}
       {statusMessage}
       {errorMessage}
-      onOpenProject={handleOpenProject}
+      onOpenProject={(project, cardRect) => void handleOpenProject(project, { cardRect })}
       onNewProject={openNewProjectModal}
       onLaunchStarter={handleLaunchStarter}
       onDismissWelcome={handleDismissWelcome}
@@ -820,6 +923,17 @@
     flex-direction: column;
     overflow: hidden;
     background-color: var(--bg-primary);
+  }
+
+  .ws-stage-shell {
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    will-change: transform, opacity;
   }
 
   .coi-banner {

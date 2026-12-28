@@ -2,7 +2,7 @@
   import { tick, type Snippet } from 'svelte';
   import { t } from '../../core/i18n';
   import Icon from './Icon.svelte';
-  import { pressable } from './pressable';
+  import { getLastPointerOrigin, pressable } from './pressable';
 
   interface Props {
     open: boolean;
@@ -44,6 +44,7 @@
   // Sheet drag-to-dismiss state (Decision 10)
   let dragging = $state(false);
   let entering = $state(false);
+  let dialogOrigin = $state<string | null>(null);
   let dragOffsetY = $state(0);
   let dragPointerId: number | null = null;
   let dragStartX = 0;
@@ -72,12 +73,20 @@
       entering = true;
       dragOffsetY = 0;
       dragging = false;
+      const pointerOrigin = variant === 'dialog' ? getLastPointerOrigin(800) : null;
+      dialogOrigin = null;
       previouslyFocused =
         typeof document !== 'undefined' && document.activeElement instanceof HTMLElement
           ? document.activeElement
           : null;
       void tick().then(() => {
         if (!panelEl) return;
+        if (pointerOrigin && variant === 'dialog') {
+          const rect = panelEl.getBoundingClientRect();
+          const ox = Math.max(0, Math.min(rect.width, pointerOrigin.x - rect.left));
+          const oy = Math.max(0, Math.min(rect.height, pointerOrigin.y - rect.top));
+          dialogOrigin = `${Math.round(ox)}px ${Math.round(oy)}px`;
+        }
         const active = document.activeElement;
         if (active && panelEl.contains(active)) return;
         const focusables = getFocusable(panelEl);
@@ -90,6 +99,7 @@
     } else if (!open && wasOpen) {
       wasOpen = false;
       entering = false;
+      dialogOrigin = null;
       dragOffsetY = 0;
       dragging = false;
       const toRestore = previouslyFocused;
@@ -250,7 +260,8 @@
       class:is-entering={entering}
       class:is-dragging={dragging}
       style:max-width={maxWidth}
-      style:transform={dragOffsetY > 0 ? `translateY(${dragOffsetY}px)` : undefined}
+      style:transform-origin={variant === 'dialog' && dialogOrigin ? dialogOrigin : undefined}
+      style:transform={dragOffsetY > 0 ? `translate3d(0, ${dragOffsetY}px, 0)` : undefined}
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
@@ -348,7 +359,7 @@
     max-height: calc(100dvh - var(--space-8) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
     background-color: var(--bg-elevated);
     border-radius: var(--radius-md);
-    box-shadow: var(--shadow-elevated);
+    box-shadow: var(--surface-edge), var(--shadow-elevated);
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -358,11 +369,11 @@
   }
 
   .modal-panel.variant-dialog.is-entering {
-    animation: dialog-pop-in var(--duration-sheet) var(--ease-out);
+    animation: dialog-pop-in 220ms var(--ease-ios);
   }
 
   .modal-panel.variant-sheet.is-entering {
-    animation: sheet-slide-in var(--duration-sheet) var(--ease-out);
+    animation: sheet-slide-in 260ms var(--ease-ios);
   }
 
   .modal-panel.is-dragging {
@@ -479,7 +490,7 @@
   @keyframes dialog-pop-in {
     from {
       opacity: 0;
-      transform: scale(0.96);
+      transform: scale(0.92);
     }
     to {
       opacity: 1;
@@ -489,11 +500,11 @@
 
   @keyframes sheet-slide-in {
     from {
-      transform: translateY(28px);
+      transform: translate3d(0, 100%, 0);
       opacity: 0.9;
     }
     to {
-      transform: translateY(0);
+      transform: translate3d(0, 0, 0);
       opacity: 1;
     }
   }
@@ -515,6 +526,14 @@
 
     .sheet-grabber-area {
       display: flex;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .modal-backdrop,
+    .modal-panel.variant-dialog.is-entering,
+    .modal-panel.variant-sheet.is-entering {
+      animation: none;
     }
   }
 </style>

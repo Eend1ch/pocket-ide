@@ -1,23 +1,35 @@
+<script module lang="ts">
+  let hasPlayedInitialStagger = false;
+</script>
+
 <script lang="ts">
   import { localeStore, t } from '../../core/i18n';
   import type { ProjectMeta } from '../../core/meta/types';
+  import { readProjectConfig } from '../../core/projects/manager';
+  import { resolveProjectPath } from '../../core/workspace/path';
+  import type { Workspace } from '../../core/workspace/types';
   import Button from '../common/Button.svelte';
   import ConfirmDialog from '../common/ConfirmDialog.svelte';
   import Icon from '../common/Icon.svelte';
   import PromptDialog from '../common/PromptDialog.svelte';
   import { formatRelativeTime, getLangBadgeLabel } from '../common/format';
   import { pressable } from '../common/pressable';
+  import {
+    extractCodePreviewLines,
+    highlightPreviewLine,
+  } from './code-preview';
   import StarterCards, { type StarterTemplateId } from './StarterCards.svelte';
   import WelcomeHero from './WelcomeHero.svelte';
 
   interface Props {
     projects: ProjectMeta[];
+    workspace?: Workspace | null;
     loading?: boolean;
     busy?: boolean;
     welcomeDismissed?: boolean;
     statusMessage?: string | null;
     errorMessage?: string | null;
-    onOpenProject: (project: ProjectMeta) => void;
+    onOpenProject: (project: ProjectMeta, cardRect?: DOMRect) => void;
     onNewProject: () => void;
     onLaunchStarter?: (starterId: StarterTemplateId) => void | Promise<void>;
     onDismissWelcome?: () => void | Promise<void>;
@@ -31,6 +43,7 @@
 
   let {
     projects,
+    workspace = null,
     loading = false,
     busy = false,
     welcomeDismissed = false,
@@ -48,14 +61,108 @@
     onOpenSettings,
   }: Props = $props();
 
+  const BINARY_PREVIEW_EXT = /\.(png|jpe?g|gif|webp|ico|wasm|zip|o|a|pdf|bmp)$/i;
+  const previewDecoder = new TextDecoder();
+  const loadedPreviewKeys = new Set<string>();
+
   let importInput = $state<HTMLInputElement | null>(null);
   let headerMenuOpen = $state(false);
   let openMenuProjectId = $state<string | null>(null);
   let renameTarget = $state<ProjectMeta | null>(null);
   let deleteTarget = $state<ProjectMeta | null>(null);
+  let projectPreviews = $state<Record<string, string[]>>({});
+  let playStagger = $state(!hasPlayedInitialStagger);
 
   const featuredProject = $derived(projects[0] ?? null);
   const restProjects = $derived(projects.slice(1));
+
+  async function readPreviewForProject(
+    ws: Workspace,
+    project: ProjectMeta,
+  ): Promise<string[]> {
+    const candidates: string[] = [];
+    if (project.openFile) candidates.push(project.openFile);
+    try {
+      const cfg = await readProjectConfig(ws, project.id);
+      if (cfg.entry && !candidates.includes(cfg.entry)) {
+        candidates.push(cfg.entry);
+      }
+    } catch {
+      // Ignore missing config file
+    }
+
+    for (const rel of candidates) {
+      if (BINARY_PREVIEW_EXT.test(rel)) continue;
+      try {
+        const bytes = await ws.read(resolveProjectPath(project.id, rel));
+        const slice = bytes.byteLength > 2048 ? bytes.subarray(0, 2048) : bytes;
+        const lines = extractCodePreviewLines(previewDecoder.decode(slice), 3);
+        if (lines.length > 0) return lines;
+      } catch {
+        // Try next candidate
+      }
+    }
+
+    try {
+      const items = await ws.list(resolveProjectPath(project.id));
+      for (const item of items) {
+        const baseName = item.path.split('/').pop() ?? item.path;
+        if (item.kind !== 'file' || baseName.startsWith('.') || BINARY_PREVIEW_EXT.test(baseName)) {
+          continue;
+        }
+        try {
+          const readPath = item.path.startsWith('projects/')
+            ? item.path
+            : resolveProjectPath(project.id, baseName);
+          const bytes = await ws.read(readPath);
+          const slice = bytes.byteLength > 2048 ? bytes.subarray(0, 2048) : bytes;
+          const lines = extractCodePreviewLines(previewDecoder.decode(slice), 3);
+          if (lines.length > 0) return lines;
+        } catch {
+          // Try next file
+        }
+      }
+    } catch {
+      return [];
+    }
+    return [];
+  }
+
+  let componentAlive = true;
+  $effect(() => {
+    return () => {
+      componentAlive = false;
+    };
+  });
+
+  $effect(() => {
+    const ws = workspace;
+    const list = projects;
+    if (!ws || list.length === 0) return;
+
+    for (const project of list) {
+      const cacheKey = `${project.id}:${project.updatedAt}:${project.openFile ?? ''}`;
+      if (loadedPreviewKeys.has(cacheKey)) continue;
+      loadedPreviewKeys.add(cacheKey);
+      void readPreviewForProject(ws, project).then((lines) => {
+        if (!componentAlive) return;
+        projectPreviews = {
+          ...projectPreviews,
+          [project.id]: lines,
+        };
+      });
+    }
+  });
+
+  $effect(() => {
+    if (!hasPlayedInitialStagger && !loading && projects.length > 0) {
+      hasPlayedInitialStagger = true;
+      const timer = setTimeout(() => {
+        playStagger = false;
+      }, 480);
+      return () => clearTimeout(timer);
+    }
+  });
 
   function triggerImport(): void {
     if (busy) return;
@@ -146,11 +253,14 @@
 
 <svelte:window onclick={handleWindowClick} onkeydown={handleWindowKeydown} />
 
-{#snippet projectRowCard(project: ProjectMeta, featured: boolean)}
+{#snippet projectRowCard(project: ProjectMeta, featured: boolean, staggerIdx: number)}
   {@const isMenuOpen = openMenuProjectId === project.id}
+  {@const previewLines = projectPreviews[project.id] ?? []}
   <article
     class="project-card"
     class:is-featured={featured}
+    class:is-staggering={playStagger}
+    style:--stagger-idx={Math.min(staggerIdx, 5)}
     data-testid={`project-card-${project.id}`}
     data-project-menu-root
   >
@@ -161,7 +271,10 @@
         disabled={busy}
         aria-busy={busy}
         use:pressable={{ mode: 'row' }}
-        onclick={() => onOpenProject(project)}
+        onclick={(e) => {
+          const cardEl = (e.currentTarget as HTMLElement).closest('.project-card');
+          onOpenProject(project, cardEl?.getBoundingClientRect());
+        }}
       >
         <div class="card-top-line">
           <span class="project-name">{project.name}</span>
@@ -181,6 +294,14 @@
             })}
           </span>
         </div>
+
+        {#if previewLines.length > 0}
+          <div class="code-preview mono" aria-hidden="true" data-testid={`project-preview-${project.id}`}>
+            {#each previewLines as line, lineIdx (lineIdx)}
+              <div class="code-preview-line">{#each highlightPreviewLine(line, project.lang) as tok, tokIdx (tokIdx)}<span class={`tok-${tok.kind}`}>{tok.text}</span>{/each}</div>
+            {/each}
+          </div>
+        {/if}
       </button>
 
       <button
@@ -371,19 +492,30 @@
         {#if featuredProject}
           <div class="group-block">
             <h2 class="group-label">{$t('home.continue')}</h2>
-            {@render projectRowCard(featuredProject, true)}
+            {@render projectRowCard(featuredProject, true, 0)}
           </div>
         {/if}
 
         {#if restProjects.length > 0}
           <div class="group-block">
             <ul class="projects-list">
-              {#each restProjects as project (project.id)}
+              {#each restProjects as project, idx (project.id)}
                 <li class="project-item">
-                  {@render projectRowCard(project, false)}
+                  {@render projectRowCard(project, false, idx + 1)}
                 </li>
               {/each}
             </ul>
+          </div>
+        {:else if projects.length === 1 && onLaunchStarter}
+          <div class="group-block quiet-starters-block">
+            <h2 class="group-label quiet-label">{$t('home.chooseTemplate')}</h2>
+            <StarterCards
+              limit={3}
+              excludeLang={projects[0]!.lang}
+              quiet={true}
+              {busy}
+              onSelectStarter={(id) => onLaunchStarter(id)}
+            />
           </div>
         {/if}
       {/if}
@@ -501,11 +633,13 @@
     min-width: 192px;
     border-radius: var(--radius-md);
     background-color: var(--bg-elevated);
-    box-shadow: var(--shadow-elevated);
+    box-shadow: var(--surface-edge), var(--shadow-elevated);
     border: 1px solid var(--border-hairline);
     overflow: hidden;
     display: flex;
     flex-direction: column;
+    transform-origin: top right;
+    animation: popover-in 180ms var(--ease-ios);
   }
 
   .popover-item {
@@ -650,15 +784,22 @@
     justify-content: flex-start;
   }
 
+  .quiet-starters-block {
+    margin-top: var(--space-2);
+  }
+
+  .quiet-label {
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+  }
+
   .projects-list {
     margin: 0;
     padding: 0;
     list-style: none;
     display: flex;
     flex-direction: column;
-    border-radius: var(--radius-md);
-    background-color: var(--bg-elevated);
-    overflow: hidden;
+    gap: var(--space-3);
     min-width: 0;
   }
 
@@ -666,18 +807,17 @@
     min-width: 0;
   }
 
-  .project-item + .project-item {
-    border-top: 1px solid var(--border-hairline);
-  }
-
   .project-card {
+    background-color: var(--bg-elevated);
+    border-radius: var(--radius-md);
+    box-shadow: var(--surface-edge), var(--shadow-card);
     overflow: hidden;
     min-width: 0;
   }
 
-  .project-card.is-featured {
-    background-color: var(--bg-elevated);
-    border-radius: var(--radius-md);
+  .project-card.is-staggering {
+    animation: card-stagger-in 260ms var(--ease-ios) both;
+    animation-delay: calc(var(--stagger-idx, 0) * 35ms);
   }
 
   .project-card-row {
@@ -747,6 +887,52 @@
     color: var(--text-muted);
   }
 
+  .code-preview {
+    width: 100%;
+    min-width: 0;
+    margin-top: var(--space-2);
+    padding-top: var(--space-2);
+    border-top: 1px solid var(--border-hairline);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: var(--text-xs);
+    line-height: 1.45;
+    color: var(--syn-variable);
+    overflow: hidden;
+  }
+
+  .code-preview-line {
+    white-space: pre;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+  }
+
+  .tok-plain {
+    color: var(--syn-variable);
+  }
+
+  .tok-keyword {
+    color: var(--syn-keyword);
+  }
+
+  .tok-string {
+    color: var(--syn-string);
+  }
+
+  .tok-comment {
+    color: var(--syn-comment);
+  }
+
+  .tok-number {
+    color: var(--syn-number);
+  }
+
+  .tok-func {
+    color: var(--syn-function);
+  }
+
   .more-btn {
     min-width: var(--touch-target);
     min-height: var(--touch-target);
@@ -773,6 +959,8 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
     border-top: 1px solid var(--border-hairline);
     background-color: var(--bg-control);
+    transform-origin: top center;
+    animation: menu-expand 180ms var(--ease-ios);
   }
 
   .card-menu-item {
@@ -816,8 +1004,49 @@
   }
 
   .home-footer-inner {
-    max-width: 760px;
+    max-width: 360px;
     width: 100%;
     margin: 0 auto;
+  }
+
+  @keyframes popover-in {
+    from {
+      opacity: 0;
+      transform: scale(0.92) translateY(-4px);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1) translateY(0);
+    }
+  }
+
+  @keyframes menu-expand {
+    from {
+      opacity: 0;
+      transform: scaleY(0.92);
+    }
+    to {
+      opacity: 1;
+      transform: scaleY(1);
+    }
+  }
+
+  @keyframes card-stagger-in {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 10px, 0);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .header-popover,
+    .card-menu,
+    .project-card.is-staggering {
+      animation: none;
+    }
   }
 </style>

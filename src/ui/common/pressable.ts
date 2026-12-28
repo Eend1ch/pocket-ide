@@ -5,14 +5,49 @@ export interface PressableOptions {
   disabled?: boolean;
 }
 
+export interface PointerOrigin {
+  x: number;
+  y: number;
+  ts: number;
+}
+
 const MOVE_CANCEL_PX = 6;
 const ROW_DELAY_MS = 65;
+
+let lastPointerOrigin: PointerOrigin | null = null;
+let originListenerBound = false;
+
+function ensureOriginListener(): void {
+  if (originListenerBound || typeof document === 'undefined') return;
+  originListenerBound = true;
+  document.addEventListener(
+    'pointerdown',
+    (event: PointerEvent) => {
+      if (event.clientX === 0 && event.clientY === 0) return;
+      lastPointerOrigin = {
+        x: event.clientX,
+        y: event.clientY,
+        ts: Date.now(),
+      };
+    },
+    { capture: true, passive: true },
+  );
+}
+
+ensureOriginListener();
+
+export function getLastPointerOrigin(maxAgeMs = 800): PointerOrigin | null {
+  if (!lastPointerOrigin) return null;
+  if (Date.now() - lastPointerOrigin.ts > maxAgeMs) return null;
+  return lastPointerOrigin;
+}
 
 /**
  * Provides immediate touch press feedback on buttons and scroll-safe
  * background tinting on list rows without triggering during scrolling.
  */
 export function pressable(node: HTMLElement, options: PressableOptions = {}) {
+  ensureOriginListener();
   let mode: PressableMode = options.mode ?? 'button';
   let disabled = Boolean(options.disabled);
   let activePointerId: number | null = null;
