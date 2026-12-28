@@ -113,4 +113,17 @@ describe('accessory bar symbols', () => {
     a[0]!.insert = 'mutated';
     expect(getSymbolsForLang('cpp')[0]!.insert).not.toBe('mutated');
   });
+
+  it('includes every ASCII code symbol in all language bars', () => {
+    const allAscii = [
+      '{', '}', '(', ')', '[', ']', '<', '>', '=', '"', "'", '`', ':', ';', ',', '.',
+      '-', '+', '*', '/', '%', '&', '|', '^', '~', '!', '?', '_', '#', '@', '$', '\\',
+    ];
+    for (const lang of ['cpp', 'python', 'typescript', 'web', 'javascript', 'css', 'text']) {
+      const labels = labelsOf(getSymbolsForLang(lang));
+      for (const sym of allAscii) {
+        expect(labels, `${lang} missing ASCII symbol ${sym}`).toContain(sym);
+      }
+    }
+  });
 });

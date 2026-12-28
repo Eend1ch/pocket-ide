@@ -50,9 +50,13 @@
     EditorSelection,
     EditorState,
     Prec,
+    RangeSetBuilder,
+    StateField,
     Transaction,
   } from '@codemirror/state';
   import {
+    Decoration,
+    type DecorationSet,
     EditorView,
     drawSelection,
     highlightActiveLine,
@@ -66,6 +70,12 @@
   import type { KeyboardMode } from '../../core/meta/types';
   import CompatSelectionOverlay from './CompatSelectionOverlay.svelte';
   import { computeCompletionChips, type CompletionChip } from './completions';
+  import {
+    findHomoglyphIssues,
+    findWrongLayoutSuggestion,
+    type HomoglyphIssue,
+  } from './cyrillic-assist';
+  import { detectSyntaxZone, type SyntaxZone } from './lang-context';
   import { detectEditorLang, loadLanguageExtension } from './languages';
   import {
     applyAccessoryInsert,
@@ -82,6 +92,14 @@
     createEditorTheme,
     type EditorThemeMode,
   } from './theme';
+
+  interface CodeFixChip {
+    kind: 'homoglyph' | 'layout';
+    from: number;
+    to: number;
+    original: string;
+    replacement: string;
+  }
 
   interface Props {
     value: string;
@@ -108,6 +126,7 @@
     onSelectionChange?: (selection: { from: number; to: number; text: string }) => void;
     onFocusChange?: (focused: boolean) => void;
     onCompletionsChange?: (chips: CompletionChip[]) => void;
+    onSyntaxZoneChange?: (zone: SyntaxZone) => void;
     onEditorTap?: () => void;
   }
 
@@ -136,15 +155,20 @@
     onSelectionChange,
     onFocusChange,
     onCompletionsChange,
+    onSyntaxZoneChange,
     onEditorTap,
   }: Props = $props();
 
+  const homoglyphMark = Decoration.mark({ class: 'cm-cyrillic-homoglyph' });
   const externalSyncAnnotation = Annotation.define<boolean>();
 
   let containerEl: HTMLDivElement | null = $state(null);
   let hostEl: HTMLDivElement | null = $state(null);
   let view: EditorView | null = null;
   let internalClipboard = '';
+  let cachedHomoglyphs: HomoglyphIssue[] = [];
+  let codeFixChip = $state<CodeFixChip | null>(null);
+  let lastSyntaxZone: SyntaxZone = 'code';
 
   let pinchFontSizeOverride = $state<number | null>(null);
   const activeFontSize = $derived(
@@ -393,6 +417,70 @@
       { isTouchDevice: isTouchCoarsePointer() },
     );
 
+    const buildHomoglyphDecos = (doc: string, lang: string): DecorationSet => {
+      cachedHomoglyphs = findHomoglyphIssues(doc, lang);
+      const builder = new RangeSetBuilder<Decoration>();
+      for (const issue of cachedHomoglyphs) {
+        for (const r of issue.charRanges) {
+          builder.add(r.from, r.to, homoglyphMark);
+        }
+      }
+      return builder.finish();
+    };
+
+    const homoglyphField = StateField.define<DecorationSet>({
+      create(st) {
+        return buildHomoglyphDecos(st.doc.toString(), detectEditorLang(lastFilePath));
+      },
+      update(decos, tr) {
+        if (!tr.docChanged) return decos;
+        return buildHomoglyphDecos(tr.state.doc.toString(), detectEditorLang(lastFilePath));
+      },
+      provide: (field) => EditorView.decorations.from(field),
+    });
+
+    const emitAssistForState = (st: EditorState) => {
+      const docStr = st.doc.toString();
+      const head = st.selection.main.head;
+      const lang = detectEditorLang(lastFilePath);
+
+      const zone = detectSyntaxZone(docStr, head, lang);
+      if (zone !== lastSyntaxZone) {
+        lastSyntaxZone = zone;
+        onSyntaxZoneChange?.(zone);
+      }
+
+      const homo = cachedHomoglyphs.find((i) => head >= i.from && head <= i.to);
+      if (homo) {
+        codeFixChip = {
+          kind: 'homoglyph',
+          from: homo.from,
+          to: homo.to,
+          original: homo.original,
+          replacement: homo.fixed,
+        };
+        return;
+      }
+
+      if (keyboardMode === 'system') {
+        const wrong = findWrongLayoutSuggestion(docStr, head, lang);
+        if (wrong) {
+          codeFixChip = {
+            kind: 'layout',
+            from: wrong.from,
+            to: wrong.to,
+            original: wrong.original,
+            replacement: wrong.replacement,
+          };
+          return;
+        }
+      }
+
+      if (codeFixChip !== null) {
+        codeFixChip = null;
+      }
+    };
+
     const emitCompletionsForState = (state: EditorState) => {
       if (!onCompletionsChange || keyboardMode !== 'pocket') {
         if (lastCompletionKey !== '') {
@@ -421,6 +509,7 @@
         highlightSpecialChars(),
         historyCompartment.of([history()]),
         foldGutter(),
+        homoglyphField,
         selectionRenderCompartment.of(
           !isTouchCoarsePointer() || keyboardMode === 'pocket' ? [drawSelection()] : [],
         ),
@@ -527,6 +616,7 @@
               selectionGate.notifySelectionUpdate(hasSel);
             }
             emitCompletionsForState(update.state);
+            emitAssistForState(update.state);
           }
           reportSnippetActive(hasNextSnippetField(update.state));
         }),
@@ -1180,6 +1270,16 @@
     if (!view || isBinaryContent) return;
     openSearchPanel(view);
   }
+
+  function applyCodeFixChip(): void {
+    if (!codeFixChip || !view || readOnly || isBinaryContent) return;
+    const chip = codeFixChip;
+    codeFixChip = null;
+    applyUndoableEdit(chip.from, chip.to, chip.replacement);
+    if (!view.hasFocus) {
+      view.focus();
+    }
+  }
 </script>
 
 <div
@@ -1205,6 +1305,24 @@
   {/if}
 
   <div class="cm-host" bind:this={hostEl} hidden={isBinaryContent}></div>
+
+  {#if codeFixChip && !isBinaryContent && !readOnly}
+    <button
+      type="button"
+      class="code-fix-chip mono"
+      data-testid="code-fix-chip"
+      data-fix-kind={codeFixChip.kind}
+      aria-label={codeFixChip.kind === 'homoglyph'
+        ? $t('editor.fixHomoglyphAction', { word: codeFixChip.replacement })
+        : $t('editor.fixLayoutAction', { word: codeFixChip.replacement })}
+      onmousedown={(e) => e.preventDefault()}
+      onclick={applyCodeFixChip}
+    >
+      <span class="fix-orig">{codeFixChip.original}</span>
+      <span class="fix-arrow" aria-hidden="true">→</span>
+      <span class="fix-next">{codeFixChip.replacement}</span>
+    </button>
+  {/if}
 
   <CompatSelectionOverlay
     active={compatActive}
@@ -1265,6 +1383,44 @@
 
   .editor-shell.is-compat-caret-visible .cm-host :global(.cm-cursorLayer .cm-cursor) {
     display: block;
+  }
+
+  .code-fix-chip {
+    position: absolute;
+    left: var(--space-3);
+    bottom: var(--space-2);
+    z-index: 18;
+    min-height: 36px;
+    padding: 0 var(--space-3);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-pill);
+    background-color: var(--bg-elevated);
+    color: var(--text-primary);
+    box-shadow: var(--shadow-elevated);
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    white-space: nowrap;
+  }
+
+  .code-fix-chip:active {
+    background-color: var(--bg-control-hover);
+    transform: scale(var(--press-scale));
+  }
+
+  .fix-orig {
+    color: var(--color-amber);
+  }
+
+  .fix-arrow {
+    color: var(--text-muted);
+  }
+
+  .fix-next {
+    color: var(--text-primary);
+    font-weight: var(--weight-semibold);
   }
 
   .font-size-hud {

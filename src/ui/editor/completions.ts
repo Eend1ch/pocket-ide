@@ -5,7 +5,7 @@ export interface CompletionChip {
   replaceTo: number;
 }
 
-const LANG_KEYWORDS: Record<string, readonly string[]> = {
+export const LANG_KEYWORDS: Record<string, readonly string[]> = {
   python: [
     'def', 'return', 'if', 'elif', 'else', 'for', 'while', 'in', 'range', 'print',
     'input', 'len', 'list', 'dict', 'set', 'tuple', 'str', 'int', 'float', 'bool',

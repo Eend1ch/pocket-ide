@@ -400,6 +400,10 @@ function createThemeExtension(mode: EditorThemeMode, fontSize: number): Extensio
         backgroundColor: 'var(--accent-soft)',
         color: 'var(--accent)',
       },
+      '.cm-cyrillic-homoglyph': {
+        textDecoration: 'underline dotted var(--color-amber)',
+        textUnderlineOffset: '3px',
+      },
     },
     { dark: isDark },
   );

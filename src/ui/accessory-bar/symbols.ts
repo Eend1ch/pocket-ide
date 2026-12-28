@@ -202,7 +202,15 @@ const SYMBOL_CATALOG: Record<string, Omit<SymbolButton, 'variants'> & { variants
   '`': { label: '`', insert: '`' },
   '$': { label: '$', insert: '$' },
   '%': { label: '%', insert: '%' },
+  '~': { label: '~', insert: '~' },
+  '^': { label: '^', insert: '^' },
+  '@': { label: '@', insert: '@' },
 };
+
+export const ALL_CODE_SYMBOLS = [
+  '{', '}', '(', ')', '[', ']', '<', '>', '=', '"', "'", '`', ':', ';', ',', '.',
+  '-', '+', '*', '/', '%', '&', '|', '^', '~', '!', '?', '_', '#', '@', '$', '\\',
+] as const;
 
 type NormalizedLang =
   | 'cpp'
@@ -456,7 +464,7 @@ export function getSymbolsForLang(lang: string): SymbolButton[] {
   const seen = new Set<string>();
   const result: SymbolButton[] = [];
 
-  for (const label of order) {
+  for (const label of [...order, ...ALL_CODE_SYMBOLS]) {
     if (seen.has(label)) continue;
     seen.add(label);
 

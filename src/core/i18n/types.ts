@@ -594,6 +594,11 @@ export interface TranslationDict {
   'keyboard.cut': string;
   'keyboard.paste': string;
   'keyboard.selectAll': string;
+
+  'settings.keyboardAutoSwitch': string;
+  'settings.keyboardTextLang': string;
+  'editor.fixLayoutAction': string;
+  'editor.fixHomoglyphAction': string;
 }
 
 export type TranslationKey = keyof TranslationDict;

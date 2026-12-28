@@ -638,4 +638,9 @@ export const en: TranslationDict = {
   'keyboard.cut': 'Cut',
   'keyboard.paste': 'Paste',
   'keyboard.selectAll': 'Select all',
+
+  'settings.keyboardAutoSwitch': 'Auto-switch layout in comments',
+  'settings.keyboardTextLang': 'Comment text language',
+  'editor.fixLayoutAction': 'Replace with {word}',
+  'editor.fixHomoglyphAction': 'Fix Latin letters: {word}',
 };

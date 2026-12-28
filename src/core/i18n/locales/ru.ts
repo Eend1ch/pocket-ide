@@ -639,4 +639,9 @@ export const ru: TranslationDict = {
   'keyboard.cut': 'Вырезать',
   'keyboard.paste': 'Вставить',
   'keyboard.selectAll': 'Выбрать всё',
+
+  'settings.keyboardAutoSwitch': 'Автопереключение языка в комментариях',
+  'settings.keyboardTextLang': 'Язык комментариев',
+  'editor.fixLayoutAction': 'Заменить на {word}',
+  'editor.fixHomoglyphAction': 'Исправить латиницу: {word}',
 };

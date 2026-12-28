@@ -581,7 +581,8 @@
   {#each mainRows as row, rowIndex (rowIndex)}
     <div
       class="kb-row kb-row-main"
-      class:is-row-middle={rowIndex === 1}
+      class:is-row-middle={rowIndex === 1 && row.length === 9}
+      class:is-dense={row.length >= 11 || (rowIndex === 2 && row.length >= 9)}
       data-testid={`kb-row-${rowIndex}`}
     >
       {#if rowIndex === 2}
@@ -1059,6 +1060,14 @@
   .kb-pri.mono {
     font-size: var(--text-base);
     font-weight: var(--weight-medium);
+  }
+
+  .kb-row-main.is-dense .kb-pri {
+    font-size: var(--text-base);
+  }
+
+  .kb-row-main.is-dense .kb-hit-mod {
+    flex: 1.15 1 0;
   }
 
   @media (prefers-reduced-motion: reduce) {

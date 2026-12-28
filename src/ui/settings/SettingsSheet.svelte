@@ -12,6 +12,7 @@
     AccessoryBarMode,
     AppSettings,
     KeyboardMode,
+    KeyboardTextLang,
   } from '../../core/meta/types';
   import type { MetaStore } from '../../core/meta/store';
   import { resolveActiveTheme, resolveThemeMode } from '../../core/themes/registry';
@@ -77,6 +78,11 @@
     'pocket',
   ] as const satisfies readonly KeyboardMode[];
 
+  const KEYBOARD_TEXT_LANGS = [
+    'ru',
+    'uk',
+  ] as const satisfies readonly KeyboardTextLang[];
+
   const MIN_FONT_SIZE = 11;
   const MAX_FONT_SIZE = 24;
   const MIN_TRACE_STEPS = 10;
@@ -122,6 +128,9 @@
   );
   const activeKeyboardIndex = $derived(
     Math.max(0, KEYBOARD_MODES.indexOf(settings.keyboardMode ?? 'system')),
+  );
+  const activeTextLangIndex = $derived(
+    Math.max(0, KEYBOARD_TEXT_LANGS.indexOf(settings.keyboardTextLang ?? 'ru')),
   );
 
   interface HubSectionRow {
@@ -387,6 +396,43 @@
               onchange={toggleKeyboardCompat}
             />
             <p class="setting-hint">{$t('settings.keyboardCompatHint')}</p>
+
+            <Checkbox
+              checked={settings.keyboardAutoSwitch ?? true}
+              label={$t('settings.keyboardAutoSwitch')}
+              testId="settings-keyboard-autoswitch"
+              onchange={(checked) =>
+                void onUpdateSettings({ ...settings, keyboardAutoSwitch: checked })
+              }
+            />
+
+            <span class="setting-label">{$t('settings.keyboardTextLang')}</span>
+            <div
+              class="segmented-track cols-2"
+              role="group"
+              aria-label={$t('settings.keyboardTextLang')}
+            >
+              <span
+                class="segmented-thumb"
+                aria-hidden="true"
+                style:transform={`translateX(${activeTextLangIndex * 100}%)`}
+              ></span>
+              {#each KEYBOARD_TEXT_LANGS as textLang (textLang)}
+                {@const isSelected = (settings.keyboardTextLang ?? 'ru') === textLang}
+                <button
+                  type="button"
+                  class="segment-btn"
+                  class:is-active={isSelected}
+                  aria-pressed={isSelected}
+                  data-testid={`settings-keyboard-text-lang-${textLang}`}
+                  onclick={() =>
+                    void onUpdateSettings({ ...settings, keyboardTextLang: textLang })
+                  }
+                >
+                  {$t(`language.${textLang}`)}
+                </button>
+              {/each}
+            </div>
           {/if}
         </div>
 

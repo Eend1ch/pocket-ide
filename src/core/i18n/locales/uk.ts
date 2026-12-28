@@ -639,4 +639,9 @@ export const uk: TranslationDict = {
   'keyboard.cut': 'Вирізати',
   'keyboard.paste': 'Вставити',
   'keyboard.selectAll': 'Виділити все',
+
+  'settings.keyboardAutoSwitch': 'Автоперемикання мови в коментарях',
+  'settings.keyboardTextLang': 'Мова коментарів',
+  'editor.fixLayoutAction': 'Замінити на {word}',
+  'editor.fixHomoglyphAction': 'Виправити латиницю: {word}',
 };

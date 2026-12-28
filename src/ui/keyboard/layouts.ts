@@ -125,7 +125,89 @@ export const SYMBOLS_PAGE_ROWS: readonly (readonly KeySpec[])[] = [
   ],
 ];
 
-export function getLetterRowsForLayout(_layout: KeyboardLayoutId): readonly (readonly KeySpec[])[] {
+export const RU_LETTER_ROWS: readonly (readonly KeySpec[])[] = [
+  [
+    { id: 'ru-й', label: 'й', secondary: '!' },
+    { id: 'ru-ц', label: 'ц', secondary: '@' },
+    { id: 'ru-у', label: 'у', secondary: '#' },
+    { id: 'ru-к', label: 'к', secondary: '$' },
+    { id: 'ru-е', label: 'е', secondary: '%', variants: ['ё', 'е'] },
+    { id: 'ru-н', label: 'н', secondary: '^' },
+    { id: 'ru-г', label: 'г', secondary: '&' },
+    { id: 'ru-ш', label: 'ш', secondary: '*' },
+    { id: 'ru-щ', label: 'щ', secondary: '(' },
+    { id: 'ru-з', label: 'з', secondary: ')' },
+    { id: 'ru-х', label: 'х', secondary: '[', variants: ['ъ', 'х'] },
+  ],
+  [
+    { id: 'ru-ф', label: 'ф', secondary: '~' },
+    { id: 'ru-ы', label: 'ы', secondary: '-' },
+    { id: 'ru-в', label: 'в', secondary: '_' },
+    { id: 'ru-а', label: 'а', secondary: '+' },
+    { id: 'ru-п', label: 'п', secondary: '=' },
+    { id: 'ru-р', label: 'р', secondary: ']' },
+    { id: 'ru-о', label: 'о', secondary: '{' },
+    { id: 'ru-л', label: 'л', secondary: '}' },
+    { id: 'ru-д', label: 'д', secondary: ';' },
+    { id: 'ru-ж', label: 'ж', secondary: ':' },
+    { id: 'ru-э', label: 'э', secondary: "'" },
+  ],
+  [
+    { id: 'ru-я', label: 'я', secondary: '\\' },
+    { id: 'ru-ч', label: 'ч', secondary: '|' },
+    { id: 'ru-с', label: 'с', secondary: '"' },
+    { id: 'ru-м', label: 'м', secondary: '<' },
+    { id: 'ru-и', label: 'и', secondary: '>' },
+    { id: 'ru-т', label: 'т', secondary: '?' },
+    { id: 'ru-ь', label: 'ь', secondary: '/', variants: ['ъ', 'ь'] },
+    { id: 'ru-б', label: 'б', secondary: ',' },
+    { id: 'ru-ю', label: 'ю', secondary: '.' },
+  ],
+];
+
+export const UK_LETTER_ROWS: readonly (readonly KeySpec[])[] = [
+  [
+    { id: 'uk-й', label: 'й', secondary: '!' },
+    { id: 'uk-ц', label: 'ц', secondary: '@' },
+    { id: 'uk-у', label: 'у', secondary: '#' },
+    { id: 'uk-к', label: 'к', secondary: '$' },
+    { id: 'uk-е', label: 'е', secondary: '%' },
+    { id: 'uk-н', label: 'н', secondary: '^' },
+    { id: 'uk-г', label: 'г', secondary: '&', variants: ['ґ', 'г'] },
+    { id: 'uk-ш', label: 'ш', secondary: '*' },
+    { id: 'uk-щ', label: 'щ', secondary: '(' },
+    { id: 'uk-з', label: 'з', secondary: ')' },
+    { id: 'uk-х', label: 'х', secondary: '[', variants: ['ї', 'х'] },
+  ],
+  [
+    { id: 'uk-ф', label: 'ф', secondary: '~' },
+    { id: 'uk-і', label: 'і', secondary: '-', variants: ['ї', 'і'] },
+    { id: 'uk-в', label: 'в', secondary: '_' },
+    { id: 'uk-а', label: 'а', secondary: '+' },
+    { id: 'uk-п', label: 'п', secondary: '=' },
+    { id: 'uk-р', label: 'р', secondary: ']' },
+    { id: 'uk-о', label: 'о', secondary: '{' },
+    { id: 'uk-л', label: 'л', secondary: '}' },
+    { id: 'uk-д', label: 'д', secondary: ';' },
+    { id: 'uk-ж', label: 'ж', secondary: ':' },
+    { id: 'uk-є', label: 'є', secondary: "'" },
+  ],
+  [
+    { id: 'uk-я', label: 'я', secondary: '\\' },
+    { id: 'uk-ч', label: 'ч', secondary: '|' },
+    { id: 'uk-с', label: 'с', secondary: '"' },
+    { id: 'uk-м', label: 'м', secondary: '<' },
+    { id: 'uk-и', label: 'и', secondary: '>' },
+    { id: 'uk-т', label: 'т', secondary: '?' },
+    { id: 'uk-ь', label: 'ь', secondary: '/', variants: ["'", 'ь'] },
+    { id: 'uk-б', label: 'б', secondary: ',' },
+    { id: 'uk-ю', label: 'ю', secondary: '.' },
+  ],
+];
+
+export function getLetterRowsForLayout(layout: KeyboardLayoutId): readonly (readonly KeySpec[])[] {
+  if (layout === 'ru') return RU_LETTER_ROWS;
+  if (layout === 'uk') return UK_LETTER_ROWS;
   return EN_LETTER_ROWS;
 }
 

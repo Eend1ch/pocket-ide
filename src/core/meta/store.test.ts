@@ -90,6 +90,8 @@ describe('MetaStore', () => {
       accessoryBarMode: 'always',
       keyboardMode: 'system',
       keyboardCompatMode: false,
+      keyboardTextLang: 'ru',
+      keyboardAutoSwitch: true,
       traceMaxSteps: 5000,
       engineConsentSkip: { python: true },
       welcomeDismissed: true,
@@ -101,9 +103,13 @@ describe('MetaStore', () => {
     const updated3 = await store.saveSettings({
       keyboardMode: 'pocket',
       keyboardCompatMode: true,
+      keyboardTextLang: 'uk',
+      keyboardAutoSwitch: false,
     });
     expect(updated3.keyboardMode).toBe('pocket');
     expect(updated3.keyboardCompatMode).toBe(true);
+    expect(updated3.keyboardTextLang).toBe('uk');
+    expect(updated3.keyboardAutoSwitch).toBe(false);
   });
 
   it('stores, lists, deletes engine metadata and supports clearAll', async () => {

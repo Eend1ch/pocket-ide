@@ -46,7 +46,9 @@
   import { ConsoleOutputBuffer } from '../console/output-buffer';
   import CodeEditor from '../editor/CodeEditor.svelte';
   import type { CompletionChip } from '../editor/completions';
+  import { createLayoutAutoSwitcher } from '../editor/lang-context';
   import type { SnippetKind } from '../editor/snippets';
+  import type { KeyboardLayoutId } from '../keyboard/layouts';
   import {
     ACCESSORY_ROW_HEIGHT_PX,
     DEFAULT_BOTTOM_BAR_HEIGHT_PX,
@@ -152,6 +154,8 @@
   let pocketKeyboardOpen = $state(false);
   let pocketKeyboardHeight = $state(0);
   let pocketCompletions = $state<CompletionChip[]>([]);
+  const layoutAutoSwitcher = createLayoutAutoSwitcher('ru');
+  let pocketKeyboardLayout = $state<KeyboardLayoutId>('en');
   let bottomBarEl = $state<HTMLElement | null>(null);
   let bottomBarHeight = $state(DEFAULT_BOTTOM_BAR_HEIGHT_PX);
   let loadedProjectId = $state<string | null>(null);
@@ -1620,6 +1624,13 @@
             onCompletionsChange={(chips) => {
               pocketCompletions = chips;
             }}
+            onSyntaxZoneChange={(zone) => {
+              pocketKeyboardLayout = layoutAutoSwitcher.onZoneChange(
+                zone,
+                settings.keyboardTextLang ?? 'ru',
+                settings.keyboardAutoSwitch ?? true,
+              );
+            }}
             onEditorTap={() => {
               if (isPocketMode && !hardwareKeyboardDetected) {
                 pocketKeyboardOpen = true;
@@ -1788,6 +1799,7 @@
       <CodeKeyboard
         open={pocketKeyboardActive}
         lang={project.lang}
+        layout={pocketKeyboardLayout}
         completions={pocketCompletions}
         onInsertText={(text) => editorRef?.insertText(text)}
         onReplaceLastChar={(text) => editorRef?.replaceLastChar(text)}
@@ -1797,6 +1809,11 @@
         onEnter={() => editorRef?.enterAction()}
         onTab={() => editorRef?.tabAction()}
         onApplyCompletion={(chip) => editorRef?.applyCompletionChip(chip)}
+        onCycleLayout={() => {
+          pocketKeyboardLayout = layoutAutoSwitcher.onManualToggle(
+            settings.keyboardTextLang ?? 'ru',
+          );
+        }}
         onSwitchToSystem={() => {
           pocketKeyboardOpen = false;
           pocketKeyboardHeight = 0;
