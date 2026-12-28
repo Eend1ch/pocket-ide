@@ -194,6 +194,8 @@ export class MetaStore {
       locale: partial.locale ?? current.locale,
       fontSize: partial.fontSize ?? current.fontSize,
       accessoryBarMode: partial.accessoryBarMode ?? current.accessoryBarMode,
+      keyboardMode: partial.keyboardMode ?? current.keyboardMode,
+      keyboardCompatMode: partial.keyboardCompatMode ?? current.keyboardCompatMode,
       traceMaxSteps: partial.traceMaxSteps ?? current.traceMaxSteps,
       engineConsentSkip: cloneValue(
         partial.engineConsentSkip ?? current.engineConsentSkip,

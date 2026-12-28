@@ -31,6 +31,7 @@
     onTriggerSnippet?: (kind: SnippetKind) => void;
     onNextTabstop?: () => void;
     onDismissKeyboard?: () => void;
+    onSwitchToPocketKeyboard?: () => void;
     onIndent?: () => void;
     onOutdent?: () => void;
     onToggleComment?: () => void;
@@ -55,6 +56,7 @@
     onTriggerSnippet,
     onNextTabstop,
     onDismissKeyboard,
+    onSwitchToPocketKeyboard,
     onIndent,
     onOutdent,
     onToggleComment,
@@ -792,20 +794,36 @@
             {/if}
           </div>
 
-          {#if keyboardOpen && onDismissKeyboard}
+          {#if onSwitchToPocketKeyboard || (keyboardOpen && onDismissKeyboard)}
             <div class="accessory-dismiss-pin">
-              <button
-                type="button"
-                class="key-btn icon-btn dismiss-btn"
-                tabindex="-1"
-                aria-label={$t('accessory.dismissKeyboard')}
-                title={$t('accessory.dismissKeyboard')}
-                data-testid="accessory-dismiss"
-                onmousedown={preventToolbarFocusLoss}
-                onclick={() => onDismissKeyboard()}
-              >
-                <Icon name="keyboard-hide" size={18} />
-              </button>
+              {#if onSwitchToPocketKeyboard}
+                <button
+                  type="button"
+                  class="key-btn icon-btn dismiss-btn"
+                  tabindex="-1"
+                  aria-label={$t('keyboard.switchToPocket')}
+                  title={$t('keyboard.switchToPocket')}
+                  data-testid="accessory-switch-keyboard"
+                  onmousedown={preventToolbarFocusLoss}
+                  onclick={() => onSwitchToPocketKeyboard()}
+                >
+                  <Icon name="keyboard" size={18} />
+                </button>
+              {/if}
+              {#if keyboardOpen && onDismissKeyboard}
+                <button
+                  type="button"
+                  class="key-btn icon-btn dismiss-btn"
+                  tabindex="-1"
+                  aria-label={$t('accessory.dismissKeyboard')}
+                  title={$t('accessory.dismissKeyboard')}
+                  data-testid="accessory-dismiss"
+                  onmousedown={preventToolbarFocusLoss}
+                  onclick={() => onDismissKeyboard()}
+                >
+                  <Icon name="keyboard-hide" size={18} />
+                </button>
+              {/if}
             </div>
           {/if}
         </div>

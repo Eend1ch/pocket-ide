@@ -576,6 +576,24 @@ export interface TranslationDict {
   'workspace.loadErrorSummary': string;
   'workspace.retry': string;
   'workspace.exportRecovery': string;
+
+  'settings.keyboardMode': string;
+  'settings.keyboardMode.system': string;
+  'settings.keyboardMode.pocket': string;
+  'settings.keyboardCompat': string;
+  'settings.keyboardCompatHint': string;
+  'keyboard.switchToPocket': string;
+  'keyboard.switchToSystem': string;
+  'keyboard.shift': string;
+  'keyboard.symbols': string;
+  'keyboard.letters': string;
+  'keyboard.language': string;
+  'keyboard.space': string;
+  'keyboard.enter': string;
+  'keyboard.copy': string;
+  'keyboard.cut': string;
+  'keyboard.paste': string;
+  'keyboard.selectAll': string;
 }
 
 export type TranslationKey = keyof TranslationDict;

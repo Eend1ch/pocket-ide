@@ -88,6 +88,8 @@ describe('MetaStore', () => {
       locale: 'uk',
       fontSize: 16,
       accessoryBarMode: 'always',
+      keyboardMode: 'system',
+      keyboardCompatMode: false,
       traceMaxSteps: 5000,
       engineConsentSkip: { python: true },
       welcomeDismissed: true,
@@ -95,6 +97,13 @@ describe('MetaStore', () => {
       aiModel: 'gemini-2.5-flash',
     });
     expect(await store.getSettings()).toEqual(updated2);
+
+    const updated3 = await store.saveSettings({
+      keyboardMode: 'pocket',
+      keyboardCompatMode: true,
+    });
+    expect(updated3.keyboardMode).toBe('pocket');
+    expect(updated3.keyboardCompatMode).toBe(true);
   });
 
   it('stores, lists, deletes engine metadata and supports clearAll', async () => {

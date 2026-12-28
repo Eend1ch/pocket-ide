@@ -43,7 +43,12 @@
     | 'step-end'
     | 'sliders'
     | 'backspace'
-    | 'cursor-trackpad';
+    | 'cursor-trackpad'
+    | 'keyboard'
+    | 'shift'
+    | 'shift-caps'
+    | 'enter'
+    | 'tab';
 
   interface Props {
     name: IconName;
@@ -168,5 +173,18 @@
     <path d="M12 3v18" />
     <path d="M8 8l-4 4 4 4" />
     <path d="M16 8l4 4-4 4" />
+  {:else if name === 'keyboard'}
+    <rect x="2" y="5" width="20" height="14" rx="2" />
+    <path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M10 13h.01M14 13h.01M18 13h.01M8 16h8" />
+  {:else if name === 'shift'}
+    <path d="M12 4l8 8h-4v7H8v-7H4l8-8z" />
+  {:else if name === 'shift-caps'}
+    <path d="M12 4l8 8h-4v4H8v-4H4l8-8z" fill="currentColor" stroke="none" />
+    <path d="M8 19h8" />
+  {:else if name === 'enter'}
+    <path d="M20 5v8a2 2 0 0 1-2 2H5" />
+    <path d="M9 11l-4 4 4 4" />
+  {:else if name === 'tab'}
+    <path d="M4 12h13M13 7l5 5-5 5M20 6v12" />
   {/if}
 </svg>

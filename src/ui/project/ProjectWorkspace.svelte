@@ -45,6 +45,7 @@
   } from '../console/ConsoleView.svelte';
   import { ConsoleOutputBuffer } from '../console/output-buffer';
   import CodeEditor from '../editor/CodeEditor.svelte';
+  import type { CompletionChip } from '../editor/completions';
   import type { SnippetKind } from '../editor/snippets';
   import {
     ACCESSORY_ROW_HEIGHT_PX,
@@ -148,6 +149,9 @@
   let editorFocused = $state(false);
   let keyboardOpen = $state(false);
   let keyboardInset = $state(0);
+  let pocketKeyboardOpen = $state(false);
+  let pocketKeyboardHeight = $state(0);
+  let pocketCompletions = $state<CompletionChip[]>([]);
   let bottomBarEl = $state<HTMLElement | null>(null);
   let bottomBarHeight = $state(DEFAULT_BOTTOM_BAR_HEIGHT_PX);
   let loadedProjectId = $state<string | null>(null);
@@ -196,20 +200,37 @@
   let pendingKeyboardMetrics: { keyboardOpen: boolean; keyboardInset: number } | null = null;
   let keyboardSettleTimer: ReturnType<typeof setTimeout> | null = null;
 
+  const isPocketMode = $derived((settings.keyboardMode ?? 'system') === 'pocket');
+  const pocketKeyboardActive = $derived(
+    isPocketMode &&
+      pocketKeyboardOpen &&
+      !keyboardOpen &&
+      !hardwareKeyboardDetected &&
+      activeTab === 'code' &&
+      activeFile !== null &&
+      !isBinaryFile &&
+      loadError === null &&
+      !drawerOpen &&
+      !quickOpen &&
+      !consentOpen,
+  );
+
   const accessoryVisible = $derived(
-    shouldShowAccessoryBar({
-      mode: settings.accessoryBarMode,
-      activeTab,
-      hasTextFile: activeFile !== null && !isBinaryFile && loadError === null,
-      overlayOpen: drawerOpen || quickOpen || consentOpen,
-      editorFocused,
-      keyboardOpen,
-      hardwareKeyboardDetected,
-    }),
+    (!isPocketMode || hardwareKeyboardDetected) &&
+      shouldShowAccessoryBar({
+        mode: settings.accessoryBarMode,
+        activeTab,
+        hasTextFile: activeFile !== null && !isBinaryFile && loadError === null,
+        overlayOpen: drawerOpen || quickOpen || consentOpen,
+        editorFocused,
+        keyboardOpen,
+        hardwareKeyboardDetected,
+      }),
   );
 
   const selectionStripVisible = $derived(
-    activeTab === 'code' &&
+    !pocketKeyboardActive &&
+      activeTab === 'code' &&
       activeFile !== null &&
       !isBinaryFile &&
       loadError === null &&
@@ -221,25 +242,33 @@
 
   const stageBottomPadding = $derived(
     activeTab === 'code'
-      ? computeWorkspaceBottomPadding({
-          keyboardOpen,
-          keyboardInset,
-          accessoryVisible,
-          accessoryHeight: ACCESSORY_ROW_HEIGHT_PX,
-          bottomBarHeight,
-        })
+      ? pocketKeyboardActive
+        ? Math.max(0, pocketKeyboardHeight - bottomBarHeight)
+        : computeWorkspaceBottomPadding({
+            keyboardOpen,
+            keyboardInset,
+            accessoryVisible,
+            accessoryHeight: ACCESSORY_ROW_HEIGHT_PX,
+            bottomBarHeight,
+          })
       : 0,
   );
 
   let wasKeyboardOpen = false;
   $effect(() => {
-    const isNowOpen = keyboardOpen;
-    if (isNowOpen && !wasKeyboardOpen && editorFocused && activeTab === 'code') {
+    const isNowOpen = keyboardOpen || pocketKeyboardActive;
+    if (isNowOpen && !wasKeyboardOpen && (editorFocused || pocketKeyboardActive) && activeTab === 'code') {
       window.requestAnimationFrame(() => {
         editorRef?.scrollCaretIntoView();
       });
     }
     wasKeyboardOpen = isNowOpen;
+  });
+
+  $effect(() => {
+    if (!isPocketMode || hardwareKeyboardDetected || activeTab !== 'code') {
+      pocketKeyboardOpen = false;
+    }
   });
 
   $effect(() => {
@@ -1330,7 +1359,17 @@
     const onPageHide = () => {
       void flushPendingSave();
     };
+    const onFocusIn = (event: FocusEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (!target) return;
+      const tag = target.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+        pocketKeyboardOpen = false;
+        pocketKeyboardHeight = 0;
+      }
+    };
     document.addEventListener('visibilitychange', onVisibility, { passive: true });
+    document.addEventListener('focusin', onFocusIn, { passive: true });
     window.addEventListener('pagehide', onPageHide, { passive: true });
     return () => {
       if (vvRaf) {
@@ -1344,6 +1383,7 @@
       vv?.removeEventListener('scroll', onVvScroll);
       window.removeEventListener('resize', measureBottomBar);
       document.removeEventListener('visibilitychange', onVisibility);
+      document.removeEventListener('focusin', onFocusIn);
       window.removeEventListener('pagehide', onPageHide);
     };
   });
@@ -1546,6 +1586,10 @@
             fontSize={settings.fontSize}
             theme={resolvedTheme}
             isBinary={isBinaryFile}
+            keyboardMode={settings.keyboardMode ?? 'system'}
+            keyboardCompatMode={Boolean(settings.keyboardCompatMode)}
+            pocketKeyboardOpen={pocketKeyboardActive}
+            {hardwareKeyboardDetected}
             onDirty={handleEditorDirty}
             onSave={handleSaveNow}
             onRun={handleRun}
@@ -1573,8 +1617,19 @@
             onSelectionChange={(sel) => {
               editorSelection = sel;
             }}
+            onCompletionsChange={(chips) => {
+              pocketCompletions = chips;
+            }}
+            onEditorTap={() => {
+              if (isPocketMode && !hardwareKeyboardDetected) {
+                pocketKeyboardOpen = true;
+              }
+            }}
             onFocusChange={(focused) => {
               editorFocused = focused;
+              if (focused && isPocketMode && !hardwareKeyboardDetected && activeTab === 'code') {
+                pocketKeyboardOpen = true;
+              }
             }}
           />
         {/if}
@@ -1711,6 +1766,14 @@
     onTriggerSnippet={(kind: SnippetKind) => editorRef?.insertSnippetKind(kind)}
     onNextTabstop={() => editorRef?.nextSnippetTabstop()}
     onDismissKeyboard={() => editorRef?.blur()}
+    onSwitchToPocketKeyboard={() => {
+      editorRef?.blur();
+      void onUpdateSettings({ ...settings, keyboardMode: 'pocket' });
+      pocketKeyboardOpen = true;
+      window.requestAnimationFrame(() => {
+        editorRef?.focus();
+      });
+    }}
     onIndent={() => editorRef?.indentSelection()}
     onOutdent={() => editorRef?.outdentSelection()}
     onToggleComment={() => editorRef?.toggleCommentSelection()}
@@ -1718,6 +1781,41 @@
     onMoveLineUp={() => editorRef?.moveLineUpAction()}
     onMoveLineDown={() => editorRef?.moveLineDownAction()}
   />
+
+  {#if isPocketMode}
+    {#await import('../keyboard/CodeKeyboard.svelte') then kbMod}
+      {@const CodeKeyboard = kbMod.default}
+      <CodeKeyboard
+        open={pocketKeyboardActive}
+        lang={project.lang}
+        completions={pocketCompletions}
+        onInsertText={(text) => editorRef?.insertText(text)}
+        onReplaceLastChar={(text) => editorRef?.replaceLastChar(text)}
+        onBackspace={() => editorRef?.backspaceAction()}
+        onBackspaceWord={() => editorRef?.backspaceWordAction()}
+        onMoveCursor={(dir) => editorRef?.moveCursor(dir)}
+        onEnter={() => editorRef?.enterAction()}
+        onTab={() => editorRef?.tabAction()}
+        onApplyCompletion={(chip) => editorRef?.applyCompletionChip(chip)}
+        onSwitchToSystem={() => {
+          pocketKeyboardOpen = false;
+          pocketKeyboardHeight = 0;
+          void onUpdateSettings({ ...settings, keyboardMode: 'system' });
+          window.requestAnimationFrame(() => {
+            editorRef?.focus();
+          });
+        }}
+        onDismiss={() => {
+          pocketKeyboardOpen = false;
+          pocketKeyboardHeight = 0;
+          editorRef?.blur();
+        }}
+        onHeightChange={(h) => {
+          pocketKeyboardHeight = h;
+        }}
+      />
+    {/await}
+  {/if}
 
   <nav
     bind:this={bottomBarEl}

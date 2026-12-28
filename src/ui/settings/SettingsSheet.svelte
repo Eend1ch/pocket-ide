@@ -11,11 +11,13 @@
   import type {
     AccessoryBarMode,
     AppSettings,
+    KeyboardMode,
   } from '../../core/meta/types';
   import type { MetaStore } from '../../core/meta/store';
   import { resolveActiveTheme, resolveThemeMode } from '../../core/themes/registry';
   import type { Workspace } from '../../core/workspace/types';
   import Button from '../common/Button.svelte';
+  import Checkbox from '../common/Checkbox.svelte';
   import Icon, { type IconName } from '../common/Icon.svelte';
   import ModalDialog from '../common/ModalDialog.svelte';
   import { pressable } from '../common/pressable';
@@ -70,6 +72,11 @@
     'never',
   ] as const satisfies readonly AccessoryBarMode[];
 
+  const KEYBOARD_MODES = [
+    'system',
+    'pocket',
+  ] as const satisfies readonly KeyboardMode[];
+
   const MIN_FONT_SIZE = 11;
   const MAX_FONT_SIZE = 24;
   const MIN_TRACE_STEPS = 10;
@@ -112,6 +119,9 @@
   );
   const activeAccessoryIndex = $derived(
     Math.max(0, ACCESSORY_MODES.indexOf(settings.accessoryBarMode)),
+  );
+  const activeKeyboardIndex = $derived(
+    Math.max(0, KEYBOARD_MODES.indexOf(settings.keyboardMode ?? 'system')),
   );
 
   interface HubSectionRow {
@@ -176,6 +186,14 @@
 
   async function selectAccessoryMode(mode: AccessoryBarMode): Promise<void> {
     await onUpdateSettings({ ...settings, accessoryBarMode: mode });
+  }
+
+  async function selectKeyboardMode(mode: KeyboardMode): Promise<void> {
+    await onUpdateSettings({ ...settings, keyboardMode: mode });
+  }
+
+  async function toggleKeyboardCompat(checked: boolean): Promise<void> {
+    await onUpdateSettings({ ...settings, keyboardCompatMode: checked });
   }
 
   async function updateFontSize(next: number): Promise<void> {
@@ -333,6 +351,43 @@
               <Icon name="plus" size={18} />
             </Button>
           </div>
+        </div>
+
+        <div class="setting-group">
+          <span class="setting-label">{$t('settings.keyboardMode')}</span>
+          <div
+            class="segmented-track cols-2"
+            role="group"
+            aria-label={$t('settings.keyboardMode')}
+          >
+            <span
+              class="segmented-thumb"
+              aria-hidden="true"
+              style:transform={`translateX(${activeKeyboardIndex * 100}%)`}
+            ></span>
+            {#each KEYBOARD_MODES as mode (mode)}
+              {@const isSelected = (settings.keyboardMode ?? 'system') === mode}
+              <button
+                type="button"
+                class="segment-btn"
+                class:is-active={isSelected}
+                aria-pressed={isSelected}
+                data-testid={`settings-keyboard-${mode}`}
+                onclick={() => selectKeyboardMode(mode)}
+              >
+                {$t(`settings.keyboardMode.${mode}`)}
+              </button>
+            {/each}
+          </div>
+          {#if (settings.keyboardMode ?? 'system') === 'pocket'}
+            <Checkbox
+              checked={Boolean(settings.keyboardCompatMode)}
+              label={$t('settings.keyboardCompat')}
+              testId="settings-keyboard-compat"
+              onchange={toggleKeyboardCompat}
+            />
+            <p class="setting-hint">{$t('settings.keyboardCompatHint')}</p>
+          {/if}
         </div>
 
         <div class="setting-group">
@@ -496,6 +551,10 @@
     min-width: 0;
   }
 
+  .segmented-track.cols-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .segmented-thumb {
     position: absolute;
     top: var(--space-1);
@@ -507,6 +566,10 @@
     box-shadow: var(--shadow-segment);
     transition: transform var(--duration-fast) var(--ease-out);
     pointer-events: none;
+  }
+
+  .segmented-track.cols-2 .segmented-thumb {
+    width: calc((100% - var(--space-2)) / 2);
   }
 
   .segment-btn {

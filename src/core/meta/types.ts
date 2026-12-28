@@ -3,6 +3,7 @@ import type { ThemeDefinition } from '../themes/types';
 
 export type ThemeMode = 'system' | 'dark' | 'light';
 export type AccessoryBarMode = 'auto' | 'always' | 'never';
+export type KeyboardMode = 'system' | 'pocket';
 
 export interface SyncConfig {
   owner: string;
@@ -19,6 +20,8 @@ export interface AppSettings {
   locale: 'en' | 'ru' | 'uk';
   fontSize: number;
   accessoryBarMode: AccessoryBarMode;
+  keyboardMode: KeyboardMode;
+  keyboardCompatMode: boolean;
   traceMaxSteps: number;
   engineConsentSkip: Record<string, boolean>;
   welcomeDismissed: boolean;
@@ -53,6 +56,8 @@ export const DEFAULT_APP_SETTINGS: Readonly<AppSettings> = {
   locale: 'en',
   fontSize: 14,
   accessoryBarMode: 'auto',
+  keyboardMode: 'system',
+  keyboardCompatMode: false,
   traceMaxSteps: 20_000,
   engineConsentSkip: {},
   welcomeDismissed: false,

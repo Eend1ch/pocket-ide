@@ -18,6 +18,7 @@
     cursorLineUp,
     defaultKeymap,
     deleteCharBackward,
+    deleteGroupBackward,
     history,
     historyKeymap,
     indentLess,
@@ -26,6 +27,7 @@
     moveLineDown,
     moveLineUp,
     redo,
+    selectAll,
     toggleComment,
     undo,
   } from '@codemirror/commands';
@@ -61,6 +63,9 @@
   } from '@codemirror/view';
   import { onDestroy, onMount } from 'svelte';
   import { t } from '../../core/i18n';
+  import type { KeyboardMode } from '../../core/meta/types';
+  import CompatSelectionOverlay from './CompatSelectionOverlay.svelte';
+  import { computeCompletionChips, type CompletionChip } from './completions';
   import { detectEditorLang, loadLanguageExtension } from './languages';
   import {
     applyAccessoryInsert,
@@ -85,6 +90,10 @@
     theme?: EditorThemeMode;
     readOnly?: boolean;
     isBinary?: boolean;
+    keyboardMode?: KeyboardMode;
+    keyboardCompatMode?: boolean;
+    pocketKeyboardOpen?: boolean;
+    hardwareKeyboardDetected?: boolean;
     onChange?: (nextValue: string) => void;
     onDirty?: () => void;
     onHasSelectionChange?: (hasSelection: boolean) => void;
@@ -98,6 +107,8 @@
     onHardwareKeyboardDetected?: (detected: boolean) => void;
     onSelectionChange?: (selection: { from: number; to: number; text: string }) => void;
     onFocusChange?: (focused: boolean) => void;
+    onCompletionsChange?: (chips: CompletionChip[]) => void;
+    onEditorTap?: () => void;
   }
 
   let {
@@ -107,6 +118,10 @@
     theme = 'dark',
     readOnly = false,
     isBinary = false,
+    keyboardMode = 'system',
+    keyboardCompatMode = false,
+    pocketKeyboardOpen = false,
+    hardwareKeyboardDetected = false,
     onChange,
     onDirty,
     onHasSelectionChange,
@@ -120,6 +135,8 @@
     onHardwareKeyboardDetected,
     onSelectionChange,
     onFocusChange,
+    onCompletionsChange,
+    onEditorTap,
   }: Props = $props();
 
   const externalSyncAnnotation = Annotation.define<boolean>();
@@ -127,6 +144,7 @@
   let containerEl: HTMLDivElement | null = $state(null);
   let hostEl: HTMLDivElement | null = $state(null);
   let view: EditorView | null = null;
+  let internalClipboard = '';
 
   let pinchFontSizeOverride = $state<number | null>(null);
   const activeFontSize = $derived(
@@ -140,6 +158,7 @@
   let lastSnippetActive = false;
   let lastHasSelection = false;
   let lastHardwareKeyboard: boolean | null = null;
+  let lastCompletionKey = '';
 
   let pinchStartDistance: number | null = null;
   let pinchStartFontSize = DEFAULT_FONT_SIZE;
@@ -151,6 +170,9 @@
   const historyCompartment = new Compartment();
   const phrasesCompartment = new Compartment();
   const selectionDecorationsCompartment = new Compartment();
+  const inputAttrsCompartment = new Compartment();
+  const selectionRenderCompartment = new Compartment();
+  const autocompletionCompartment = new Compartment();
   const activeSelectionDecorations = [
     highlightActiveLineGutter(),
     bracketMatching(),
@@ -159,6 +181,13 @@
   ];
 
   const isBinaryContent = $derived(isBinary || value.includes('\0'));
+  const compatActive = $derived(
+    keyboardMode === 'pocket' &&
+      keyboardCompatMode &&
+      !hardwareKeyboardDetected &&
+      !readOnly &&
+      !isBinaryContent,
+  );
 
   function formatByteLength(bytes: number): string {
     if (bytes < 1024) return `${bytes} B`;
@@ -364,6 +393,26 @@
       { isTouchDevice: isTouchCoarsePointer() },
     );
 
+    const emitCompletionsForState = (state: EditorState) => {
+      if (!onCompletionsChange || keyboardMode !== 'pocket') {
+        if (lastCompletionKey !== '') {
+          lastCompletionKey = '';
+          onCompletionsChange?.([]);
+        }
+        return;
+      }
+      const pos = state.selection.main.head;
+      const chips = computeCompletionChips(
+        state.doc.toString(),
+        pos,
+        detectEditorLang(lastFilePath),
+      );
+      const key = `${pos}:${chips.map((c) => c.label).join(',')}`;
+      if (key === lastCompletionKey) return;
+      lastCompletionKey = key;
+      onCompletionsChange(chips);
+    };
+
     const state = EditorState.create({
       doc: initialDoc,
       extensions: [
@@ -372,7 +421,9 @@
         highlightSpecialChars(),
         historyCompartment.of([history()]),
         foldGutter(),
-        ...(isTouchCoarsePointer() ? [] : [drawSelection()]),
+        selectionRenderCompartment.of(
+          !isTouchCoarsePointer() || keyboardMode === 'pocket' ? [drawSelection()] : [],
+        ),
         EditorView.inputHandler.of((editorView, from, to, text) => {
           const normalized = normalizeSmartPunctuation(text);
           if (normalized === text) return false;
@@ -386,27 +437,30 @@
         }),
         indentOnInput(),
         closeBrackets(),
-        autocompletion(),
+        autocompletionCompartment.of(keyboardMode === 'pocket' ? [] : [autocompletion()]),
         selectionDecorationsCompartment.of(activeSelectionDecorations),
         search({ top: true, createPanel: createQuietSearchPanel }),
         themeCompartment.of(createEditorTheme(theme, activeFontSize)),
         languageCompartment.of([getIndentExtensionForPath(filePath)]),
         readOnlyCompartment.of([
           EditorState.readOnly.of(readOnly),
-          EditorView.editable.of(!readOnly),
+          EditorView.editable.of(!readOnly && !compatActive),
         ]),
         phrasesCompartment.of(
           EditorState.phrases.of(getPhrasesObject($t('editor.findPlaceholder'))),
         ),
-        EditorView.contentAttributes.of({
-          autocomplete: 'off',
-          autocorrect: 'off',
-          autocapitalize: 'off',
-          spellcheck: 'false',
-          'data-gramm': 'false',
-          'data-smart-punctuation': 'false',
-          inputmode: 'text',
-        }),
+        inputAttrsCompartment.of(
+          EditorView.contentAttributes.of({
+            autocomplete: 'off',
+            autocorrect: 'off',
+            autocapitalize: 'off',
+            spellcheck: 'false',
+            'data-gramm': 'false',
+            'data-smart-punctuation': 'false',
+            inputmode: keyboardMode === 'pocket' ? 'none' : 'text',
+            ...(compatActive ? { tabindex: '0' } : {}),
+          }),
+        ),
         customShortcuts,
         keymap.of([
           {
@@ -472,6 +526,7 @@
             if (update.selectionSet) {
               selectionGate.notifySelectionUpdate(hasSel);
             }
+            emitCompletionsForState(update.state);
           }
           reportSnippetActive(hasNextSnippetField(update.state));
         }),
@@ -491,6 +546,9 @@
             } else {
               selectionGate.notifyMouseDown(!view?.state.selection.main.empty);
             }
+            if (!compatActive) {
+              onEditorTap?.();
+            }
           },
           keydown(event) {
             if (
@@ -500,11 +558,24 @@
             ) {
               return;
             }
+            const target = event.target as HTMLElement | null;
+            if (
+              target &&
+              (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')
+            ) {
+              return;
+            }
             const hasModifierShortcut =
               event.metaKey || event.ctrlKey || event.altKey;
             const isPrintableOrModifier =
               event.key.length === 1 || hasModifierShortcut;
             if (!isPrintableOrModifier) {
+              return;
+            }
+            // In PocketIDE keyboard mode, CodeKeyboard never emits KeyboardEvent,
+            // so any printable key inside the editor comes from a hardware keyboard.
+            if (keyboardMode === 'pocket') {
+              reportHardwareKeyboard(true);
               return;
             }
             // On touch-capable iOS devices, software/floating keyboards fire normal key events
@@ -553,12 +624,35 @@
     const onWindowMouseUp = () => {
       selectionGate.notifyMouseUp();
     };
+    const onWindowKeyDown = (event: KeyboardEvent) => {
+      if (!compatActive) return;
+      if (
+        event.isComposing ||
+        event.key === 'Unidentified' ||
+        event.key === 'Process'
+      ) {
+        return;
+      }
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT')
+      ) {
+        return;
+      }
+      if (event.key.length === 1 || event.metaKey || event.ctrlKey || event.altKey) {
+        reportHardwareKeyboard(true);
+      }
+    };
 
     window.addEventListener('touchstart', onWindowTouchStart, { passive: true });
     window.addEventListener('touchend', onWindowTouchEnd, { passive: true });
     window.addEventListener('touchcancel', onWindowTouchEnd, { passive: true });
     window.addEventListener('pointerup', onWindowMouseUp, { passive: true });
     window.addEventListener('pointercancel', onWindowMouseUp, { passive: true });
+    window.addEventListener('keydown', onWindowKeyDown, { passive: true });
 
     if (typeof window !== 'undefined' && window.visualViewport) {
       window.visualViewport.addEventListener('resize', handleVisualViewportResize, {
@@ -573,6 +667,7 @@
       window.removeEventListener('touchcancel', onWindowTouchEnd);
       window.removeEventListener('pointerup', onWindowMouseUp);
       window.removeEventListener('pointercancel', onWindowMouseUp);
+      window.removeEventListener('keydown', onWindowKeyDown);
       detachPinchMove();
       if (containerEl) {
         containerEl.removeEventListener('touchstart', handleTouchStart);
@@ -613,12 +708,45 @@
 
   $effect(() => {
     if (!view) return;
+    const isPocket = keyboardMode === 'pocket';
+    const isCompat = compatActive;
     view.dispatch({
-      effects: readOnlyCompartment.reconfigure([
-        EditorState.readOnly.of(readOnly),
-        EditorView.editable.of(!readOnly),
-      ]),
+      effects: [
+        readOnlyCompartment.reconfigure([
+          EditorState.readOnly.of(readOnly),
+          EditorView.editable.of(!readOnly && !isCompat),
+        ]),
+        inputAttrsCompartment.reconfigure(
+          EditorView.contentAttributes.of({
+            autocomplete: 'off',
+            autocorrect: 'off',
+            autocapitalize: 'off',
+            spellcheck: 'false',
+            'data-gramm': 'false',
+            'data-smart-punctuation': 'false',
+            inputmode: isPocket ? 'none' : 'text',
+            ...(isCompat ? { tabindex: '0' } : {}),
+          }),
+        ),
+        selectionRenderCompartment.reconfigure(
+          !isTouchCoarsePointer() || isPocket ? [drawSelection()] : [],
+        ),
+        autocompletionCompartment.reconfigure(isPocket ? [] : [autocompletion()]),
+      ],
     });
+    if (!isPocket && lastCompletionKey !== '') {
+      lastCompletionKey = '';
+      onCompletionsChange?.([]);
+    } else if (isPocket && onCompletionsChange) {
+      const pos = view.state.selection.main.head;
+      const chips = computeCompletionChips(
+        view.state.doc.toString(),
+        pos,
+        detectEditorLang(lastFilePath),
+      );
+      lastCompletionKey = `${pos}:${chips.map((c) => c.label).join(',')}`;
+      onCompletionsChange(chips);
+    }
   });
 
   $effect(() => {
@@ -759,6 +887,174 @@
     }
   }
 
+  export function backspaceWordAction(): void {
+    if (!view || readOnly || isBinaryContent) return;
+    deleteGroupBackward(view);
+    if (!view.hasFocus) {
+      view.focus();
+    }
+  }
+
+  export function replaceLastChar(text: string): void {
+    if (!view || readOnly || isBinaryContent) return;
+    const doc = view.state.doc.toString();
+    const head = view.state.selection.main.head;
+    const prev = head > 0 ? doc[head - 1] ?? '' : '';
+    const next = head < doc.length ? doc[head] ?? '' : '';
+    const emptyPair =
+      (prev === '(' && next === ')') ||
+      (prev === '[' && next === ']') ||
+      (prev === '{' && next === '}') ||
+      (prev === '"' && next === '"') ||
+      (prev === "'" && next === "'") ||
+      (prev === '`' && next === '`');
+    const removeFrom = Math.max(0, head - 1);
+    const removeTo = emptyPair ? head + 1 : head;
+    const baseDoc = doc.slice(0, removeFrom) + doc.slice(removeTo);
+    const edit = applyAccessoryInsert(baseDoc, removeFrom, removeFrom, text);
+    view.dispatch({
+      changes: {
+        from: removeFrom,
+        to: removeTo,
+        insert: edit.insert,
+      },
+      selection: EditorSelection.cursor(edit.from + edit.cursorOffset),
+      scrollIntoView: true,
+      userEvent: 'input.type',
+    });
+    if (!view.hasFocus) {
+      view.focus();
+    }
+  }
+
+  export function enterAction(): void {
+    if (!view || readOnly || isBinaryContent) return;
+    const sel = view.state.selection;
+    if (sel.ranges.length === 1 && sel.main.empty) {
+      const pos = sel.main.head;
+      const line = view.state.doc.lineAt(pos);
+      const result = computeSmartEnterIndent(
+        line.text,
+        pos - line.from,
+        detectEditorLang(lastFilePath),
+      );
+      if (result) {
+        view.dispatch({
+          changes: { from: pos, to: pos, insert: result.insert },
+          selection: EditorSelection.cursor(pos + result.cursorOffset),
+          scrollIntoView: true,
+          userEvent: 'input',
+        });
+        if (!view.hasFocus) {
+          view.focus();
+        }
+        return;
+      }
+      const leading = line.text.match(/^[ \t]*/)?.[0] ?? '';
+      const insert = `\n${leading}`;
+      view.dispatch({
+        changes: { from: pos, to: pos, insert },
+        selection: EditorSelection.cursor(pos + insert.length),
+        scrollIntoView: true,
+        userEvent: 'input',
+      });
+    } else {
+      const from = sel.main.from;
+      view.dispatch({
+        changes: { from, to: sel.main.to, insert: '\n' },
+        selection: EditorSelection.cursor(from + 1),
+        scrollIntoView: true,
+        userEvent: 'input',
+      });
+    }
+    if (!view.hasFocus) {
+      view.focus();
+    }
+  }
+
+  export function tabAction(): void {
+    if (!view || readOnly || isBinaryContent) return;
+    if (hasNextSnippetField(view.state)) {
+      nextSnippetField(view);
+    } else {
+      indentMore(view);
+    }
+    if (!view.hasFocus) {
+      view.focus();
+    }
+  }
+
+  export function applyCompletionChip(chip: CompletionChip): void {
+    if (!view || readOnly || isBinaryContent) return;
+    const len = view.state.doc.length;
+    const from = Math.max(0, Math.min(chip.replaceFrom, len));
+    const to = Math.max(from, Math.min(chip.replaceTo, len));
+    view.dispatch({
+      changes: { from, to, insert: chip.insert },
+      selection: EditorSelection.cursor(from + chip.insert.length),
+      scrollIntoView: true,
+      userEvent: 'input.complete',
+    });
+    if (!view.hasFocus) {
+      view.focus();
+    }
+  }
+
+  export function selectAllAction(): void {
+    if (!view || isBinaryContent) return;
+    selectAll(view);
+    if (!view.hasFocus) {
+      view.focus();
+    }
+  }
+
+  export async function copySelectionText(): Promise<void> {
+    if (!view || isBinaryContent) return;
+    const sel = view.state.selection.main;
+    if (sel.empty) return;
+    const text = view.state.sliceDoc(sel.from, sel.to);
+    internalClipboard = text;
+    try {
+      await navigator.clipboard?.writeText(text);
+    } catch {
+      // Fallback kept in internalClipboard.
+    }
+  }
+
+  export async function cutSelectionAction(): Promise<void> {
+    if (!view || readOnly || isBinaryContent) return;
+    const sel = view.state.selection.main;
+    if (sel.empty) return;
+    await copySelectionText();
+    view.dispatch({
+      changes: { from: sel.from, to: sel.to, insert: '' },
+      selection: EditorSelection.cursor(sel.from),
+      scrollIntoView: true,
+      userEvent: 'delete.cut',
+    });
+  }
+
+  export async function pasteTextAction(): Promise<void> {
+    if (!view || readOnly || isBinaryContent) return;
+    let text = internalClipboard;
+    try {
+      const fromClip = await navigator.clipboard?.readText();
+      if (typeof fromClip === 'string' && fromClip.length > 0) {
+        text = fromClip;
+      }
+    } catch {
+      // Use internalClipboard fallback.
+    }
+    if (!text) return;
+    const sel = view.state.selection.main;
+    view.dispatch({
+      changes: { from: sel.from, to: sel.to, insert: text },
+      selection: EditorSelection.cursor(sel.from + text.length),
+      scrollIntoView: true,
+      userEvent: 'input.paste',
+    });
+  }
+
   export function applyUndoableEdit(from: number, to: number, insert: string): boolean {
     if (!view || readOnly || isBinaryContent) return false;
     const len = view.state.doc.length;
@@ -888,9 +1184,12 @@
 
 <div
   class="editor-shell"
+  class:is-compat-mode={compatActive}
+  class:is-compat-caret-visible={compatActive && pocketKeyboardOpen}
   bind:this={containerEl}
   data-theme-mode={theme}
   data-lang={detectEditorLang(filePath)}
+  data-compat-mode={String(compatActive)}
   data-testid="code-editor"
 >
   {#if showFontHud}
@@ -906,6 +1205,16 @@
   {/if}
 
   <div class="cm-host" bind:this={hostEl} hidden={isBinaryContent}></div>
+
+  <CompatSelectionOverlay
+    active={compatActive}
+    getView={() => view}
+    {onEditorTap}
+    onCopy={copySelectionText}
+    onCut={cutSelectionAction}
+    onPaste={pasteTextAction}
+    onSelectAll={selectAllAction}
+  />
 </div>
 
 <style>
@@ -941,6 +1250,21 @@
   .cm-host :global(.cm-line) {
     -webkit-user-select: text;
     user-select: text;
+  }
+
+  .editor-shell.is-compat-mode .cm-host :global(.cm-content),
+  .editor-shell.is-compat-mode .cm-host :global(.cm-line) {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  .editor-shell.is-compat-caret-visible .cm-host :global(.cm-cursorLayer) {
+    animation: steps(1) cm-blink 1.2s infinite;
+  }
+
+  .editor-shell.is-compat-caret-visible .cm-host :global(.cm-cursorLayer .cm-cursor) {
+    display: block;
   }
 
   .font-size-hud {
